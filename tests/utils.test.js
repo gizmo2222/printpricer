@@ -130,16 +130,16 @@ describe('parseTimeStr', () => {
 });
 
 describe('rafDebounce', () => {
-  it('runs once per frame with the first call\'s arguments', async () => {
+  it('runs once per frame with the latest call\'s arguments', async () => {
     const calls = [];
     const fn = rafDebounce((...a) => calls.push(a));
     fn(1); fn(2); fn(3);
     assert.equal(calls.length, 0);
     await new Promise(r => setTimeout(r, 5));
-    assert.deepEqual(calls, [[1]]);
+    assert.deepEqual(calls, [[3]]);
     fn(4);
     await new Promise(r => setTimeout(r, 5));
-    assert.deepEqual(calls, [[1], [4]]);
+    assert.deepEqual(calls, [[3], [4]]);
   });
 });
 
@@ -209,5 +209,51 @@ describe('resizeImageToDataUrl (validation before any DOM work)', () => {
     await assert.rejects(resizeImageToDataUrl({ type: 'image/heic', name: 'a.jpg' }), /HEIC/);
     await assert.rejects(resizeImageToDataUrl({ type: 'image/HEIF', name: 'a' }), /HEIC/);
     await assert.rejects(resizeImageToDataUrl({ type: 'image/jpeg', name: 'IMG_1.HEIC' }), /HEIC/);
+  });
+});
+
+import { rafDebounce as _raf, splitHours as _split, resizeImageToDataUrl as _resize } from '../printpricer/js/utils.js';
+
+describe('rafDebounce latest args', () => {
+  it('invokes fn once with the most recent call args', async () => {
+    const seen = [];
+    const d = _raf((...a) => seen.push(a));
+    d(1); d(2); d(3);
+    await new Promise(r => setTimeout(r, 20));
+    assert.deepEqual(seen, [[3]]);
+  });
+});
+
+describe('splitHours', () => {
+  it('rolls 59m59.x s up to the next hour', () => {
+    assert.deepEqual(_split(2 + 59 / 60 + 59 / 3600), { hrs: 3, mins: 0 });
+  });
+  it('splits 1.5 h', () => assert.deepEqual(_split(1.5), { hrs: 1, mins: 30 }));
+  it('handles 0', () => assert.deepEqual(_split(0), { hrs: 0, mins: 0 }));
+});
+
+describe('resizeImageToDataUrl background', () => {
+  it('fills white before drawing so transparency is not black', async () => {
+    const calls = [];
+    const ctx = {
+      set fillStyle(v) { calls.push('fillStyle=' + v); },
+      fillRect() { calls.push('fillRect'); },
+      drawImage() { calls.push('drawImage'); },
+    };
+    const realCreate = document.createElement;
+    document.createElement = tag => tag === 'canvas'
+      ? { getContext: () => ctx, toDataURL: () => 'data:image/jpeg;base64,x' }
+      : realCreate(tag);
+    globalThis.FileReader = class { readAsDataURL() { this.onload({ target: { result: 'data:x' } }); } };
+    globalThis.Image = class { set src(_) { this.width = 10; this.height = 10; this.onload(); } };
+    try {
+      await _resize({ type: 'image/png', name: 'a.png' });
+    } finally {
+      document.createElement = realCreate;
+      delete globalThis.FileReader; delete globalThis.Image;
+    }
+    assert.ok(calls.indexOf('fillRect') >= 0);
+    assert.ok(calls.indexOf('fillRect') < calls.indexOf('drawImage'));
+    assert.ok(calls.includes('fillStyle=#ffffff'));
   });
 });

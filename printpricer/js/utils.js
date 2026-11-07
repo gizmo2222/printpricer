@@ -52,14 +52,23 @@ export function parseTimeStr(s) {
 // emissions in the same tick).
 export function rafDebounce(fn) {
   let scheduled = false;
+  let latest = [];
   return (...args) => {
+    latest = args;
     if (scheduled) return;
     scheduled = true;
     requestAnimationFrame(() => {
       scheduled = false;
-      fn(...args);
+      fn(...latest);
     });
   };
+}
+
+// Split decimal hours into whole hours and minutes (0-59), rounding to the
+// nearest minute first so 2.9997 h becomes 3 h 0 m, never 2 h 60 m.
+export function splitHours(h) {
+  const total = Math.round((Number(h) || 0) * 60);
+  return { hrs: Math.floor(total / 60), mins: total % 60 };
 }
 
 // 8 characters from a 31-letter alphabet (no I, L, O, 0, 1), formatted
@@ -153,6 +162,10 @@ export function resizeImageToDataUrl(file, maxDim = 800, quality = 0.82) {
         canvas.width  = width;
         canvas.height = height;
         const ctx = canvas.getContext('2d');
+        // JPEG has no alpha: paint white first so transparent PNG/WebP
+        // photos don't come out black.
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
         try {
           resolve(canvas.toDataURL('image/jpeg', quality));

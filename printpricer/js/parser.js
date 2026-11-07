@@ -6,9 +6,9 @@
 // using either per-triangle paint_color/extruder/pindex attributes, or
 // part-level extruder mappings from model_settings.config.
 
-import { settings } from './state.js?v=36';
-import { getActivePrinter } from './storage.js?v=36';
-import { parseTimeStr } from './utils.js?v=36';
+import { settings } from './state.js?v=37';
+import { getActivePrinter } from './storage.js?v=37';
+import { parseTimeStr } from './utils.js?v=37';
 
 // ---------- regex literals (module-scope so they aren't re-compiled) ----------
 
@@ -23,11 +23,36 @@ const RE_ITEM         = /<item\b([^>]*?)\/?>/gi;
 
 // ---------- gcode ----------
 
+const GCODE_HEAD = 16 * 1024;
+const GCODE_TAIL = 64 * 1024;
+
+// text.slice(start, end) trimmed to whole lines, so a window edge never
+// leaves a cut-off copy of a line (e.g. "PLA;PET") for a regex to find.
+function lineWindow(text, start, end) {
+  start = Math.max(0, start);
+  end = Math.min(text.length, end);
+  if (start > 0) {
+    const n = text.indexOf('\n', start - 1);
+    start = n < 0 ? end : n + 1;
+  }
+  if (end < text.length) {
+    const n = text.lastIndexOf('\n', end - 1);
+    end = n < start ? start : n + 1;
+  }
+  return text.slice(start, end);
+}
+
 export function parseGcode(text) {
-  // Slicer metadata is in the first ~16KB or last ~64KB of the file.
-  const head = text.slice(0, 16 * 1024);
-  const tail = text.length > 64 * 1024 ? text.slice(-64 * 1024) : text;
-  const search = head + '\n' + tail;
+  // Slicer metadata is in the first ~16KB or last ~64KB of the file. The
+  // summary sits just before the config block, so when that block is over
+  // 64KB the 64KB before it is searched as well.
+  let search = text;
+  if (text.length > GCODE_HEAD + GCODE_TAIL) {
+    const parts = [lineWindow(text, 0, GCODE_HEAD), lineWindow(text, text.length - GCODE_TAIL, text.length)];
+    const cfg = Math.max(text.lastIndexOf('_config = begin'), text.lastIndexOf('CONFIG_BLOCK_START'));
+    if (cfg > GCODE_HEAD && cfg < text.length - GCODE_TAIL) parts.push(lineWindow(text, cfg - GCODE_TAIL, cfg));
+    search = parts.join('\n');
+  }
   const result = { hours: 0, filaments: [] };
 
   let m = search.match(/;\s*estimated printing time(?:\s*\(normal mode\))?\s*=\s*([^\r\n]+)/i)
@@ -144,7 +169,8 @@ export async function parse3mf(file) {
     if (plateJson) {
       try {
         const data = JSON.parse(plateJson.text);
-        if (!result.hours && data.prediction) result.hours = data.prediction / 3600;
+        const pred = parseFloat(data.prediction);
+        if (!result.hours && isFinite(pred) && pred > 0) result.hours = pred / 3600;
         if (result.filaments.length === 0 && Array.isArray(data.filament_use_g)) {
           const types = Array.isArray(data.filament_types) ? data.filament_types : [];
           const colors = Array.isArray(data.filament_colors) ? data.filament_colors : [];
@@ -165,7 +191,7 @@ export async function parse3mf(file) {
   }
 
   // Strategy 3 — embedded .gcode in the zip
-  if (result.filaments.length === 0 || result.hours === 0) {
+  if (result.filaments.length === 0 || !result.hours) {
     const gcodePath = paths.find(p => /\.gcode$/i.test(p));
     if (gcodePath) {
       const text = await zip.file(gcodePath).async('string');
@@ -293,12 +319,21 @@ async function readPartExtruderMap(zip) {
   let xml;
   try { xml = await zip.file(cfgPath).async('string'); }
   catch { return map; }
+  // Bambu nests <part> blocks inside <object>. Read the parts first so they
+  // win, then each object with its parts cut out, so an object's own
+  // extruder never comes from its first part.
+  const extruderOf = (body) =>
+    body.match(/<metadata\b[^>]*\bkey\s*=\s*"(?:extruder|filament)"[^>]*\bvalue\s*=\s*"([^"]+)"/i)?.[1].trim();
   let bm;
-  while ((bm = RE_PART_BLOCK.exec(xml))) {
-    const id = bm[2];
-    const body = bm[3];
-    const ex = body.match(/<metadata\b[^>]*\bkey\s*=\s*"(?:extruder|filament)"[^>]*\bvalue\s*=\s*"([^"]+)"/i);
-    if (ex) map.set(id, ex[1].trim());
+  const partRe = /<part\b[^>]*\bid\s*=\s*"([^"]+)"[^>]*>([\s\S]*?)<\/part>/gi;
+  while ((bm = partRe.exec(xml))) {
+    const ex = extruderOf(bm[2]);
+    if (ex) map.set(bm[1], ex);
+  }
+  const objectsOnly = xml.replace(/<part\b[^>]*>[\s\S]*?<\/part>/gi, '');
+  while ((bm = RE_PART_BLOCK.exec(objectsOnly))) {
+    const ex = extruderOf(bm[3]);
+    if (ex && !map.has(bm[2])) map.set(bm[2], ex);
   }
   RE_PART_BLOCK.lastIndex = 0;
   return map;

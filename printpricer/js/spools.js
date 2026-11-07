@@ -3,15 +3,27 @@
 // Each spool now also keeps a refillHistory array — { date, grams, op } —
 // recording every refill action so users can audit consumption later.
 
-import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=36';
-import { loadSpools, saveSpools, loadHistory } from './storage.js?v=36';
-import { escapeHtml } from './utils.js?v=36';
-import { toast } from './ui.js?v=36';
-import { renderFilaments } from './filaments.js?v=36';
-import { logActivity } from './firebase.js?v=36';
+import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=37';
+import { loadSpools, saveSpools, loadHistory } from './storage.js?v=37';
+import { escapeHtml, num } from './utils.js?v=37';
+import { toast } from './ui.js?v=37';
+import { renderFilaments } from './filaments.js?v=37';
+import { logActivity } from './firebase.js?v=37';
+
+/** Clamp raw spool form strings to non-negative numbers. */
+export function normalizeSpoolInput(f) {
+  return {
+    costPerKg: Math.max(0, num(f.costPerKg)),
+    spoolGrams: Math.max(0, num(f.spoolGrams)) || 1000,
+    remainingGrams: Math.max(0, num(f.remainingGrams)),
+  };
+}
 
 let editingSpoolId = null;
 let isAddingSpool = false;
+let formKey = null;
+
+export function getEditingSpoolId() { return editingSpoolId; }
 
 export function renderSpools() {
   const container = document.getElementById('spools-grid');
@@ -39,10 +51,18 @@ export function renderSpools() {
     }
   }
 
-  formContainer.innerHTML = '';
-  if (isAddingSpool || editingSpoolId !== null) {
-    const editing = editingSpoolId !== null ? spools.find(s => s.id === editingSpoolId) : null;
-    formContainer.appendChild(buildSpoolForm(editing));
+  // A record deleted (here or remotely) while being edited leaves no form to show.
+  if (editingSpoolId !== null && !spools.some(s => s.id === editingSpoolId)) editingSpoolId = null;
+  // Keep the open form (and what the user typed) across re-renders.
+  const key = isAddingSpool ? 'add' : editingSpoolId;
+  if (key === null || key !== formKey || !formContainer.firstChild) {
+    formContainer.innerHTML = '';
+    formKey = null;
+    if (key !== null) {
+      const editing = editingSpoolId !== null ? spools.find(s => s.id === editingSpoolId) : null;
+      formContainer.appendChild(buildSpoolForm(editing));
+      formKey = key;
+    }
   }
 
   container.innerHTML = '';
@@ -104,6 +124,7 @@ export function renderSpools() {
       const id = +e.target.dataset.delSpool;
       const sp = loadSpools().find(s => s.id === id);
       if (!confirm(`Delete spool "${sp?.name || ''}"?`)) return;
+      if (String(editingSpoolId) === String(id)) editingSpoolId = null;
       saveSpools(loadSpools().filter(s => s.id !== id));
       renderSpools();
       renderFilaments();
@@ -239,13 +260,18 @@ function buildSpoolForm(editing) {
   wrap.querySelector('#sf-save').addEventListener('click', () => {
     const name = wrap.querySelector('#sf-name').value.trim();
     if (!name) { toast('Spool name required', true); return; }
-    const newRemaining = +wrap.querySelector('#sf-remaining').value || 0;
+    const norm = normalizeSpoolInput({
+      costPerKg: wrap.querySelector('#sf-cost').value,
+      spoolGrams: wrap.querySelector('#sf-spool-grams').value,
+      remainingGrams: wrap.querySelector('#sf-remaining').value,
+    });
+    const newRemaining = norm.remainingGrams;
     const data = {
       name,
       material:  wrap.querySelector('#sf-material').value,
       color:     wrap.querySelector('#sf-color').value,
-      costPerKg: +wrap.querySelector('#sf-cost').value || 0,
-      spoolGrams:    +wrap.querySelector('#sf-spool-grams').value || 1000,
+      costPerKg: norm.costPerKg,
+      spoolGrams:    norm.spoolGrams,
       remainingGrams: newRemaining,
       notes:     wrap.querySelector('#sf-notes').value.trim(),
     };

@@ -4,9 +4,9 @@
 //   - sticky total bar visibility
 //   - earned block-detail callouts on Estimate sheet headers
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=36';
-import { getActivePrinter } from './storage.js?v=36';
-import { num, fmt, formatHours } from './utils.js?v=36';
+import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=37';
+import { getActivePrinter } from './storage.js?v=37';
+import { num, fmt, formatHours } from './utils.js?v=37';
 
 const flashTargets = ['bd-filament','bd-power','bd-time','bd-labor','bd-packaging','bd-bom','bd-shipping','bd-subtotal','bd-failure','bd-margin','bd-total','bd-fees','bd-net','sticky-total-value'];
 const lastValues = {};
@@ -49,12 +49,15 @@ function computeFees(price) {
   return { fee, preset, presetKey };
 }
 
+// User-entered magnitudes can never be negative.
+const pos = v => Math.max(0, num(v));
+
 export function recalc() {
-  const hours = num(document.getElementById('time-h')?.value)
-    + num(document.getElementById('time-m')?.value) / 60;
+  const hours = pos(document.getElementById('time-h')?.value)
+    + pos(document.getElementById('time-m')?.value) / 60;
 
   const filamentCost = filaments.reduce((sum, f) =>
-    sum + (num(f.grams) / 1000) * num(f.costPerKg), 0);
+    sum + (pos(f.grams) / 1000) * pos(f.costPerKg), 0);
 
   const printer = getActivePrinter();
   const watts = printer ? num(printer.watts) : 0;
@@ -65,16 +68,16 @@ export function recalc() {
   const timeCost = hours * rate;
 
   // Add-ons: labor, packaging, shipping
-  const laborMinutes = num(addons.laborMinutes);
+  const laborMinutes = pos(addons.laborMinutes);
   const laborRate    = num(settings.laborRate);
   const laborCost    = (laborMinutes / 60) * laborRate;
-  const packagingCost = num(addons.packagingCost);
-  const shippingCost  = num(addons.shippingCost);
+  const packagingCost = pos(addons.packagingCost);
+  const shippingCost  = pos(addons.shippingCost);
   // Bill of materials: hardware/consumables — adds to subtotal so failure
   // markup and margin apply (these are real per-unit costs that take time
   // to assemble + carry stocking risk).
   const bomCost = (addons.bom || []).reduce(
-    (s, b) => s + (num(b.qty) * num(b.unitCost)), 0);
+    (s, b) => s + (pos(b.qty) * pos(b.unitCost)), 0);
 
   // COGS (subtotal): everything except shipping (passthrough) and fees (deduction)
   const subtotal = filamentCost + electricity + timeCost + laborCost + packagingCost + bomCost;
@@ -144,7 +147,7 @@ export function recalc() {
     }
   }
 
-  updateBlockCallouts({ hours, totalGrams: filaments.reduce((s, f) => s + num(f.grams), 0), total, bomCost });
+  updateBlockCallouts({ hours, totalGrams: filaments.reduce((s, f) => s + pos(f.grams), 0), total, bomCost });
   updateStickyTotal(total);
 
   return { hours, filamentCost, electricity, timeCost, laborCost, packagingCost, shippingCost, bomCost,

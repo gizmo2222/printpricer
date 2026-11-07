@@ -1,0 +1,217 @@
+import { describe, it, beforeEach, afterEach, mock } from 'node:test';
+import assert from 'node:assert/strict';
+import { el } from './helpers/env.js';
+import { resetApp, setPrinters, enterCloudMode } from './helpers/reset.js';
+import {
+  settings, filaments, addons, HISTORY_KEY, SPOOLS_KEY, PRODUCTS_KEY,
+} from '../printpricer/js/state.js';
+import {
+  initArchive, renderHistory, applyEntryToSheet, exportArchiveCsv, printQuote,
+} from '../printpricer/js/archive.js';
+import { getEditingProductId, setEditingMode } from '../printpricer/js/products.js';
+
+const origCreate = document.createElement;
+const origSetItem = localStorage.setItem;
+
+let clickHandlers;
+let undoHandlers;
+
+function setupStamp() {
+  clickHandlers = {};
+  el('save-quote').addEventListener = (t, fn) => { if (t === 'click') clickHandlers.save = fn; };
+  undoHandlers = [];
+  // Capture the Undo button's click handler created by toastWithUndo.
+  document.createElement = tag => {
+    const e = origCreate(tag);
+    if (tag === 'button') e.addEventListener = (t, fn) => { if (t === 'click') undoHandlers.push(fn); };
+    return e;
+  };
+  initArchive();
+}
+
+function seedSheet({ grams = '100', spoolId = null } = {}) {
+  setPrinters([{ id: 'p1', name: 'P1', watts: 100 }]);
+  el('print-name').value = 'Widget';
+  el('time-h').value = '1';
+  filaments.length = 0;
+  filaments.push({ name: 'PLA', grams, costPerKg: '25', spoolId });
+}
+
+const spools = () => JSON.parse(localStorage.getItem(SPOOLS_KEY));
+const history = () => JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+const lastToast = () => el('toast');
+
+beforeEach(() => {
+  resetApp();
+  mock.method(console, 'error', () => {});
+});
+
+afterEach(() => {
+  document.createElement = origCreate;
+  localStorage.setItem = origSetItem;
+  delete globalThis.window;
+});
+
+describe('applyEntryToSheet', () => {
+  it('P1: leaves product edit mode', () => {
+    localStorage.setItem(PRODUCTS_KEY, JSON.stringify([{ id: 5, name: 'Prod' }]));
+    setEditingMode(5, 'Prod');
+    assert.equal(String(getEditingProductId()), '5');
+    applyEntryToSheet({ hours: 1, filaments: [], addons: {} });
+    assert.ok(!getEditingProductId());
+  });
+
+  it('A8: never yields 60 minutes', () => {
+    applyEntryToSheet({ hours: 1.999, filaments: [], addons: {} });
+    assert.equal(el('time-h').value, 2);
+    assert.equal(el('time-m').value, '');
+    applyEntryToSheet({ hours: 1.5, filaments: [], addons: {} });
+    assert.equal(el('time-h').value, 1);
+    assert.equal(el('time-m').value, 30);
+  });
+});
+
+describe('stamp and archive', () => {
+  it('A1: undo restores only the stamped spools and keeps later edits', () => {
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([
+      { id: 's1', name: 'PLA', remainingGrams: 500 },
+      { id: 's2', name: 'PETG', remainingGrams: 300 },
+    ]));
+    seedSheet({ spoolId: 's1' });
+    setupStamp();
+    return clickHandlers.save().then(() => {
+      assert.equal(spools().find(s => s.id === 's1').remainingGrams, 400);
+      // user edits s2 and adds s3 after stamping
+      const cur = spools();
+      cur.find(s => s.id === 's2').remainingGrams = 111;
+      cur.push({ id: 's3', name: 'ABS', remainingGrams: 1000 });
+      localStorage.setItem(SPOOLS_KEY, JSON.stringify(cur));
+      undoHandlers[0]({ stopPropagation() {} });
+      const after = spools();
+      assert.equal(after.find(s => s.id === 's1').remainingGrams, 500);
+      assert.equal(after.find(s => s.id === 's2').remainingGrams, 111);
+      assert.ok(after.find(s => s.id === 's3'));
+      assert.equal(history().length, 0);
+    });
+  });
+
+  it('A2: a full localStorage shows a toast and does not deduct spools', async () => {
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 's1', name: 'PLA', remainingGrams: 500 }]));
+    seedSheet({ spoolId: 's1' });
+    setupStamp();
+    localStorage.setItem = (k, v) => {
+      if (k === HISTORY_KEY) { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; }
+      return origSetItem(k, v);
+    };
+    await clickHandlers.save();
+    localStorage.setItem = origSetItem;
+    assert.match(lastToast().textContent, /storage is full/i);
+    assert.ok(lastToast().classList.contains('error'));
+    assert.equal(spools()[0].remainingGrams, 500);
+  });
+
+  it('A3: refuses an oversized quote in cloud mode', async () => {
+    enterCloudMode();
+    seedSheet();
+    addons.photos = ['x'.repeat(960 * 1024)];
+    setupStamp();
+    await clickHandlers.save();
+    assert.equal(history().length, 0);
+    assert.match(lastToast().textContent, /too large/i);
+  });
+
+  it('A3: refuses more than 24 photos in cloud mode', async () => {
+    enterCloudMode();
+    seedSheet();
+    addons.photos = Array.from({ length: 25 }, () => 'p');
+    setupStamp();
+    await clickHandlers.save();
+    assert.equal(history().length, 0);
+  });
+
+  it('A3: allows a large quote when not in cloud mode', async () => {
+    seedSheet();
+    addons.photos = ['x'.repeat(960 * 1024)];
+    setupStamp();
+    await clickHandlers.save();
+    assert.equal(history().length, 1);
+  });
+
+  it('A7: negative grams do not refill a spool or reduce entry grams', async () => {
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 's1', name: 'PLA', remainingGrams: 500 }]));
+    seedSheet({ grams: '-50', spoolId: 's1' });
+    filaments.push({ name: 'PLA', grams: '100', costPerKg: '25', spoolId: null });
+    setupStamp();
+    await clickHandlers.save();
+    assert.equal(spools()[0].remainingGrams, 500);
+    assert.equal(history()[0].grams, 100);
+  });
+});
+
+describe('history rendering and export', () => {
+  beforeEach(() => {
+    // The fake DOM's createElement has no working querySelector; give list items one.
+    document.createElement = tag => {
+      const e = origCreate(tag);
+      e.querySelector = () => origCreate('child');
+      return e;
+    };
+  });
+  const bad = { id: 1, name: 'Bad', date: new Date().toISOString(), hours: '2', grams: '5', breakdown: {} };
+  const good = { id: 2, name: 'Good', date: new Date().toISOString(), hours: 1, grams: 10, breakdown: { total: 5 } };
+
+  it('A6: malformed entries do not break renderHistory', () => {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify([bad, good]));
+    assert.doesNotThrow(() => renderHistory());
+  });
+
+  it('A5: hiding the filter clears search and sort controls', () => {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify([good]));
+    el('archive-search').value = 'abc';
+    el('archive-sort').value = 'price-desc';
+    renderHistory();
+    assert.equal(el('archive-search').value, '');
+    assert.equal(el('archive-sort').value, 'date-desc');
+  });
+
+  async function captureCsv() {
+    let blob;
+    let name;
+    const origUrl = URL.createObjectURL;
+    URL.createObjectURL = b => { blob = b; return 'blob:x'; };
+    document.createElement = tag => {
+      const e = origCreate(tag);
+      Object.defineProperty(e, 'download', { set: v => { name = v; }, get: () => name });
+      return e;
+    };
+    try { exportArchiveCsv(); } finally { URL.createObjectURL = origUrl; }
+    return { text: await blob.text(), name };
+  }
+
+  it('A6: CSV export survives malformed entries', async () => {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify([bad, good]));
+    const { text } = await captureCsv();
+    assert.match(text, /Good/);
+  });
+
+  it('A4: CSV date uses local time, not UTC', async () => {
+    const prevTz = process.env.TZ;
+    process.env.TZ = 'Pacific/Auckland'; // UTC+12/13
+    try {
+      const d = new Date(2026, 0, 15, 1, 30); // local 01:30, previous day in UTC
+      localStorage.setItem(HISTORY_KEY, JSON.stringify([{ ...good, date: d.toISOString() }]));
+      const { text } = await captureCsv();
+      assert.match(text, /\n2026-01-15,/);
+    } finally {
+      if (prevTz === undefined) delete process.env.TZ; else process.env.TZ = prevTz;
+    }
+  });
+
+  it('A6: printQuote survives a malformed entry', () => {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify([bad]));
+    let html = '';
+    globalThis.window = { open: () => ({ document: { write: s => { html += s; }, close() {} } }) };
+    assert.doesNotThrow(() => printQuote(1));
+    assert.ok(html.length > 0);
+  });
+});

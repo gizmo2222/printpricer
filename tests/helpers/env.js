@@ -8,6 +8,7 @@ const store = new Map();
 function makeElement(id) {
   const classes = new Set();
   const attrs = new Set();
+  const attrMap = new Map();
   return {
     id,
     value: '',
@@ -36,6 +37,15 @@ function makeElement(id) {
     appendChild() {},
     remove() {},
     click() {},
+    setAttribute(n, v) { attrMap.set(n, String(v)); },
+    getAttribute: n => (attrMap.has(n) ? attrMap.get(n) : null),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    closest: () => null,
+    contains: () => false,
+    focus() {},
+    insertBefore() {},
+    dispatchEvent: () => true,
   };
 }
 
@@ -60,13 +70,20 @@ globalThis.localStorage = {
   get length() { return store.size; },
 };
 
+const docListeners = new Map();
+/** Handlers registered with document.addEventListener(type, fn). */
+export function docHandlers(type) { return docListeners.get(type) || []; }
+
 globalThis.document = {
   getElementById: el,
   querySelector: () => null,
   querySelectorAll: () => [],
   createElement: tag => makeElement(tag),
   body: makeElement('body'),
-  addEventListener() {},
+  addEventListener(type, fn) {
+    if (!docListeners.has(type)) docListeners.set(type, []);
+    docListeners.get(type).push(fn);
+  },
   removeEventListener() {},
   dispatchEvent: () => true,
 };

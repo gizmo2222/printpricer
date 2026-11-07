@@ -1,8 +1,9 @@
 // Account pill, sign-in modal, and the group section inside the Defaults pane.
 
-import { CLOUD_ENABLED, state } from './state.js?v=36';
-import { toast } from './ui.js?v=36';
-import { doSignIn, doSignUp, doSignOut, createGroup, joinGroupByCode, leaveGroup, rotateJoinCode } from './firebase.js?v=36';
+import { CLOUD_ENABLED, state } from './state.js?v=37';
+import { toast } from './ui.js?v=37';
+import { loadSpools, loadPrinters, loadProducts, loadHistory } from './storage.js?v=37';
+import { doSignIn, doSignUp, doSignOut, createGroup, joinGroupByCode, leaveGroup, rotateJoinCode } from './firebase.js?v=37';
 
 export function updateAccountUI() {
   const cell = document.getElementById('account-pill');
@@ -160,6 +161,8 @@ export function initAuthUI() {
   document.getElementById('btn-join-group').addEventListener('click', async () => {
     const code = document.getElementById('group-join-code').value;
     if (!code.trim()) { toast('Enter a code first', true); return; }
+    const hasLocal = loadSpools().length || loadPrinters().length || loadProducts().length || loadHistory().length;
+    if (hasLocal && !confirm('Joining replaces the spools, printers, products, archive and defaults in this browser with the group\'s. Continue?')) return;
     try { await joinGroupByCode(code); toast('Joined group'); document.getElementById('group-join-code').value = ''; }
     catch (e) { toast(e.message || 'Could not join', true); }
   });

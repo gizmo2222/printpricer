@@ -6,3 +6,4 @@ export function initializeApp(config) { return { config }; }
 export function getAuth() { return {}; }
 export function getFirestore() { return {}; }
 export async function enableIndexedDbPersistence() {}
+export function onAuthStateChanged() { return () => {}; }

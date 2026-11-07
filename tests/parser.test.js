@@ -106,8 +106,36 @@ describe('parseGcode', () => {
 
   it('does not look in the middle of a large file (documented limit)', () => {
     const pad = 'G1 X0 Y0\n'.repeat(10000); // ~90 KB each side
-    const r = parseGcode(pad + gcode('prusa.gcode') + pad);
+    // Without a config-block marker, the middle of the file is not searched.
+    const meta = gcode('prusa.gcode').replace(/^; prusaslicer_config = (begin|end)\n/gm, '');
+    const r = parseGcode(pad + meta + pad);
     assert.deepEqual(r, { hours: 0, filaments: [] });
+  });
+
+  it('parser-4: a line cut at the 16 KB head boundary does not win over the full line', () => {
+    const line = '; filament_type = PLA;PETG\n';
+    // The boundary falls inside "PLA;PETG", so the head slice would end in "; filament_type = PL".
+    const startAt = 16 * 1024 - 20; // "; filament_type = PL" is 20 characters
+    const lead = ';' + ' '.repeat(startAt - 2) + '\n';
+    const filler = 'G1 X0 Y0\n'.repeat(10000);
+    const text = lead + line + filler + gcode('prusa.gcode');
+    assert.ok(text.length > 80 * 1024);
+    assert.ok(text.lastIndexOf('; filament_type', 16 * 1024) < 16 * 1024);
+    const names = parseGcode(text).filaments.map((f) => f.name);
+    assert.deepEqual(names, ['PLA', 'PETG']);
+  });
+
+  it('parser-3: finds the summary that sits before a config block larger than 64 KB', () => {
+    const lines = gcode('prusa.gcode').split('\n');
+    const at = lines.findIndex((l) => l.includes('prusaslicer_config = begin'));
+    const summary = lines.slice(0, at).join('\n') + '\n';
+    const config = lines.slice(at).join('\n');
+    const bigConfig = config.replace('; layer_height = 0.2\n', '; layer_height = 0.2\n' + '; some_setting = 1\n'.repeat(5000));
+    const text = 'G1 X0 Y0\n'.repeat(5000) + summary + bigConfig;
+    assert.ok(bigConfig.length > 64 * 1024);
+    const r = parseGcode(text);
+    close(r.hours, 1 + 23 / 60 + 45 / 3600);
+    assert.deepEqual(r.filaments.map((f) => f.grams), ['12.34', '5.60']);
   });
 });
 
@@ -208,6 +236,18 @@ describe('parse3mf: geometry estimator', () => {
   it('skips a triangle with an out-of-range vertex index', async () => {
     const r = await parse3mf(fixture('bad-vertex-index.3mf'));
     assert.ok(r.meshVolumeCm3 > 0);
+  });
+});
+
+describe('parse3mf: phase 2 regressions', () => {
+  it('parser-1: parts nested inside an object keep their own extruders', async () => {
+    const r = await parse3mf(fixture('nested-parts.3mf'));
+    assert.equal(r.filaments.length, 2);
+  });
+
+  it('parser-6: a non-numeric plate prediction gives 0 hours, not NaN', async () => {
+    const r = await parse3mf(fixture('plate-json-nan.3mf'));
+    assert.ok(Number.isFinite(r.hours));
   });
 });
 

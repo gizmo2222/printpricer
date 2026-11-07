@@ -8,18 +8,18 @@ import {
   CLOUD_ENABLED, FIREBASE_CONFIG,
   SPOOLS_KEY, HISTORY_KEY, PRINTERS_KEY, PRODUCTS_KEY, SETTINGS_KEY,
   defaultSettings, settings, state, isInCloudMode,
-} from './state.js?v=36';
-import { rafDebounce, generateJoinCode } from './utils.js?v=36';
-import { activePane } from './ui.js?v=36';
-import { renderSpools } from './spools.js?v=36';
-import { renderPrinters, updateActivePrinterDisplay } from './printers.js?v=36';
-import { renderProducts } from './products.js?v=36';
-import { renderHistory } from './archive.js?v=36';
-import { renderActivity } from './activity.js?v=36';
-import { renderFilaments } from './filaments.js?v=36';
-import { recalc, loadSettingsToForm } from './calc.js?v=36';
-import { renderGroupSection, updateAccountUI } from './auth-ui.js?v=36';
-import { loadHistory, loadSpools, loadPrinters, loadProducts, seedGroupCollection } from './storage.js?v=36';
+} from './state.js?v=37';
+import { rafDebounce, generateJoinCode } from './utils.js?v=37';
+import { activePane, toast } from './ui.js?v=37';
+import { renderSpools } from './spools.js?v=37';
+import { renderPrinters, updateActivePrinterDisplay } from './printers.js?v=37';
+import { renderProducts } from './products.js?v=37';
+import { renderHistory } from './archive.js?v=37';
+import { renderActivity } from './activity.js?v=37';
+import { renderFilaments } from './filaments.js?v=37';
+import { recalc, loadSettingsToForm } from './calc.js?v=37';
+import { renderGroupSection, updateAccountUI } from './auth-ui.js?v=37';
+import { loadHistory, loadSpools, loadPrinters, loadProducts, seedGroupCollection } from './storage.js?v=37';
 
 export let fb = null;
 
@@ -226,16 +226,20 @@ export async function createGroup(name) {
     createdAt: fb.serverTimestamp(),
   });
   await registerJoinCode(ref);
-  await fb.updateDoc(fb.doc(fb.db, 'users', state.user.uid), { currentGroupId: ref.id });
-
-  state.groupId = ref.id;
-  if (localSpools.length)   await seedGroupCollection('spools', localSpools);
-  if (localHistory.length)  await seedGroupCollection('archive', localHistory);
-  if (localPrinters.length) await seedGroupCollection('printers', localPrinters);
-  if (localProducts.length) await seedGroupCollection('products', localProducts);
-  await fb.setDoc(fb.doc(fb.db, 'groups', ref.id, 'settings', 'main'), localSettings);
-
-  await subscribeToGroup(ref.id);
+  try {
+    // Seed first: only point the user at the group once it is fully written.
+    if (localSpools.length)   await seedGroupCollection('spools', localSpools, ref.id);
+    if (localHistory.length)  await seedGroupCollection('archive', localHistory, ref.id);
+    if (localPrinters.length) await seedGroupCollection('printers', localPrinters, ref.id);
+    if (localProducts.length) await seedGroupCollection('products', localProducts, ref.id);
+    await fb.setDoc(fb.doc(fb.db, 'groups', ref.id, 'settings', 'main'), localSettings);
+    await fb.updateDoc(fb.doc(fb.db, 'users', state.user.uid), { currentGroupId: ref.id });
+    state.groupId = ref.id;
+    await subscribeToGroup(ref.id);
+  } catch (e) {
+    state.groupId = null;
+    throw e;
+  }
   await logActivity(`created the group`);
   return ref.id;
 }
@@ -293,6 +297,13 @@ export async function joinGroupByCode(code) {
     }
     throw e;
   }
+  // Keep a copy of this browser's data: the first snapshots overwrite it.
+  try {
+    for (const key of [SETTINGS_KEY, HISTORY_KEY, SPOOLS_KEY, PRINTERS_KEY, PRODUCTS_KEY]) {
+      const v = localStorage.getItem(key);
+      if (v != null) localStorage.setItem(key.replace('printpricer:', 'printpricer:prejoin:'), v);
+    }
+  } catch (e) { console.warn('prejoin backup failed:', e); }
   await subscribeToGroup(gid);
   await logActivity(`joined the group`);
 }
@@ -371,16 +382,22 @@ export function startAuthListener() {
   if (!fb) return;
   fb.onAuthStateChanged(fb.auth, async user => {
     state.user = user;
-    if (user && !user.isAnonymous) {
-      await ensureUserDoc(user);
-      await loadUserGroup();
-    } else {
-      clearListeners();
-      state.groupId = null;
-      state.groupDoc = null;
-      state.members = [];
+    try {
+      if (user && !user.isAnonymous) {
+        await ensureUserDoc(user);
+        await loadUserGroup();
+      } else {
+        clearListeners();
+        state.groupId = null;
+        state.groupDoc = null;
+        state.members = [];
+      }
+    } catch (e) {
+      console.warn('auth listener:', e);
+      toast('Could not reach your group, working offline', true);
+    } finally {
+      updateAccountUI();
+      renderGroupSection();
     }
-    updateAccountUI();
-    renderGroupSection();
   });
 }

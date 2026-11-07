@@ -5,15 +5,18 @@
 // On delete, if the deleted printer was active, the next remaining printer
 // becomes active automatically.
 
-import { settings, PRINTER_PRESETS, PRINTERS_KEY, ACTIVE_PRINTER_KEY } from './state.js?v=36';
-import { loadPrinters, savePrinters, loadActivePrinterId, saveActivePrinterId, getActivePrinter } from './storage.js?v=36';
-import { escapeHtml } from './utils.js?v=36';
-import { toast, openPicker } from './ui.js?v=36';
-import { recalc } from './calc.js?v=36';
-import { logActivity } from './firebase.js?v=36';
+import { settings, PRINTER_PRESETS, PRINTERS_KEY, ACTIVE_PRINTER_KEY } from './state.js?v=37';
+import { loadPrinters, savePrinters, loadActivePrinterId, saveActivePrinterId, getActivePrinter, saveSettings } from './storage.js?v=37';
+import { escapeHtml, num } from './utils.js?v=37';
+import { toast, openPicker } from './ui.js?v=37';
+import { recalc } from './calc.js?v=37';
+import { logActivity } from './firebase.js?v=37';
 
 let editingPrinterId = null;
 let isAddingPrinter = false;
+let formKey = null;
+
+export function getEditingPrinterId() { return editingPrinterId; }
 
 export function migrateLegacySinglePrinter() {
   if (loadPrinters().length > 0) return;
@@ -30,8 +33,31 @@ export function migrateLegacySinglePrinter() {
     gramsPerHour: settings.estGramsPerHour || '',
     swapPct: settings.estSwapPct || '',
   };
-  localStorage.setItem(PRINTERS_KEY, JSON.stringify([newPrinter]));
+  savePrinters([newPrinter]);
   saveActivePrinterId(newPrinter.id);
+  // The legacy keys are consumed; drop them so deleting the last printer
+  // does not resurrect "My Printer".
+  for (const k of ['watts', 'hourlyRate', 'estGramsPerHour', 'estSwapPct', 'printerPreset']) delete settings[k];
+  saveSettings();
+}
+
+const nonNeg = v => Math.max(0, num(v));
+const optNonNeg = v => (v === '' || v == null ? '' : String(nonNeg(v)));
+
+/** Clamp raw printer form strings to non-negative values ('' stays blank). */
+export function normalizePrinterInput(f) {
+  return {
+    ...f,
+    watts: optNonNeg(f.watts),
+    hourlyRate: optNonNeg(f.hourlyRate),
+    gramsPerHour: optNonNeg(f.gramsPerHour),
+    swapPct: optNonNeg(f.swapPct),
+  };
+}
+
+/** Make a newly added printer active unless a valid active printer exists. */
+export function activateIfNoneActive(printer) {
+  if (!getActivePrinter()) saveActivePrinterId(printer.id);
 }
 
 export function updateActivePrinterDisplay() {
@@ -83,11 +109,19 @@ export function renderPrinters() {
     }
   }
 
-  formContainer.innerHTML = '';
-  if (isAddingPrinter || editingPrinterId !== null) {
-    const editing = editingPrinterId !== null
-      ? printers.find(p => String(p.id) === String(editingPrinterId)) : null;
-    formContainer.appendChild(buildPrinterForm(editing));
+  // A record deleted (here or remotely) while being edited leaves no form to show.
+  if (editingPrinterId !== null && !printers.some(p => String(p.id) === String(editingPrinterId))) editingPrinterId = null;
+  // Keep the open form (and what the user typed) across re-renders.
+  const key = isAddingPrinter ? 'add' : (editingPrinterId === null ? null : String(editingPrinterId));
+  if (key === null || key !== formKey || !formContainer.firstChild) {
+    formContainer.innerHTML = '';
+    formKey = null;
+    if (key !== null) {
+      const editing = editingPrinterId !== null
+        ? printers.find(p => String(p.id) === String(editingPrinterId)) : null;
+      formContainer.appendChild(buildPrinterForm(editing));
+      formKey = key;
+    }
   }
 
   container.innerHTML = '';
@@ -149,6 +183,7 @@ export function renderPrinters() {
       const id = e.target.dataset.delPrinter;
       const p = loadPrinters().find(x => String(x.id) === String(id));
       if (!confirm(`Delete printer "${p?.name || ''}"?`)) return;
+      if (String(editingPrinterId) === String(id)) editingPrinterId = null;
       const remaining = loadPrinters().filter(x => String(x.id) !== String(id));
       const wasActive = String(loadActivePrinterId()) === String(id);
       savePrinters(remaining);
@@ -241,14 +276,14 @@ function buildPrinterForm(editing) {
   wrap.querySelector('#pf-save').addEventListener('click', () => {
     const name = wrap.querySelector('#pf-name').value.trim();
     if (!name) { toast('Printer name required', true); return; }
-    const data = {
+    const data = normalizePrinterInput({
       name,
       preset: wrap.querySelector('#pf-preset').value,
       watts: wrap.querySelector('#pf-watts').value,
       hourlyRate: wrap.querySelector('#pf-rate').value,
       gramsPerHour: wrap.querySelector('#pf-gph').value,
       swapPct: wrap.querySelector('#pf-swap').value,
-    };
+    });
     const all = loadPrinters();
     if (editing) {
       const idx = all.findIndex(x => String(x.id) === String(editing.id));
@@ -257,7 +292,7 @@ function buildPrinterForm(editing) {
     } else {
       const newP = { id: Date.now(), ...data };
       all.push(newP);
-      if (!loadActivePrinterId()) saveActivePrinterId(newP.id);
+      activateIfNoneActive(newP);
       toast('Printer added');
     }
     savePrinters(all);

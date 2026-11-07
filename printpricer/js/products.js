@@ -14,14 +14,14 @@
 // This module owns the editingProductId state and the catalog list. The
 // Estimate sheet's input wiring + smart save buttons live in main.js.
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS, isInCloudMode } from './state.js?v=36';
-import { loadProducts, saveProducts, loadPrinters, getActivePrinter, saveActivePrinterId } from './storage.js?v=36';
-import { num, fmt, escapeHtml, formatHours, toCsv, downloadFile } from './utils.js?v=36';
-import { toast, switchToPane } from './ui.js?v=36';
-import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=36';
-import { recalc } from './calc.js?v=36';
-import { updateActivePrinterDisplay } from './printers.js?v=36';
-import { logActivity } from './firebase.js?v=36';
+import { settings, filaments, addons, MARKETPLACE_PRESETS, isInCloudMode } from './state.js?v=37';
+import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=37';
+import { num, fmt, escapeHtml, formatHours, toCsv, downloadFile } from './utils.js?v=37';
+import { toast, switchToPane } from './ui.js?v=37';
+import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=37';
+import { recalc } from './calc.js?v=37';
+import { updateActivePrinterDisplay } from './printers.js?v=37';
+import { logActivity } from './firebase.js?v=37';
 
 // ---------- edit-mode state (module-private) ----------
 
@@ -38,7 +38,7 @@ export function clearEditingMode() {
   updateSaveButtonsUI();
 }
 
-function setEditingMode(id, name) {
+export function setEditingMode(id, name) {
   editingProductId = id;
   const banner = document.getElementById('editing-banner');
   const nameEl = document.getElementById('editing-banner-name');
@@ -132,7 +132,7 @@ export function renderProducts() {
         </div>
       </div>
       <div class="spool-actions">
-        ${p.sellPrice ? `<div class="spool-cost">$${(+p.sellPrice).toFixed(2)}<span class="unit">target</span></div>` : ''}
+        ${num(p.sellPrice) > 0 ? `<div class="spool-cost">$${(+p.sellPrice).toFixed(2)}<span class="unit">target</span></div>` : ''}
         <div class="actions-row">
           <button class="link-btn" data-edit-product="${escapeHtml(String(p.id))}">${isEditing ? 'Editing…' : 'Edit'}</button>
           <button class="link-btn" data-print-product="${escapeHtml(String(p.id))}">Print</button>
@@ -166,7 +166,15 @@ export function renderProducts() {
 
 // ---------- load a product into the Estimate sheet (entry to edit-mode) ----------
 
-function loadProductIntoEstimate(id) {
+function spoolIdByName(name) {
+  if (!name) return null;
+  const target = String(name).trim().toLowerCase();
+  if (!target) return null;
+  const s = loadSpools().find(x => String(x.name || '').toLowerCase() === target);
+  return s ? s.id : null;
+}
+
+export function loadProductIntoEstimate(id) {
   const p = loadProducts().find(x => String(x.id) === String(id));
   if (!p) return;
 
@@ -196,15 +204,19 @@ function loadProductIntoEstimate(id) {
     name: f.name || '',
     grams: f.grams || '',
     costPerKg: f.costPerKg || '',
-    spoolId: null,
+    spoolId: spoolIdByName(f.name),
   }));
   setFilaments(fils);
   renderFilaments();
 
   // Active printer (if specified on product)
   if (p.printerId) {
-    saveActivePrinterId(p.printerId);
-    updateActivePrinterDisplay();
+    if (loadPrinters().some(x => String(x.id) === String(p.printerId))) {
+      saveActivePrinterId(p.printerId);
+      updateActivePrinterDisplay();
+    } else {
+      toast("This product's printer no longer exists; keeping the current printer.", true);
+    }
   }
 
   // Add-ons (labor / packaging / shipping)
@@ -266,7 +278,7 @@ export function saveEstimateAsProduct({ asNew = false } = {}) {
   const data = {
     name,
     notes:     addons.notes     || '',
-    sellPrice: addons.sellPrice || '',
+    sellPrice: num(addons.sellPrice) > 0 ? String(addons.sellPrice) : '',
     photos:    Array.isArray(addons.photos) ? addons.photos.slice() : [],
     printerId: printer ? String(printer.id) : '',
     hours: num(document.getElementById('time-h').value) + num(document.getElementById('time-m').value) / 60,
@@ -285,13 +297,14 @@ export function saveEstimateAsProduct({ asNew = false } = {}) {
     })),
   };
 
-  if (!checkProductSize(data)) return;
-
   const all = loadProducts();
   if (!asNew && editingProductId) {
     const idx = all.findIndex(x => String(x.id) === String(editingProductId));
     if (idx !== -1) {
-      all[idx] = { ...all[idx], ...data };
+      const { photo: _legacy, ...prev } = all[idx];
+      const merged = { ...prev, ...data };
+      if (!checkProductSize(merged)) return;
+      all[idx] = merged;
       saveProducts(all);
       // Stay in edit mode, but refresh banner name in case it changed
       setEditingMode(editingProductId, name);
@@ -301,6 +314,7 @@ export function saveEstimateAsProduct({ asNew = false } = {}) {
     }
     // Fall through to create if the editing target somehow disappeared.
   }
+  if (!checkProductSize(data)) return;
   const newProduct = { id: Date.now(), ...data };
   all.push(newProduct);
   saveProducts(all);
@@ -652,7 +666,7 @@ function printSpecSheet(p) {
     <div class="stamp">${String(p.id).startsWith('EST') ? 'Estimate · spec sheet' : 'Workshop spec · build sheet'}</div>
     <h1>${escapeHtml(p.name)}</h1>
   </div>
-  ${p.sellPrice ? `<div class="target">$${(+p.sellPrice).toFixed(2)}<small>Target sell</small></div>` : ''}
+  ${num(p.sellPrice) > 0 ? `<div class="target">$${(+p.sellPrice).toFixed(2)}<small>Target sell</small></div>` : ''}
 </div>
 
 ${(() => {
@@ -742,7 +756,7 @@ function printProductCatalog() {
         <td style="text-align:right;font-variant-numeric:tabular-nums">${p.hours ? formatHours(+p.hours) : '—'}</td>
         <td style="text-align:right;font-variant-numeric:tabular-nums">${t.filGrams ? t.filGrams.toFixed(1) + ' g' : '—'}</td>
         <td style="text-align:right;font-variant-numeric:tabular-nums">${t.bomCount || '—'}</td>
-        <td style="text-align:right;font-variant-numeric:tabular-nums;font-weight:700">${p.sellPrice ? '$' + (+p.sellPrice).toFixed(2) : '—'}</td>
+        <td style="text-align:right;font-variant-numeric:tabular-nums;font-weight:700">${num(p.sellPrice) > 0 ? '$' + (+p.sellPrice).toFixed(2) : '—'}</td>
       </tr>
     `;
   }).join('');

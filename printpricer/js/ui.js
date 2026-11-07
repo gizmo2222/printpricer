@@ -149,6 +149,7 @@ export function updateSyncIndicator(pending) {
   const el = document.getElementById('sync-indicator');
   if (!el) return;
   if (pending > 0) {
+    if (syncedFlashTimer) { clearTimeout(syncedFlashTimer); syncedFlashTimer = null; }
     el.textContent = ` · syncing ${pending}`;
     el.classList.add('pending');
     el.classList.remove('complete');
@@ -163,6 +164,7 @@ export function updateSyncIndicator(pending) {
       el.classList.remove('complete');
     }, 1500);
   } else {
+    if (syncedFlashTimer) { clearTimeout(syncedFlashTimer); syncedFlashTimer = null; }
     el.textContent = '';
     el.classList.remove('pending', 'complete');
   }

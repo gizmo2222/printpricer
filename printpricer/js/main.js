@@ -1,20 +1,20 @@
 // Entry point: wire everything up after the DOM is ready.
 
-import { settings, filaments, addons } from './state.js?v=36';
-import { saveSettings } from './storage.js?v=36';
-import { initTabs, onPaneShow, initPickerOverlay, toast } from './ui.js?v=36';
-import { recalc, loadSettingsToForm, initStickyTotal } from './calc.js?v=36';
-import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=36';
-import { renderSpools, initSpoolsUI } from './spools.js?v=36';
-import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=36';
-import { renderHistory, initArchive } from './archive.js?v=36';
-import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate } from './products.js?v=36';
-import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=36';
-import { startAuthListener } from './firebase.js?v=36';
-import { parseGcode, parse3mf } from './parser.js?v=36';
-import { formatHours, escapeHtml, resizeImageToDataUrl } from './utils.js?v=36';
-import { initOnboarding, maybeShowOnboarding } from './onboarding.js?v=36';
-import { initHelp } from './help.js?v=36';
+import { settings, filaments, addons } from './state.js?v=37';
+import { saveSettings } from './storage.js?v=37';
+import { initTabs, onPaneShow, initPickerOverlay, toast } from './ui.js?v=37';
+import { recalc, loadSettingsToForm, initStickyTotal } from './calc.js?v=37';
+import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=37';
+import { renderSpools, initSpoolsUI } from './spools.js?v=37';
+import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=37';
+import { renderHistory, initArchive } from './archive.js?v=37';
+import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode } from './products.js?v=37';
+import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=37';
+import { startAuthListener } from './firebase.js?v=37';
+import { parseGcode, parse3mf } from './parser.js?v=37';
+import { formatHours, escapeHtml, resizeImageToDataUrl, splitHours } from './utils.js?v=37';
+import { initOnboarding, maybeShowOnboarding } from './onboarding.js?v=37';
+import { initHelp } from './help.js?v=37';
 
 // ---- title-block date ----
 (function setDate() {
@@ -45,8 +45,11 @@ migrateLegacySinglePrinter();
 const dropzone = document.getElementById('dropzone');
 const fileInput = document.getElementById('file-input');
 
-async function handleFile(file) {
+// A newer file supersedes one still parsing; only the latest may write.
+let fileGen = 0;
+export async function handleFile(file) {
   if (!file) return;
+  const gen = ++fileGen;
   const name = file.name.toLowerCase();
   try {
     let parsed;
@@ -57,12 +60,14 @@ async function handleFile(file) {
     } else {
       throw new Error('Use a .gcode or .3mf file');
     }
+    if (gen !== fileGen) return;
     if (!parsed.hours && parsed.filaments.length === 0) {
       throw new Error('No time or filament data found in this file');
     }
+    // A new file is a new estimate, not an edit of the loaded product.
+    clearEditingMode();
     if (parsed.hours > 0) {
-      const hrs = Math.floor(parsed.hours);
-      const mins = Math.round((parsed.hours - hrs) * 60);
+      const { hrs, mins } = splitHours(parsed.hours);
       document.getElementById('time-h').value = hrs;
       document.getElementById('time-m').value = mins;
     }
@@ -83,6 +88,7 @@ async function handleFile(file) {
       toast(`Loaded · ${parts.join(' · ')}`);
     }
   } catch (err) {
+    if (gen !== fileGen) return;
     toast(err.message || 'Could not parse file', true);
   }
 }
@@ -101,6 +107,14 @@ fileInput.addEventListener('change', e => {
 dropzone.addEventListener('drop', e => {
   const f = e.dataTransfer.files[0];
   if (f) handleFile(f);
+});
+// A file dropped anywhere else would navigate the tab to it and lose the
+// unsaved estimate; swallow those (dropzone and photo row handle their own).
+['dragover', 'drop'].forEach(ev => {
+  document.addEventListener(ev, e => {
+    if (e.target?.closest?.('#dropzone, #photo-row')) return;
+    e.preventDefault();
+  });
 });
 
 // ---- defaults form ----
@@ -485,6 +499,9 @@ document.addEventListener('keydown', e => {
     }
   }
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    const onEstimate = document.querySelector('.layer.active')?.dataset.pane === 'calc';
+    const modalOpen = document.getElementById('account-modal')?.classList.contains('show');
+    if (!onEstimate || modalOpen) return;
     e.preventDefault();
     document.getElementById('save-quote').click();
   } else if (!inField && /^[1-6]$/.test(e.key)) {

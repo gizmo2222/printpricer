@@ -1,15 +1,16 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
-import { settings, filaments, addons } from './state.js?v=36';
-import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=36';
-import { LOW_STOCK_THRESHOLD } from './state.js?v=36';
-import { num, fmt, escapeHtml, formatHours, toCsv, downloadFile } from './utils.js?v=36';
-import { toast, toastWithUndo, switchToPane } from './ui.js?v=36';
-import { markOnboardingComplete } from './onboarding.js?v=36';
-import { renderFilaments, setFilaments, newFilament } from './filaments.js?v=36';
-import { recalc } from './calc.js?v=36';
-import { logActivity } from './firebase.js?v=36';
-import { clearEditingMode } from './products.js?v=36';
+import { settings, filaments, addons } from './state.js?v=37';
+import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=37';
+import { LOW_STOCK_THRESHOLD } from './state.js?v=37';
+import { num, fmt, escapeHtml, formatHours, toCsv, downloadFile } from './utils.js?v=37';
+import { toast, toastWithUndo, switchToPane } from './ui.js?v=37';
+import { markOnboardingComplete } from './onboarding.js?v=37';
+import { renderFilaments, setFilaments, newFilament } from './filaments.js?v=37';
+import { recalc } from './calc.js?v=37';
+import { logActivity } from './firebase.js?v=37';
+import { clearEditingMode } from './products.js?v=37';
+import { isInCloudMode } from './state.js?v=37';
 
 let saveQuoteInFlight = false; // double-tap guard
 const FILTER_THRESHOLD = 10;
@@ -63,7 +64,7 @@ export function renderHistory() {
 
   if (callout) {
     if (h.length > 0) {
-      const totalRevenue = h.reduce((s, e) => s + (e.breakdown?.total || 0), 0);
+      const totalRevenue = h.reduce((s, e) => s + num(e.breakdown?.total), 0);
       callout.classList.add('active-info');
       callout.innerHTML = `${h.length} · $${totalRevenue.toFixed(2)} TOTAL<span class="id">A</span>`;
     } else {
@@ -83,6 +84,10 @@ export function renderHistory() {
       filter.search = '';
       filter.month = '';
       filter.sort = 'date-desc';
+      const searchEl = document.getElementById('archive-search');
+      if (searchEl) searchEl.value = '';
+      const sortEl = document.getElementById('archive-sort');
+      if (sortEl) sortEl.value = 'date-desc';
     }
   }
 
@@ -99,7 +104,7 @@ export function renderHistory() {
     if (visible.length === h.length) {
       meta.textContent = `${h.length} entries`;
     } else {
-      const filteredTotal = visible.reduce((s, e) => s + (e.breakdown?.total || 0), 0);
+      const filteredTotal = visible.reduce((s, e) => s + num(e.breakdown?.total), 0);
       meta.textContent = `${visible.length} of ${h.length} · $${filteredTotal.toFixed(2)}`;
     }
   }
@@ -125,11 +130,11 @@ export function renderHistory() {
           <button class="link-btn danger" data-del="${e.id}">Delete</button>
         </div>
       </div>
-      <div class="history-price">${fmt(e.breakdown.total)}</div>
+      <div class="history-price">${fmt(num(e.breakdown?.total))}</div>
     `;
     item.querySelector('.history-name').textContent = e.name;
     item.querySelector('.history-meta').textContent =
-      `${dateStr} · ${e.grams.toFixed(1)} g · ${formatHours(e.hours)}` +
+      `${dateStr} · ${num(e.grams).toFixed(1)} g · ${formatHours(num(e.hours))}` +
       (e.printerName ? ' · ' + e.printerName : '');
     list.appendChild(item);
   });
@@ -139,9 +144,11 @@ export function renderHistory() {
   list.querySelectorAll('[data-del]').forEach(btn => btn.addEventListener('click', e => deleteFromHistory(+e.target.dataset.del)));
 }
 
-function applyEntryToSheet(e) {
-  const hrs = Math.floor(e.hours);
-  const mins = Math.round((e.hours - hrs) * 60);
+export function applyEntryToSheet(e) {
+  clearEditingMode();
+  const totalMins = Math.round(num(e.hours) * 60);
+  const hrs = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
   document.getElementById('time-h').value = hrs || '';
   document.getElementById('time-m').value = mins || '';
   setFilaments(e.filaments?.length ? e.filaments : [newFilament()]);
@@ -273,7 +280,7 @@ async function stampAndArchive() {
       if (!ok) return;
     }
     const name = document.getElementById('print-name').value.trim() || 'Untitled print';
-    const totalGrams = filaments.reduce((s, f) => s + num(f.grams), 0);
+    const totalGrams = filaments.reduce((s, f) => s + Math.max(0, num(f.grams)), 0);
     const entry = {
       id: Date.now(),
       name,
@@ -314,22 +321,34 @@ async function stampAndArchive() {
       settingsSnapshot: { ...settings },
     };
 
-    // Capture pre-state for undo (deep clone of spools — they're small).
-    const spoolsBefore = JSON.parse(JSON.stringify(loadSpools()));
+    if (isInCloudMode()) {
+      const bytes = new Blob([JSON.stringify(entry)]).size;
+      if (bytes > 950 * 1024 || entry.addons.photos.length > 24) {
+        toast('This quote is too large to sync (1 MB cloud limit). Remove some photos before stamping.', true);
+        return;
+      }
+    }
 
     const h = loadHistory();
     h.unshift(entry);
-    saveHistory(h);
+    try {
+      saveHistory(h);
+    } catch (err) {
+      toast('Storage is full, so the quote was not saved. Remove photos or old archive entries and try again.', true);
+      return;
+    }
 
     // Deduct grams from linked spools (idempotent: archive entry id is unique).
     const spools = loadSpools();
+    const touched = []; // [{id, before}] for undo
     let deductedTotal = 0;
     const newlyLow = [];
     filaments.forEach(f => {
       if (!f.spoolId) return;
       const spool = spools.find(s => s.id === f.spoolId);
       if (!spool) return;
-      const used = num(f.grams);
+      const used = Math.max(0, num(f.grams));
+      if (!touched.some(t => t.id === spool.id)) touched.push({ id: spool.id, before: spool.remainingGrams });
       const wasAbove = spool.remainingGrams >= LOW_STOCK_THRESHOLD;
       spool.remainingGrams = Math.max(0, +(spool.remainingGrams - used).toFixed(2));
       deductedTotal += used;
@@ -343,7 +362,12 @@ async function stampAndArchive() {
     // Undo: removes the new archive entry and restores the spool snapshot.
     const undo = () => {
       saveHistory(loadHistory().filter(x => x.id !== entry.id));
-      saveSpools(spoolsBefore);
+      const cur = loadSpools();
+      touched.forEach(t => {
+        const s = cur.find(x => x.id === t.id);
+        if (s) s.remainingGrams = t.before;
+      });
+      saveSpools(cur);
       renderFilaments();
       recalc();
       logActivity(`undid archive of "${name}"`);
@@ -369,47 +393,51 @@ async function stampAndArchive() {
   }
 }
 
-function exportArchiveCsv() {
+function localYmd(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+export function exportArchiveCsv() {
   const all = loadHistory();
   if (!all.length) { toast('Archive is empty', true); return; }
   // CSV exports whatever the user is currently looking at (filter applied).
   const h = applyFilter(all);
   if (!h.length) { toast('No entries match the current filter', true); return; }
   const rows = h.map(e => ({
-    date: new Date(e.date).toISOString().slice(0, 10),
+    date: localYmd(new Date(e.date)),
     name: e.name,
     notes: e.addons?.notes || '',
     printer: e.printerName || '',
-    hours: e.hours.toFixed(3),
-    grams: e.grams.toFixed(2),
-    filaments: (e.filaments || []).map(f => `${f.name}:${(+f.grams).toFixed(1)}g`).join('; '),
-    filament_cost: e.breakdown.filament.toFixed(2),
-    electricity_cost: e.breakdown.electricity.toFixed(2),
-    machine_time: e.breakdown.time.toFixed(2),
-    labor: (e.breakdown.labor || 0).toFixed(2),
-    packaging: (e.breakdown.packaging || 0).toFixed(2),
-    bom_cost: (e.breakdown.bom || 0).toFixed(2),
+    hours: num(e.hours).toFixed(3),
+    grams: num(e.grams).toFixed(2),
+    filaments: (e.filaments || []).map(f => `${f.name}:${num(f.grams).toFixed(1)}g`).join('; '),
+    filament_cost: num(e.breakdown?.filament).toFixed(2),
+    electricity_cost: num(e.breakdown?.electricity).toFixed(2),
+    machine_time: num(e.breakdown?.time).toFixed(2),
+    labor: num(e.breakdown?.labor).toFixed(2),
+    packaging: num(e.breakdown?.packaging).toFixed(2),
+    bom_cost: num(e.breakdown?.bom).toFixed(2),
     bom_items: (e.addons?.bom || []).map(b => `${b.name}:${num(b.qty).toFixed(0)}@$${num(b.unitCost).toFixed(2)}`).join('; '),
-    shipping: (e.breakdown.shipping || 0).toFixed(2),
-    subtotal: e.breakdown.subtotal.toFixed(2),
-    failure_markup: e.breakdown.failure.toFixed(2),
-    margin: e.breakdown.margin.toFixed(2),
-    total: e.breakdown.total.toFixed(2),
+    shipping: num(e.breakdown?.shipping).toFixed(2),
+    subtotal: num(e.breakdown?.subtotal).toFixed(2),
+    failure_markup: num(e.breakdown?.failure).toFixed(2),
+    margin: num(e.breakdown?.margin).toFixed(2),
+    total: num(e.breakdown?.total).toFixed(2),
     target_price: num(e.addons?.sellPrice).toFixed(2),
-    marketplace_fees: (e.breakdown.fees || 0).toFixed(2),
-    net: (e.breakdown.net != null ? e.breakdown.net : e.breakdown.total).toFixed(2),
+    marketplace_fees: num(e.breakdown?.fees).toFixed(2),
+    net: num(e.breakdown?.net != null ? e.breakdown.net : e.breakdown?.total).toFixed(2),
   }));
   const cols = ['date','name','notes','printer','hours','grams','filaments',
     'filament_cost','electricity_cost','machine_time','labor','packaging','bom_cost','bom_items','shipping',
     'subtotal','failure_markup','margin','total','target_price','marketplace_fees','net'];
   const csv = toCsv(rows, cols);
-  const filename = `printpricer-archive-${new Date().toISOString().slice(0, 10)}.csv`;
+  const filename = `printpricer-archive-${localYmd(new Date())}.csv`;
   downloadFile(filename, csv, 'text/csv;charset=utf-8');
   const ofMsg = rows.length === all.length ? '' : ` of ${all.length}`;
   toast(`Exported ${rows.length}${ofMsg} rows to ${filename}`);
 }
 
-function printQuote(id) {
+export function printQuote(id) {
   const e = loadHistory().find(x => x.id === id);
   if (!e) return;
   const w = window.open('', '_blank');
@@ -427,17 +455,17 @@ function printQuote(id) {
   };
   const d = new Date(e.date);
   const fil = (e.filaments || []).map(f =>
-    `<tr><td>${escapeHtml(f.name || 'Filament')}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${(+f.grams).toFixed(1)}&nbsp;g</td></tr>`
+    `<tr><td>${escapeHtml(f.name || 'Filament')}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${num(f.grams).toFixed(1)}&nbsp;g</td></tr>`
   ).join('');
-  const b = e.breakdown;
-  const labor     = (b.labor || 0);
-  const packaging = (b.packaging || 0);
-  const shipping  = (b.shipping || 0);
+  const b = e.breakdown || {};
+  const labor     = num(b.labor);
+  const packaging = num(b.packaging);
+  const shipping  = num(b.shipping);
 
   // Build the customer-facing line items: filament/print + add-ons (only
   // if non-zero) + total. Breakdown stays simple — failure markup and
   // profit margin are folded into the price, not shown.
-  const goodsTotal = b.total - shipping;
+  const goodsTotal = num(b.total) - shipping;
   const lines = [
     `<tr><td>3D printed item</td><td>$${goodsTotal.toFixed(2)}</td></tr>`,
   ];
@@ -482,11 +510,11 @@ ${fil ? `<table>
   <thead><tr><th>Filament</th><th style="text-align:right">Used</th></tr></thead>
   <tbody>${fil}</tbody>
 </table>` : ''}
-<div class="sub">Print time: ${formatHours(e.hours)}${e.grams ? ' · Total filament: ' + e.grams.toFixed(1) + ' g' : ''}</div>
+<div class="sub">Print time: ${formatHours(num(e.hours))}${num(e.grams) ? ' · Total filament: ' + num(e.grams).toFixed(1) + ' g' : ''}</div>
 
 <table class="totals">
   ${lines.join('\n')}
-  <tr class="total-row"><td>Total</td><td>$${b.total.toFixed(2)}</td></tr>
+  <tr class="total-row"><td>Total</td><td>$${num(b.total).toFixed(2)}</td></tr>
 </table>
 
 <div class="meta">Quote valid 14 days from issue.${biz.name ? '' : ' Quoted via Print Pricer.'}</div>

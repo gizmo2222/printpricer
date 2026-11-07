@@ -1,8 +1,9 @@
-import { describe, it, beforeEach } from 'node:test';
+import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { resetApp } from './helpers/reset.js';
-import { HISTORY_KEY } from '../printpricer/js/state.js';
-import { forecastSpoolDays } from '../printpricer/js/spools.js';
+import { el } from './helpers/env.js';
+import { HISTORY_KEY, SPOOLS_KEY } from '../printpricer/js/state.js';
+import { forecastSpoolDays, normalizeSpoolInput, renderSpools, getEditingSpoolId } from '../printpricer/js/spools.js';
 
 const DAY = 86400000;
 // History entries use their creation timestamp as the id.
@@ -75,5 +76,73 @@ describe('forecastSpoolDays', () => {
   it('does not throw on corrupt history JSON', () => {
     localStorage.setItem(HISTORY_KEY, '[{bad');
     assert.equal(forecastSpoolDays(spool), null);
+  });
+});
+
+describe('normalizeSpoolInput', () => {
+  it('clamps negative cost and remaining grams to 0', () => {
+    const n = normalizeSpoolInput({ costPerKg: '-20', spoolGrams: '750', remainingGrams: '-5' });
+    assert.deepEqual(n, { costPerKg: 0, spoolGrams: 750, remainingGrams: 0 });
+  });
+
+  it('falls back to 1000 g for a zero or negative spool weight', () => {
+    assert.equal(normalizeSpoolInput({ spoolGrams: '-300' }).spoolGrams, 1000);
+    assert.equal(normalizeSpoolInput({ spoolGrams: '' }).spoolGrams, 1000);
+  });
+});
+
+describe('renderSpools form lifecycle', () => {
+  const realCreate = document.createElement;
+  let built, handlers;
+
+  function genericStub() {
+    const s = realCreate('x');
+    s.querySelector = () => genericStub();
+    s.querySelectorAll = () => [];
+    return s;
+  }
+  function setup() {
+    built = 0;
+    handlers = {};
+    document.createElement = tag => genericStub();
+    const fc = el('spool-form-container');
+    let child = null;
+    Object.defineProperty(fc, 'firstChild', { get: () => child });
+    Object.defineProperty(fc, 'innerHTML', { get: () => '', set: () => { child = null; } });
+    fc.appendChild = c => { built++; child = c; };
+    el('spools-grid').querySelectorAll = sel => {
+      const b = { addEventListener: (ev, fn) => { handlers[sel] = fn; } };
+      return sel === '[data-edit]' ? [b] : [];
+    };
+  }
+  beforeEach(() => { resetApp(); setup(); });
+  afterEach(() => {
+    // a missing edited record closes the form, so module state does not leak
+    localStorage.setItem(SPOOLS_KEY, '[]');
+    renderSpools();
+    document.createElement = realCreate;
+  });
+
+  it('does not rebuild an open edit form on a repeat render', () => {
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 5, name: 'A', costPerKg: 20, remainingGrams: 100, spoolGrams: 1000 }]));
+    renderSpools();
+    handlers['[data-edit]']({ target: { dataset: { edit: '5' } } });
+    assert.equal(built, 1);
+    renderSpools();
+    renderSpools();
+    assert.equal(built, 1);
+  });
+
+  it('closes the form when the edited spool is deleted', () => {
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 5, name: 'A', costPerKg: 20, remainingGrams: 100, spoolGrams: 1000 }]));
+    renderSpools();
+    handlers['[data-edit]']({ target: { dataset: { edit: '5' } } });
+    assert.equal(getEditingSpoolId(), 5);
+    localStorage.setItem(SPOOLS_KEY, '[]');
+    const before = built;
+    renderSpools();
+    assert.equal(getEditingSpoolId(), null);
+    assert.equal(built, before);
+    assert.match(el('spools-grid').innerHTML, /Empty inventory/);
   });
 });
