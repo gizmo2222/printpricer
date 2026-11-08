@@ -15,7 +15,7 @@ Nothing is pushed or merged until phase 10 (`/land`).
 | 7 | Simulation or game balance | skipped | (not applicable) |
 | 8 | Research | done | overhaul/phase-8 |
 | 9 | Wrap-up | done | overhaul/phase-9 |
-| 10 | Land | todo | |
+| 10 | Land | done (rules deploy pending, see below) | merged to `main` (57e35c3), phase branches deleted |
 
 ## Applicability (decided in phase 1)
 
@@ -75,3 +75,25 @@ Nothing is pushed or merged until phase 10 (`/land`).
 - Decisions made without asking: no workflow was used. The doc map was rebuilt in this session from a symbol-index script over the source (scratchpad only, not committed), because the job was mechanical. The top ten mixes the highest-value logged fixes with research ranks 1-5.
 - For phase 10 (`/land`): the branch chain ends at `overhaul/phase-9`, and nothing is pushed. `deploy.yml` is unchanged, since no files were added. After the client is live, `firestore.rules` must be deployed by hand (`docs/RULES-REVIEW.md` line 136). The owner decisions are listed in the summary under "Owner decisions".
 
+
+### Phase 10 — Land
+- Fixed on `overhaul/phase-9` (commit 1261541), each with a regression test: archive-double-tap (700 ms debounce in `stampAndArchive`, ids unique within one millisecond); core-15 / products-8 (`computeProductBreakdown` clamps every input with `pos()`, like `recalc`); cloud-13 (`withGen` re-checks the generation inside the rAF callback); cloud-15 (the leave and its activity entry are one batch, retried without the entry on `permission-denied`); parser-12 (`; total filament weight [g]` header, strategy 4 only fills hours); parser-13 (`Object.create(null)` labels map); products-9 (local-date CSV name); products-10 (photo count goes through `safeImageSrc`); pushDiff with a falsy rejection reason. `npm test`: 676 tests, 147 suites, all pass, 0 todo. Rules emulator suite: 173 of 173.
+- Merged `overhaul/phase-9` into `main` with `--no-ff` (57e35c3); `main` had not moved since phase 1 was cut. Deleted the 8 local `overhaul/phase-*` branches; the 4 `origin/claude/*` remote branches were left alone. No stray worktrees.
+- Pushed `main` (3cd7d07..57e35c3). `deploy.yml` run 42521027202 succeeded in 14 s. Smoke check of https://metacrystal.com/printpricer/: `styles.css?v=38` and `main.js?v=38` served, 6 tabs, title date set, no failed requests, no console errors.
+- **Not done: `firestore.rules` deploy.** `firebase deploy --only firestore:rules --project printpricer` failed with "credentials are no longer valid" before anything was published, so the live ruleset is still `777fe7c2` (findings 1-9) without the phase 4 hardening. To finish: run `firebase login --reauth`, then that command (there is no `.firebaserc`, so `--project printpricer` is needed). The client is already live, so the order in `docs/RULES-REVIEW.md` line 136 is met.
+
+## Deferred
+
+Chosen in phase 10 to leave for `/backlog`. Finding ids are in `docs/overhaul-findings.md`; feature ranks in `docs/research.md` section 4.
+
+- **Rules deploy** (above): reauth, then deploy. Old clients writing a non-hex colour or a non-data-URL product `photo` would be refused afterwards.
+- **One cost pipeline** (core-4, products-5): `computeProductBreakdown` in `products.js` repeats `recalc`'s maths (`calc.js`) and its fee logic instead of calling `computeFees`. Phase 10 only aligned the clamping; share one function so catalog and sheet prices cannot drift.
+- **Print-popup shell** (products-6/7): `printSpecSheet`, `printProductCatalog` (`products.js`) and `printQuote` (`archive.js`) each build their own `window.open` HTML and `<style>`. Extract one shell; keep `<\/script>` escaped.
+- **Inline styles in `index.html`** (html-2): move to `styles.css` classes.
+- **Start-up performance** (perf-1, perf-modulepreload, perf-photo-decode): `firebase.js` top-level-awaits the SDK, which delays first paint for local-only users; no `<link rel=modulepreload>`; photos are decoded on the main thread. Pairs with dep-1.
+- **Layout** (layout-6: corner marks float halfway up short panes; hierarchy-1: two filled buttons side by side in product edit mode).
+- **Smaller logged items**: core-11 to core-14, layers-8 to layers-11, cloud-12 (see the findings file for each).
+- **Dependencies**: dep-1 Firebase 10.13.0 to 13.x (rerun both rules suites); dep-2 JSZip 3.10.2 with a new SRI hash in `index.html` line 15. The 5 `npm audit` advisories are in the dev-only `rules-tests` harness.
+- **Security owner items**: no CSP yet (it must allow the print and auth popups); legacy 6-character join codes stay valid until rotated (joincode-legacy-1); CI hardening of `deploy.yml` (ci-deploy-hardening-1: pin `actions/checkout` to a SHA, `permissions: contents: read`, key-based SFTP). Do not change the workflow without the owner.
+- **Parser scope**: Bambu `paint_color` mapping; an "estimated" flag on geometry-based results from `estimateFromGeometry`.
+- **Research features**, ranked: VAT/sales tax plus currency symbol (rules change); quantity pricing with a break table (rules); JSON backup and restore plus spool CSV import; quote number, validity, terms and customer block on `printQuote` (rules for settings); spool shortage and material-mismatch warning. Also profit per hour, depreciation helper, monthly overhead, price rounding and rush fee, Etsy offsite ads, archive dashboard, maintenance reminders. Any new field on a stored doc needs a `firestore.rules` change, deployed before the client writes it.
