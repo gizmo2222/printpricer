@@ -13,7 +13,7 @@ Nothing is pushed or merged until phase 10 (`/land`).
 | 5 | Clean-up | done | overhaul/phase-5 |
 | 6 | UI | done | overhaul/phase-6 |
 | 7 | Simulation or game balance | skipped | (not applicable) |
-| 8 | Research | todo | |
+| 8 | Research | done | overhaul/phase-8 |
 | 9 | Wrap-up | todo | |
 | 10 | Land | todo | |
 
@@ -64,3 +64,9 @@ Nothing is pushed or merged until phase 10 (`/land`).
 ### Phase 7 — Simulation or game balance
 - Skipped by the orchestrator, as phase 1 recorded: printpricer is a pricing calculator with no simulation, game loop or balance to tune.
 - Marked on `overhaul/phase-6`; phase 8 cuts `overhaul/phase-8` from `overhaul/phase-6`.
+
+### Phase 8 — Research
+- Wrote `docs/research.md`: 6 Sonnet researchers (web calculators, slicers, seller tools, farm management, instant-quote platforms, filament inventory) logged 67 tool entries (about 61 distinct), then one writer and one fact-checker. 152 cited sources, all accessed 2026-11-08; the checker re-fetched 25 price and feature claims and fixed 4 (Prusa currency count, Stocksmith price, LayerMath tiers, Repetier-Server marked unverified). No app code changed. `npm test`: 662 tests, 661 pass, 1 todo.
+- Ranked 18 features; top five: VAT/sales tax and currency symbol, quantity pricing with a break table, full JSON backup/restore plus spool CSV import, quote number/validity/terms/customer block on `printQuote`, spool shortage and material-mismatch warning. 13 items are listed as not worth building (printer control, upload portal, order sync, AI pricing, NFC and others), mostly because they need a server.
+- Decisions made without asking: the workflow ran 8 agents; prices were taken from vendor pages on the day and are marked where unverified; features the app already has (field hints, margin-hiding quote, fees on the shipped total) were excluded. For phase 9: the summary's "top ten things to do next" can draw on section 4 of `docs/research.md`; most rows need a `firestore.rules` schema change (`keys().hasOnly`), and the doc notes which.
+
