@@ -2,12 +2,67 @@
 // the picker overlay used by both spool and printer pickers, and the tab
 // switcher, and the sync indicator.
 
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+function focusables(container) {
+  const list = container.querySelectorAll ? Array.from(container.querySelectorAll(FOCUSABLE)) : [];
+  return list.filter(n => !n.hidden && n.offsetParent !== null || n === document.activeElement);
+}
+
+// Keep Tab inside `container` and call onEscape on Escape. Returns a release function.
+export function trapFocus(container, onEscape) {
+  const handler = e => {
+    if (e.key === 'Escape' && onEscape) { onEscape(); return; }
+    if (e.key !== 'Tab') return;
+    const items = focusables(container);
+    if (!items.length) { e.preventDefault(); return; }
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || !container.contains(active))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (active === last || !container.contains(active))) { e.preventDefault(); first.focus(); }
+  };
+  container.addEventListener('keydown', handler);
+  return () => container.removeEventListener('keydown', handler);
+}
+
+// Focus the first field (or the fallback element) inside a freshly shown dialog.
+export function focusFirstIn(container, fallback) {
+  const items = focusables(container);
+  const target = items.find(n => /^(INPUT|SELECT|TEXTAREA)$/.test(n.tagName)) || items[0] || fallback;
+  if (target && target.focus) target.focus();
+}
+
+// Plain-words text for Firebase / auth error codes. Raw codes go to the console only.
+export function friendlyError(e, fallback) {
+  const code = (e && (e.code || '')) + '';
+  const map = {
+    'auth/invalid-credential': 'Email or password is wrong.',
+    'auth/wrong-password': 'Email or password is wrong.',
+    'auth/user-not-found': 'Email or password is wrong.',
+    'auth/email-already-in-use': 'An account with this email already exists. Sign in instead.',
+    'auth/invalid-email': 'That email address is not valid.',
+    'auth/weak-password': 'Password must be at least 8 characters.',
+    'auth/too-many-requests': 'Too many tries. Wait a minute and try again.',
+    'auth/network-request-failed': 'No connection. Check your network and try again.',
+    'unavailable': 'No connection. Check your network and try again.',
+    'permission-denied': 'The group refused this change. You may no longer be a member.',
+    'resource-exhausted': 'The sync quota was reached. Try again later.',
+    'unauthenticated': 'You are signed out. Sign in again to sync.',
+  };
+  if (map[code]) return map[code];
+  if (e && e.message && !/^Firebase:|\(auth\/|^[a-z-]+\/[a-z-]+$/i.test(e.message) && !code) return e.message;
+  return fallback || 'Something went wrong. Please try again.';
+}
+
 let toastTimer = null;
 let toastClickHandler = null;
 let undoHandler = null;
+let undoCloseFn = null;
 
 export function toast(msg, isError, variant) {
   const t = document.getElementById('toast');
+  if (undoCloseFn) undoCloseFn();
   t.textContent = msg;
   t.classList.remove('error', 'stamp', 'undo');
   if (isError) t.classList.add('error');
@@ -32,6 +87,7 @@ export function toast(msg, isError, variant) {
 // after `windowMs` (default 5000).
 export function toastWithUndo(msg, undoFn, windowMs = 5000) {
   const t = document.getElementById('toast');
+  if (undoCloseFn) undoCloseFn();
   t.classList.remove('error', 'stamp');
   t.classList.add('show', 'undo');
   t.innerHTML = '';
@@ -48,12 +104,44 @@ export function toastWithUndo(msg, undoFn, windowMs = 5000) {
   if (toastClickHandler) { t.removeEventListener('click', toastClickHandler); toastClickHandler = null; }
   undoHandler = undoFn;
 
-  const close = () => { t.classList.remove('show', 'undo'); undoHandler = null; };
-  btn.addEventListener('click', e => {
-    e.stopPropagation();
-    if (undoHandler) undoHandler();
-    close();
-  }, { once: true });
+  let remaining = windowMs;
+  let startedAt = Date.now();
+  const close = () => {
+    if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+    t.classList.remove('show', 'undo');
+    undoHandler = null;
+    t.removeEventListener('mouseenter', pause);
+    t.removeEventListener('focusin', pause);
+    t.removeEventListener('mouseleave', resume);
+    t.removeEventListener('focusout', resume);
+    document.removeEventListener('keydown', onKey);
+    if (undoCloseFn === close) undoCloseFn = null;
+    // Nothing focusable may stay behind in the hidden toast.
+    t.innerHTML = '';
+  };
+  const run = () => { if (undoHandler) undoHandler(); close(); };
+  function pause() {
+    if (!toastTimer) return;
+    clearTimeout(toastTimer); toastTimer = null;
+    remaining = Math.max(1500, remaining - (Date.now() - startedAt));
+  }
+  function resume() {
+    if (toastTimer || !undoHandler) return;
+    startedAt = Date.now();
+    toastTimer = setTimeout(close, remaining);
+  }
+  function onKey(e) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); run(); }
+  }
+  undoCloseFn = close;
+  btn.addEventListener('click', e => { e.stopPropagation(); run(); }, { once: true });
+  t.addEventListener('mouseenter', pause);
+  t.addEventListener('focusin', pause);
+  t.addEventListener('mouseleave', resume);
+  t.addEventListener('focusout', resume);
+  document.addEventListener('keydown', onKey);
+  btn.title = 'Undo (Alt+Z)';
+  btn.setAttribute('aria-keyshortcuts', 'Alt+Z');
 
   toastTimer = setTimeout(close, windowMs);
 }
@@ -100,11 +188,27 @@ export function openPicker({ title, items, emptyMessage }) {
       list.appendChild(btn);
     });
   }
+  pickerReturnFocus = document.activeElement && document.activeElement.focus ? document.activeElement : null;
   overlay.classList.add('show');
+  if (!releasePickerTrap) releasePickerTrap = trapFocus(overlay, null);
+  const firstBtn = list.querySelector ? list.querySelector('button') : null;
+  const closeBtn = document.getElementById('picker-close');
+  const target = firstBtn || closeBtn;
+  if (target && target.focus) target.focus();
 }
 
+let pickerReturnFocus = null;
+let releasePickerTrap = null;
+
 export function closePicker() {
-  document.getElementById('picker-overlay').classList.remove('show');
+  const overlay = document.getElementById('picker-overlay');
+  const wasOpen = overlay.classList.contains('show');
+  overlay.classList.remove('show');
+  if (releasePickerTrap) { releasePickerTrap(); releasePickerTrap = null; }
+  if (wasOpen && pickerReturnFocus && pickerReturnFocus.focus) {
+    try { pickerReturnFocus.focus(); } catch { /* element gone */ }
+  }
+  pickerReturnFocus = null;
 }
 
 export function initPickerOverlay() {
@@ -127,10 +231,25 @@ const tabHandlers = {};
 export function onPaneShow(pane, fn) { tabHandlers[pane] = fn; }
 
 export function initTabs() {
-  document.querySelectorAll('.layer').forEach(tab => {
+  const tabs = Array.from(document.querySelectorAll('.layer'));
+  tabs.forEach(tab => {
+    if (!tab.hasAttribute('aria-selected')) tab.setAttribute('aria-selected', tab.classList.contains('active') ? 'true' : 'false');
+    tab.addEventListener('keydown', e => {
+      const i = tabs.indexOf(tab);
+      let j = -1;
+      if (e.key === 'ArrowRight') j = (i + 1) % tabs.length;
+      else if (e.key === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
+      else if (e.key === 'Home') j = 0;
+      else if (e.key === 'End') j = tabs.length - 1;
+      if (j < 0 || !tabs[j]) return;
+      e.preventDefault();
+      tabs[j].focus();
+      tabs[j].click();
+    });
     tab.addEventListener('click', () => {
       const pane = tab.dataset.pane;
-      document.querySelectorAll('.layer').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.layer').forEach(t => { t.classList.remove('active'); t.setAttribute('aria-selected', 'false'); });
+      tab.setAttribute('aria-selected', 'true');
       document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
       tab.classList.add('active');
       document.getElementById('pane-' + pane).classList.add('active');
@@ -152,9 +271,18 @@ export function switchToPane(pane) {
 //   pending = 0  → "synced ✓" (briefly), then blank
 let lastPending = 0;
 let syncedFlashTimer = null;
-export function updateSyncIndicator(pending) {
+export function updateSyncIndicator(pending, failed = 0) {
   const el = document.getElementById('sync-indicator');
   if (!el) return;
+  if (pending <= 0 && failed > 0) {
+    if (syncedFlashTimer) { clearTimeout(syncedFlashTimer); syncedFlashTimer = null; }
+    el.textContent = ` · ${failed} not synced`;
+    el.classList.remove('pending', 'complete');
+    el.classList.add('error');
+    lastPending = pending;
+    return;
+  }
+  el.classList.remove('error');
   if (pending > 0) {
     if (syncedFlashTimer) { clearTimeout(syncedFlashTimer); syncedFlashTimer = null; }
     el.textContent = ` · syncing ${pending}`;

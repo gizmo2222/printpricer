@@ -40,7 +40,7 @@ describe('failed cloud push is retried (S2)', () => {
     saveSpools(spools);
     await tick();
     assert.equal(calls.length, 1);
-    assert.match(el('toast').textContent, /Could not sync spools: permission-denied/);
+    assert.match(el('toast').textContent, /could not sync spools to your group/);
     fail = false;
     saveSpools(spools);
     await tick();

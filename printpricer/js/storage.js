@@ -7,9 +7,9 @@
 import {
   SETTINGS_KEY, HISTORY_KEY, SPOOLS_KEY, PRINTERS_KEY, PRODUCTS_KEY, ACTIVE_PRINTER_KEY,
   settings, state, isInCloudMode,
-} from './state.js?v=37';
-import { updateSyncIndicator, toast } from './ui.js?v=37';
-import { fb } from './firebase.js?v=37';
+} from './state.js?v=38';
+import { updateSyncIndicator, toast } from './ui.js?v=38';
+import { fb } from './firebase.js?v=38';
 
 // ---------- read helpers ----------
 
@@ -45,7 +45,14 @@ export function getActivePrinter() {
 function bumpPending(kind, delta) {
   state.pending[kind] = Math.max(0, (state.pending[kind] || 0) + delta);
   const total = Object.values(state.pending).reduce((s, n) => s + n, 0);
-  updateSyncIndicator(total);
+  updateSyncIndicator(total, failedTotal());
+}
+
+function syncFailText(what, err) {
+  const code = err && err.code;
+  const why = code === 'permission-denied' ? ' (no permission; check you are still a member)'
+    : code === 'unavailable' ? ' (offline; it retries on your next save)' : '';
+  return `Saved in this browser, but could not sync ${what} to your group${why}.`;
 }
 
 // localStorage write that tells the user when the browser quota is hit
@@ -61,6 +68,12 @@ function writeLocal(key, value) {
 
 // Per-collection ids whose last Firestore push failed; retried on next save.
 const failedIds = new Map();
+let settingsFailed = false;
+function failedTotal() {
+  let n = settingsFailed ? 1 : 0;
+  for (const set of failedIds.values()) n += set.size;
+  return n;
+}
 function failedSet(name) {
   if (!failedIds.has(name)) failedIds.set(name, new Set());
   return failedIds.get(name);
@@ -72,9 +85,11 @@ export function saveSettings() {
   if (!isInCloudMode() || state.isApplyingRemote) return;
   bumpPending('settings', +1);
   fb.setDoc(fb.doc(fb.db, 'groups', state.groupId, 'settings', 'main'), { ...settings })
+    .then(() => { settingsFailed = false; })
     .catch(err => {
+      settingsFailed = true;
       console.warn('cloud push (settings):', err);
-      toast(`Could not sync settings: ${err.code || err.message}`, true);
+      toast(syncFailText('settings', err), true);
     })
     .finally(() => bumpPending('settings', -1));
 }
@@ -121,7 +136,7 @@ function makeCollectionSaver(key, collectionName, kind) {
     pushDiff(collectionName, before, after)
       .catch(err => {
         console.warn(`cloud push (${kind}):`, err);
-        toast(`Could not sync ${kind}: ${err?.code || err?.message}`, true);
+        toast(syncFailText(kind, err), true);
       })
       .finally(() => bumpPending(kind, -1));
   };

@@ -66,7 +66,7 @@ describe('security: cloud listeners', () => {
     errs['groups/g1'][0](err);
     assert.equal(state.unsubs.length, 0);
     assert.equal(state.syncGen, gen + 1);
-    assert.equal(el('sync-status').textContent, 'Sync stopped · reload');
+    assert.equal(state.groupId, null);
     assert.match(el('toast').textContent, /no longer have access/);
     assert.equal(warned, 1);
   });

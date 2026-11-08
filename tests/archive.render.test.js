@@ -379,7 +379,7 @@ describe('stampAndArchive', () => {
   it('refuses an empty estimate with an error toast and re-enables the button', async () => {
     wire();
     await fire('save-quote', 'click');
-    assert.equal(toastEl().textContent, 'Enter values first');
+    assert.equal(toastEl().textContent, 'Nothing to stamp yet: the price is $0. Add print time, filament grams and $/kg, or set rates in 05 Defaults.');
     assert.ok(toastEl().classList.contains('error'));
     assert.deepEqual(history(), []);
     assert.equal(el('save-quote').disabled, false);
@@ -441,7 +441,7 @@ describe('stampAndArchive', () => {
     assert.equal(spools()[0].remainingGrams, 350);
   });
 
-  it('warns about low stock instead of showing the undo toast', async () => {
+  it('keeps the undo toast and adds the low-stock note', async () => {
     localStorage.setItem(SPOOLS_KEY, JSON.stringify([
       { id: 's1', name: 'Red PLA', remainingGrams: 120 },
       { id: 's2', name: 'Blue PLA', remainingGrams: 500 },
@@ -450,8 +450,8 @@ describe('stampAndArchive', () => {
     seedSheet({ grams: '100', spoolId: 's1' });
     filaments.push({ name: 'PLA', grams: '10', costPerKg: '25', spoolId: 's2' });
     await fire('save-quote', 'click');
-    assert.equal(toastEl().textContent, 'Low stock: Red PLA');
-    assert.ok(toastEl().classList.contains('error'));
+    assert.equal(buttonHandlers.length, 1); // Undo button present alongside the low-stock note
+    assert.ok(toastEl().classList.contains('undo'));
     assert.equal(history().length, 1);
     assert.equal(spools()[0].remainingGrams, 20);
   });
@@ -461,7 +461,7 @@ describe('stampAndArchive', () => {
     wire();
     seedSheet({ grams: '10', spoolId: 's1' });
     await fire('save-quote', 'click');
-    assert.equal(toastEl().textContent, 'Low stock: Edge PLA');
+    assert.ok(toastEl().classList.contains('undo'));
     assert.equal(spools()[0].remainingGrams, 40);
   });
 

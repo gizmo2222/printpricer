@@ -1,14 +1,14 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
-import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=37';
-import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=37';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours } from './utils.js?v=37';
-import { toast, toastWithUndo, switchToPane } from './ui.js?v=37';
-import { markOnboardingComplete } from './onboarding.js?v=37';
-import { renderFilaments, setFilaments, newFilament } from './filaments.js?v=37';
-import { recalc } from './calc.js?v=37';
-import { logActivity } from './firebase.js?v=37';
-import { clearEditingMode } from './products.js?v=37';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=38';
+import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=38';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours } from './utils.js?v=38';
+import { toast, toastWithUndo, switchToPane } from './ui.js?v=38';
+import { markOnboardingComplete } from './onboarding.js?v=38';
+import { renderFilaments, setFilaments, newFilament } from './filaments.js?v=38';
+import { recalc } from './calc.js?v=38';
+import { logActivity } from './firebase.js?v=38';
+import { clearEditingMode } from './products.js?v=38';
 
 let saveQuoteInFlight = false; // double-tap guard
 const FILTER_THRESHOLD = 10;
@@ -189,7 +189,9 @@ function cloneFromHistory(id) {
 }
 
 function deleteFromHistory(id) {
-  if (!confirm('Delete this entry?')) return;
+  const entry = loadHistory().find(x => x.id === id);
+  const label = entry && entry.name ? `"${entry.name}"` : 'this entry';
+  if (!confirm(`Delete ${label} from the archive? This cannot be undone.`)) return;
   saveHistory(loadHistory().filter(x => x.id !== id));
   renderHistory();
 }
@@ -253,7 +255,7 @@ async function stampAndArchive() {
   try {
     const result = recalc();
     if (result.total <= 0) {
-      toast('Enter values first', true);
+      toast('Nothing to stamp yet: the price is $0. Add print time, filament grams and $/kg, or set rates in 05 Defaults.', true);
       return;
     }
     const printer = getActivePrinter();
@@ -362,13 +364,11 @@ async function stampAndArchive() {
       toast('Stamp undone');
     };
 
-    if (newlyLow.length) {
-      // Low-stock warning is too important to bury in an undo toast — show
-      // it as the regular sticky error AND log the archive at the same time.
-      toast(`Low stock: ${newlyLow.join(', ')}`, true);
-    } else {
-      toastWithUndo(`Stamped & archived · ${fmt(result.total)}`, undo, 8000);
-    }
+    // One undo toast; any low-stock warning rides along in its message.
+    toastWithUndo(
+      `Stamped & archived · ${fmt(result.total)}` +
+        (newlyLow.length ? ` · Low stock: ${newlyLow.join(', ')}` : ''),
+      undo, 8000);
     logActivity(`archived "${name}" — ${fmt(result.total)}`);
     markOnboardingComplete(); // user has shipped a real estimate; dismiss welcome
     // Stamping a product-derived estimate is a "use", not a template change.

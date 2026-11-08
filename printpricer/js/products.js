@@ -14,14 +14,14 @@
 // This module owns the editingProductId state and the catalog list. The
 // Estimate sheet's input wiring + smart save buttons live in main.js.
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS, isInCloudMode } from './state.js?v=37';
-import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=37';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours } from './utils.js?v=37';
-import { toast, switchToPane } from './ui.js?v=37';
-import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=37';
-import { recalc } from './calc.js?v=37';
-import { updateActivePrinterDisplay } from './printers.js?v=37';
-import { logActivity } from './firebase.js?v=37';
+import { settings, filaments, addons, MARKETPLACE_PRESETS, isInCloudMode } from './state.js?v=38';
+import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=38';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours } from './utils.js?v=38';
+import { toast, switchToPane } from './ui.js?v=38';
+import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=38';
+import { recalc } from './calc.js?v=38';
+import { updateActivePrinterDisplay } from './printers.js?v=38';
+import { logActivity } from './firebase.js?v=38';
 
 // ---------- edit-mode state (module-private) ----------
 
@@ -76,6 +76,14 @@ function updateSaveButtonsUI() {
 
 // ---------- list view ----------
 
+// Card/header price: the target price when set, else the computed estimate.
+function productDisplayPrice(p) {
+  if (num(p.sellPrice) > 0) return { value: +p.sellPrice, label: 'target' };
+  let est = 0;
+  try { est = computeProductBreakdown(p).total || 0; } catch (e) { est = 0; }
+  return { value: est, label: 'est.' };
+}
+
 export function renderProducts() {
   const container = document.getElementById('products-grid');
   const count = document.getElementById('product-count');
@@ -88,7 +96,7 @@ export function renderProducts() {
   const callout = document.getElementById('block-detail-products');
   if (callout) {
     if (products.length > 0) {
-      const totalCatalogValue = products.reduce((s, p) => s + (+p.sellPrice || 0), 0);
+      const totalCatalogValue = products.reduce((s, p) => s + productDisplayPrice(p).value, 0);
       callout.classList.add('active-info');
       callout.innerHTML = `${products.length} · ${fmt(totalCatalogValue)} CATALOG<span class="id">A</span>`;
     } else {
@@ -103,7 +111,7 @@ export function renderProducts() {
 
   container.innerHTML = '';
   if (products.length === 0) {
-    container.innerHTML = '<div class="empty"><strong>No products yet</strong>To save a product, fill in the Estimate sheet on layer 01 (description, time, filaments, BOM, add-ons) and click "Save as new product". Come back here to re-load it with one click — useful for Etsy listings, repeat commissions, anything you print more than once.</div>';
+    container.innerHTML = '<div class="empty"><strong>No products yet</strong>To save a product, fill in the Estimate sheet on layer 01 (description, time, filaments, BOM, add-ons) and click "Save as Product". Come back here to re-load it with one click — useful for Etsy listings, repeat commissions, anything you print more than once.</div>';
     return;
   }
 
@@ -137,7 +145,7 @@ export function renderProducts() {
         </div>
       </div>
       <div class="spool-actions">
-        ${num(p.sellPrice) > 0 ? `<div class="spool-cost">$${(+p.sellPrice).toFixed(2)}<span class="unit">target</span></div>` : ''}
+        ${(() => { const dp = productDisplayPrice(p); return dp.value > 0 ? `<div class="spool-cost">$${dp.value.toFixed(2)}<span class="unit">${dp.label}</span></div>` : ''; })()}
         <div class="actions-row">
           <button class="link-btn" data-edit-product="${escapeHtml(String(p.id))}">${isEditing ? 'Editing…' : 'Edit'}</button>
           <button class="link-btn" data-print-product="${escapeHtml(String(p.id))}">Print</button>

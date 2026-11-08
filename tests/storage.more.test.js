@@ -109,7 +109,7 @@ describe('saveSettings', () => {
     setImpl = () => Promise.reject(Object.assign(new Error('nope'), { code: 'permission-denied' }));
     saveSettings();
     await tick();
-    assert.equal(el('toast').textContent, 'Could not sync settings: permission-denied');
+    assert.equal(el('toast').textContent, 'Saved in this browser, but could not sync settings to your group (no permission; check you are still a member).');
     assert.ok(el('toast').classList.contains('error'));
     assert.equal(state.pending.settings, 0);
   });
@@ -119,7 +119,7 @@ describe('saveSettings', () => {
     setImpl = () => Promise.reject(new Error('offline'));
     saveSettings();
     await tick();
-    assert.equal(el('toast').textContent, 'Could not sync settings: offline');
+    assert.equal(el('toast').textContent, 'Saved in this browser, but could not sync settings to your group.');
   });
 });
 
@@ -217,7 +217,7 @@ describe('pushDiff failures', () => {
       : Promise.resolve());
     saveHistory([{ id: 10, a: 1 }, { id: 11, a: 2 }]);
     await tick();
-    assert.equal(el('toast').textContent, 'Could not sync history: unavailable');
+    assert.equal(el('toast').textContent, 'Saved in this browser, but could not sync history to your group (offline; it retries on your next save).');
     assert.equal(state.pending.history, 0);
     // Next save with unchanged data re-sends only the failed doc.
     sets.length = 0;
@@ -234,7 +234,7 @@ describe('pushDiff failures', () => {
     saveProducts([{ id: 2 }]);
     await tick();
     assert.deepEqual(deletes, ['groups/g1/products/1']);
-    assert.equal(el('toast').textContent, 'Could not sync products: denied');
+    assert.equal(el('toast').textContent, 'Saved in this browser, but could not sync products to your group.');
     // doc 1 is already gone from local storage, but the failed id is retried
     deletes.length = 0;
     delImpl = async () => {};
@@ -266,7 +266,7 @@ describe('pushDiff failures', () => {
     setImpl = () => Promise.reject(new Error('boom'));
     saveSpools([{ id: 21 }]);
     await tick();
-    assert.equal(el('toast').textContent, 'Could not sync spools: boom');
+    assert.equal(el('toast').textContent, 'Saved in this browser, but could not sync spools to your group.');
     assert.equal(state.pending.spools, 0);
   });
 
@@ -324,7 +324,7 @@ describe('mutation-pass additions', () => {
     setImpl = path => Promise.reject(Object.assign(new Error('x'), { code: path.endsWith('/1') ? 'first' : 'second' }));
     saveSpools([{ id: 1 }, { id: 2 }]);
     await tick();
-    assert.equal(el('toast').textContent, 'Could not sync spools: first');
+    assert.equal(el('toast').textContent, 'Saved in this browser, but could not sync spools to your group.');
   });
 
   it('a failure in a later job is still reported and retried', async () => {
@@ -334,7 +334,7 @@ describe('mutation-pass additions', () => {
       : Promise.resolve());
     saveHistory([{ id: 10, a: 1 }, { id: 11, a: 2 }]);
     await tick();
-    assert.equal(el('toast').textContent, 'Could not sync history: late');
+    assert.equal(el('toast').textContent, 'Saved in this browser, but could not sync history to your group.');
     sets.length = 0;
     setImpl = async () => {};
     saveHistory([{ id: 10, a: 1 }, { id: 11, a: 2 }]);

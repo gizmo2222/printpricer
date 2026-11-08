@@ -11,8 +11,8 @@
   <!-- Cache-buster query string is bumped on each meaningful release so
        browsers fetch the new module set instead of stale ES-module copies.
        Bump this when you ship CSS or JS changes. -->
-  <link rel="stylesheet" href="css/styles.css?v=37">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha512-XMVd28F1oH/O71fzwBnV7HucLxVwtxf26XV8P4wPk26EDxuGZ91N8bsOttmnomcCD3CS5ZMRL50H0GgOHvegtg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <link rel="stylesheet" href="css/styles.css?v=38">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer integrity="sha512-XMVd28F1oH/O71fzwBnV7HucLxVwtxf26XV8P4wPk26EDxuGZ91N8bsOttmnomcCD3CS5ZMRL50H0GgOHvegtg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
   <div class="page-frame">
@@ -37,18 +37,18 @@
       </div>
     </div>
 
-    <div class="layers">
-      <button class="layer active" data-pane="calc"><span class="layer-num">01</span>Estimate</button>
-      <button class="layer"        data-pane="spools"><span class="layer-num">02</span>Spools</button>
-      <button class="layer"        data-pane="printers"><span class="layer-num">03</span>Printers</button>
-      <button class="layer"        data-pane="products"><span class="layer-num">04</span>Products</button>
-      <button class="layer"        data-pane="settings"><span class="layer-num">05</span>Defaults</button>
-      <button class="layer"        data-pane="history"><span class="layer-num">06</span>Archive</button>
+    <div class="layers" role="tablist" aria-label="Layers">
+      <button class="layer active" data-pane="calc" role="tab" id="tab-calc" aria-controls="pane-calc" aria-selected="true"><span class="layer-num">01</span>Estimate</button>
+      <button class="layer"        data-pane="spools" role="tab" id="tab-spools" aria-controls="pane-spools" aria-selected="false"><span class="layer-num">02</span>Spools</button>
+      <button class="layer"        data-pane="printers" role="tab" id="tab-printers" aria-controls="pane-printers" aria-selected="false"><span class="layer-num">03</span>Printers</button>
+      <button class="layer"        data-pane="products" role="tab" id="tab-products" aria-controls="pane-products" aria-selected="false"><span class="layer-num">04</span>Products</button>
+      <button class="layer"        data-pane="settings" role="tab" id="tab-settings" aria-controls="pane-settings" aria-selected="false"><span class="layer-num">05</span>Defaults</button>
+      <button class="layer"        data-pane="history" role="tab" id="tab-history" aria-controls="pane-history" aria-selected="false"><span class="layer-num">06</span>Archive</button>
       <button class="layer-help" id="help-btn-top" type="button" aria-label="Help and instructions" data-hint="Quick start · how files are read · cost formula · keyboard shortcuts · cloud sync" data-hint-pos="below">?</button>
     </div>
 
     <!-- LAYER 01 — ESTIMATE -->
-    <div class="pane active" id="pane-calc">
+    <div class="pane active" id="pane-calc" role="tabpanel" aria-labelledby="tab-calc">
       <div class="editing-banner" id="editing-banner" style="display:none">
         <span class="editing-stamp">EDITING&nbsp;PRODUCT</span>
         <span class="editing-name" id="editing-banner-name">—</span>
@@ -93,31 +93,31 @@
           <div class="block-detail" id="block-detail-print">Detail<span class="id">A</span></div>
         </header>
         <div class="field">
-          <label>Printer</label>
-          <button type="button" class="printer-pick-row" id="pick-printer-btn" data-hint="Picks which printer this estimate is for. The selected printer's wattage, hourly rate, throughput, and multi-color overhead drive the cost calculation.">
+          <label id="printer-lbl">Printer</label>
+          <button type="button" class="printer-pick-row" id="pick-printer-btn" aria-labelledby="printer-lbl active-printer-display" data-hint="Picks which printer this estimate is for. The selected printer's wattage, hourly rate, throughput, and multi-color overhead drive the cost calculation.">
             <span class="printer-name empty" id="active-printer-display">— none selected —</span>
             <span class="printer-pick-arrow">▾</span>
           </button>
           <div class="printer-meta-line" id="active-printer-meta"></div>
         </div>
         <div class="field">
-          <label>Description</label>
+          <label for="print-name">Description</label>
           <input type="text" id="print-name" placeholder="e.g. Articulated dragon">
         </div>
         <button type="button" class="print-details-toggle" id="print-details-toggle">+ Add details — photos, notes, target sell price</button>
         <div class="print-details collapsed" id="print-details">
           <div class="field photo-field">
-            <label>Photos <span class="label-muted">(optional · multiple allowed)</span></label>
+            <label for="photo-input">Photos <span class="label-muted">(optional · multiple allowed)</span></label>
             <div class="photo-row" id="photo-row" data-hint="Add one or more photos. Saved with archive entries and product templates. The first photo shows in the catalog list; the printed spec sheet renders all photos in a single row."></div>
             <input type="file" id="photo-input" accept="image/*" multiple hidden>
           </div>
           <div class="input-row">
             <div class="field">
-              <label>Notes <span class="label-muted">(optional)</span></label>
+              <label for="print-notes">Notes <span class="label-muted">(optional)</span></label>
               <input type="text" id="print-notes" placeholder="customer name · special instructions" data-hint="Free-form note attached to this estimate. Saved with archive entries and product templates. Useful for customer name, deadline, or special instructions.">
             </div>
             <div class="field">
-              <label>Target sell price <span class="label-muted">(optional)</span></label>
+              <label for="print-target-price">Target sell price <span class="label-muted">(optional)</span></label>
               <div class="suffix-wrap">
                 <input type="number" id="print-target-price" min="0" step="0.01" placeholder="0.00" data-hint="What you want to charge. Compared against the calculated price below — handy when you're trying to hit a marketplace price point and need to figure out where to cut cost.">
                 <span class="suffix">$</span>
@@ -127,11 +127,11 @@
         </div>
         <div class="input-row">
           <div class="field">
-            <label>Print time — hours</label>
+            <label for="time-h">Print time — hours</label>
             <input type="number" id="time-h" min="0" step="1" placeholder="0">
           </div>
           <div class="field">
-            <label>Print time — minutes</label>
+            <label for="time-m">Print time — minutes</label>
             <input type="number" id="time-m" min="0" max="59" step="1" placeholder="0">
           </div>
         </div>
@@ -155,21 +155,21 @@
         </header>
         <div class="input-row-3">
           <div class="field">
-            <label>Labor minutes</label>
+            <label for="addon-labor">Labor minutes</label>
             <div class="suffix-wrap">
               <input type="number" id="addon-labor" min="0" step="1" placeholder="0" data-hint="Setup + supports + post-processing + packaging time. Costed at the workspace's labor rate (set in Defaults).">
               <span class="suffix">min</span>
             </div>
           </div>
           <div class="field">
-            <label>Packaging</label>
+            <label for="addon-packaging">Packaging</label>
             <div class="suffix-wrap">
               <input type="number" id="addon-packaging" min="0" step="0.01" placeholder="0.00" data-hint="Box, mailer, labels, padding — anything that goes with the print. Folded into COGS so failure markup and margin apply.">
               <span class="suffix">$</span>
             </div>
           </div>
           <div class="field">
-            <label>Shipping</label>
+            <label for="addon-shipping">Shipping</label>
             <div class="suffix-wrap">
               <input type="number" id="addon-shipping" min="0" step="0.01" placeholder="0.00" data-hint="Postage cost. Treated as a passthrough (added to the customer total but not marked up — you don't profit on shipping).">
               <span class="suffix">$</span>
@@ -245,7 +245,7 @@
     </div>
 
     <!-- LAYER 02 — SPOOLS -->
-    <div class="pane" id="pane-spools">
+    <div class="pane" id="pane-spools" role="tabpanel" aria-labelledby="tab-spools">
       <section class="block">
         <span class="bl"></span><span class="br"></span>
         <header class="block-head">
@@ -274,7 +274,7 @@
     </div>
 
     <!-- LAYER 03 — PRINTERS -->
-    <div class="pane" id="pane-printers">
+    <div class="pane" id="pane-printers" role="tabpanel" aria-labelledby="tab-printers">
       <section class="block">
         <span class="bl"></span><span class="br"></span>
         <header class="block-head">
@@ -303,7 +303,7 @@
     </div>
 
     <!-- LAYER 04 — PRODUCTS -->
-    <div class="pane" id="pane-products">
+    <div class="pane" id="pane-products" role="tabpanel" aria-labelledby="tab-products">
       <section class="block">
         <span class="bl"></span><span class="br"></span>
         <header class="block-head">
@@ -328,14 +328,14 @@
         </header>
         <div class="formula" style="font-family: var(--sans); font-size: 13px; line-height: 1.65;">
           A <span class="kw">product</span> is just a saved snapshot of the Estimate sheet — description, notes, target price, printer, print time, filaments, add-ons, and bill of materials.<br><br>
-          To create one: fill out the Estimate sheet on layer&nbsp;01, then click <span class="kw">Save as new product</span>. To re-use one: come back here and click <span class="kw">Edit</span> on the catalog entry — the Estimate sheet loads with everything pre-filled, and an <span class="kw">EDITING&nbsp;PRODUCT</span> banner appears so you can <span class="kw">Update&nbsp;product</span> after making changes, or <span class="kw">Stamp &amp; Archive</span> a one-off quote.<br><br>
+          To create one: fill out the Estimate sheet on layer&nbsp;01, then click <span class="kw">Save as Product</span>. To re-use one: come back here and click <span class="kw">Edit</span> on the catalog entry — the Estimate sheet loads with everything pre-filled, and an <span class="kw">EDITING&nbsp;PRODUCT</span> banner appears so you can <span class="kw">Update&nbsp;product</span> after making changes, or <span class="kw">Stamp &amp; Archive</span> a one-off quote.<br><br>
           The per-product <span class="kw">Print</span> button generates a workshop spec sheet — printer, time, filaments to load, BOM checklist — for use when you actually make the item.
         </div>
       </section>
     </div>
 
     <!-- LAYER 05 — DEFAULTS -->
-    <div class="pane" id="pane-settings">
+    <div class="pane" id="pane-settings" role="tabpanel" aria-labelledby="tab-settings">
       <section class="block" id="group-block">
         <span class="bl"></span><span class="br"></span>
         <header class="block-head">
@@ -345,7 +345,7 @@
 
         <div id="group-content-loggedout">
           <p style="font-family: var(--sans); font-size: 13px; color: var(--ink-mid); line-height: 1.55; margin-bottom: 14px;">
-            You're in <strong>Local mode</strong> — spools, archive, and defaults live only in this browser. Sign in to sync across devices and share with family/coworkers using the same printer.
+            You're in <strong>Local mode</strong> — spools, printers, products, archive and defaults live only in this browser. Sign in to sync across devices and share with family/coworkers using the same printer.
           </p>
           <div class="btn-row">
             <button class="btn" id="group-signin-btn">Sign in or create account</button>
@@ -370,12 +370,12 @@
             </p>
             <div class="input-row">
               <div class="field">
-                <label>Create new group</label>
+                <label for="group-create-name">Create new group</label>
                 <input type="text" id="group-create-name" placeholder="The Workshop" maxlength="40">
               </div>
               <div class="field">
-                <label>Or join with code</label>
-                <input type="text" id="group-join-code" placeholder="PR4-9XK" maxlength="8" style="text-transform: uppercase; letter-spacing: 3px; font-family: var(--mono); font-weight: 600;">
+                <label for="group-join-code">Or join with code</label>
+                <input type="text" id="group-join-code" placeholder="ABCD-EFGH" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform: uppercase; letter-spacing: 3px; font-family: var(--mono); font-weight: 600;">
               </div>
             </div>
             <div class="btn-row" style="margin-top: 14px;">
@@ -388,7 +388,7 @@
             <div class="status-row" style="margin-top: 8px;">
               <span class="status-label">Join code</span>
             </div>
-            <div class="group-code" id="group-code-display" data-hint="Click to copy. Anyone signed in who pastes this code into 'Join with code' becomes a group member.">——————</div>
+            <div class="group-code" id="group-code-display" role="button" tabindex="0" aria-label="Copy join code" data-hint="Click to copy. Anyone signed in who pastes this code into 'Join with code' becomes a group member.">——————</div>
             <div class="group-code-hint">click to copy · share with anyone using the same printer</div>
 
             <div class="status-row" style="margin-top: 14px;">
@@ -421,44 +421,42 @@
         </header>
 
         <div class="field">
-          <label>Default filament cost</label>
+          <label for="s-filament-cost">Default filament cost</label>
           <div class="suffix-wrap">
-            <input type="number" id="s-filament-cost" min="0" step="0.01" placeholder="25.00">
+            <input type="number" id="s-filament-cost" min="0" step="0.01" placeholder="e.g. 25">
             <span class="suffix">$ / kg</span>
           </div>
         </div>
 
-        <div class="field">
-          <label>Electricity rate</label>
-          <div class="suffix-wrap">
-            <input type="number" id="s-kwh" min="0" step="0.001" placeholder="0.150">
-            <span class="suffix">$ / kWh</span>
-          </div>
-        </div>
-
         <div class="input-row">
           <div class="field">
-            <label>Labor hourly rate</label>
+            <label for="s-kwh">Electricity rate</label>
             <div class="suffix-wrap">
-              <input type="number" id="s-labor-rate" min="0" step="0.01" placeholder="20.00" data-hint="Your time. Setup, supports, post-processing, packaging, customer messaging — all the human minutes that aren't the printer running. Costed per estimate via the 'Labor minutes' field on the Estimate sheet.">
+              <input type="number" id="s-kwh" min="0" step="0.001" placeholder="e.g. 0.15">
+              <span class="suffix">$ / kWh</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="s-labor-rate">Labor hourly rate</label>
+            <div class="suffix-wrap">
+              <input type="number" id="s-labor-rate" min="0" step="0.01" placeholder="e.g. 20" data-hint="Your time. Setup, supports, post-processing, packaging, customer messaging — all the human minutes that aren't the printer running. Costed per estimate via the 'Labor minutes' field on the Estimate sheet.">
               <span class="suffix">$ / hr</span>
             </div>
           </div>
-          <div class="field"><!-- spacer --></div>
         </div>
 
         <div class="input-row">
           <div class="field">
-            <label>Failure rate markup</label>
+            <label for="s-failure">Failure rate markup</label>
             <div class="suffix-wrap">
-              <input type="number" id="s-failure" min="0" max="100" step="1" placeholder="5">
+              <input type="number" id="s-failure" min="0" max="100" step="1" placeholder="e.g. 5">
               <span class="suffix">%</span>
             </div>
           </div>
           <div class="field">
-            <label>Profit margin</label>
+            <label for="s-margin">Profit margin</label>
             <div class="suffix-wrap">
-              <input type="number" id="s-margin" min="0" max="500" step="1" placeholder="30">
+              <input type="number" id="s-margin" min="0" max="500" step="1" placeholder="e.g. 30">
               <span class="suffix">%</span>
             </div>
           </div>
@@ -471,14 +469,14 @@
           </p>
           <div class="input-row">
             <div class="field">
-              <label>Density</label>
+              <label for="s-est-density">Density</label>
               <div class="suffix-wrap">
                 <input type="number" id="s-est-density" min="0.5" max="3" step="0.01" placeholder="1.24">
                 <span class="suffix">g / cm³</span>
               </div>
             </div>
             <div class="field">
-              <label>Fill fraction</label>
+              <label for="s-est-fill">Fill fraction</label>
               <div class="suffix-wrap">
                 <input type="number" id="s-est-fill" min="1" max="100" step="1" placeholder="30">
                 <span class="suffix">%</span>
@@ -491,7 +489,7 @@
         </div>
 
         <div class="btn-row" style="margin-top: 18px;">
-          <button class="btn" id="save-settings">Commit settings</button>
+          <button class="btn" id="save-settings">Save defaults</button>
           <button class="btn btn-danger" id="reset-settings">Reset to blank</button>
         </div>
       </section>
@@ -506,7 +504,7 @@
           When set, listing &amp; payment-processing fees are subtracted from the estimated price to show "Net to you" — what you actually keep after the platform takes its cut.
         </p>
         <div class="field">
-          <label>Selling on</label>
+          <label for="s-marketplace">Selling on</label>
           <select class="input" id="s-marketplace">
             <option value="none">None / direct sale</option>
             <option value="etsy">Etsy ($0.20 list + 6.5% txn + 3% + $0.25 payment)</option>
@@ -519,14 +517,14 @@
         <div id="marketplace-custom" style="display:none">
           <div class="input-row">
             <div class="field">
-              <label>Listing fee (per item)</label>
+              <label for="s-mp-listing">Listing fee (per item)</label>
               <div class="suffix-wrap">
                 <input type="number" id="s-mp-listing" min="0" step="0.01" placeholder="0.00">
                 <span class="suffix">$</span>
               </div>
             </div>
             <div class="field">
-              <label>Transaction fee</label>
+              <label for="s-mp-txn">Transaction fee</label>
               <div class="suffix-wrap">
                 <input type="number" id="s-mp-txn" min="0" max="100" step="0.1" placeholder="0">
                 <span class="suffix">%</span>
@@ -535,14 +533,14 @@
           </div>
           <div class="input-row">
             <div class="field">
-              <label>Payment processing</label>
+              <label for="s-mp-pay-pct">Payment processing</label>
               <div class="suffix-wrap">
                 <input type="number" id="s-mp-pay-pct" min="0" max="100" step="0.1" placeholder="0">
                 <span class="suffix">%</span>
               </div>
             </div>
             <div class="field">
-              <label>Payment flat fee</label>
+              <label for="s-mp-pay-flat">Payment flat fee</label>
               <div class="suffix-wrap">
                 <input type="number" id="s-mp-pay-flat" min="0" step="0.01" placeholder="0.00">
                 <span class="suffix">$</span>
@@ -562,15 +560,15 @@
           Appears on the printable customer quote (Archive &rarr; Print). Optional — leave blank for an unsigned quote.
         </p>
         <div class="field">
-          <label>Business name</label>
+          <label for="s-biz-name">Business name</label>
           <input type="text" id="s-biz-name" placeholder="e.g. Workshop Three Prints">
         </div>
         <div class="field">
-          <label>Contact email</label>
+          <label for="s-biz-email">Contact email</label>
           <input type="email" id="s-biz-email" placeholder="hello@example.com">
         </div>
         <div class="field">
-          <label>Tagline / address / notes</label>
+          <label for="s-biz-notes">Tagline / address / notes</label>
           <input type="text" id="s-biz-notes" placeholder="e.g. Custom 3D prints · Portland, OR">
         </div>
       </section>
@@ -599,7 +597,7 @@
     </div>
 
     <!-- LAYER 06 — ARCHIVE -->
-    <div class="pane" id="pane-history">
+    <div class="pane" id="pane-history" role="tabpanel" aria-labelledby="tab-history">
       <section class="block">
         <span class="bl"></span><span class="br"></span>
         <header class="block-head">
@@ -608,9 +606,9 @@
         </header>
 
         <div class="archive-filter" id="archive-filter" style="display:none">
-          <input type="search" id="archive-search" placeholder="Search by name…" data-hint="Filter the list by name. Case-insensitive, matches anywhere.">
-          <select id="archive-month" data-hint="Filter to a specific month or all-time."><option value="">All months</option></select>
-          <select id="archive-sort" data-hint="Reorder the list. Default is newest first.">
+          <input type="search" id="archive-search" aria-label="Search archive by name" placeholder="Search by name…" data-hint="Filter the list by name. Case-insensitive, matches anywhere.">
+          <select id="archive-month" aria-label="Filter by month" data-hint="Filter to a specific month or all-time."><option value="">All months</option></select>
+          <select id="archive-sort" aria-label="Sort archive" data-hint="Reorder the list. Default is newest first.">
             <option value="date-desc">Newest first</option>
             <option value="date-asc">Oldest first</option>
             <option value="total-desc">Highest $ first</option>
@@ -634,7 +632,7 @@
     </footer>
   </div>
 
-  <div class="modal-overlay" id="account-modal">
+  <div class="modal-overlay" id="account-modal" role="dialog" aria-modal="true" aria-labelledby="account-modal-title">
     <div class="modal-panel">
       <div class="modal-head">
         <h3 id="account-modal-title">Sign In</h3>
@@ -646,23 +644,23 @@
           Cloud sync needs Firebase. The app runs in local-only mode and your data stays in this browser.
         </div>
 
-        <div class="auth-error" id="auth-error"></div>
+        <div class="auth-error" id="auth-error" role="alert"></div>
 
         <div id="auth-signin">
           <div class="modal-tabs">
-            <button data-auth-tab="signin" class="active">Sign in</button>
-            <button data-auth-tab="signup">Create account</button>
+            <button data-auth-tab="signin" class="active" aria-pressed="true">Sign in</button>
+            <button data-auth-tab="signup" aria-pressed="false">Create account</button>
           </div>
 
           <div class="modal-form-section active" data-auth-section="signin">
-            <p>Sign in to sync your spools, archive, and defaults across devices, and to share with a group.</p>
+            <p>Sign in to sync your spools, printers, products, archive and defaults across devices, and to share with a group.</p>
             <div class="field">
-              <label>Email</label>
+              <label for="auth-email">Email</label>
               <input type="email" id="auth-email" placeholder="you@example.com" autocomplete="email">
             </div>
             <div class="field">
-              <label>Password</label>
-              <input type="password" id="auth-password" placeholder="••••••••" autocomplete="current-password">
+              <label for="auth-password">Password</label>
+              <input type="password" id="auth-password" placeholder="Password" autocomplete="current-password">
             </div>
             <div class="btn-row" style="margin-top: 16px;">
               <button class="btn" id="btn-signin">Sign in</button>
@@ -671,14 +669,14 @@
           </div>
 
           <div class="modal-form-section" data-auth-section="signup">
-            <p>Create a new account. Your existing local spools, archive, and defaults will be uploaded to your account on sign-up.</p>
+            <p>Create a new account. Your existing local spools, printers, products, archive and defaults will be uploaded to your account on sign-up.</p>
             <div class="field">
-              <label>Email</label>
+              <label for="signup-email">Email</label>
               <input type="email" id="signup-email" placeholder="you@example.com" autocomplete="email">
             </div>
             <div class="field">
-              <label>Password (8+ chars)</label>
-              <input type="password" id="signup-password" placeholder="••••••••" autocomplete="new-password">
+              <label for="signup-password">Password (8+ chars)</label>
+              <input type="password" id="signup-password" placeholder="At least 8 characters" autocomplete="new-password">
             </div>
             <div class="btn-row" style="margin-top: 16px;">
               <button class="btn" id="btn-signup">Create account</button>
@@ -738,7 +736,7 @@
           <dt>03 Printers</dt>
           <dd>Your workshop fleet. Each printer has its own wattage, $/hr, throughput, and multi-color overhead. Pick one per estimate.</dd>
           <dt>04 Products</dt>
-          <dd>Saved Estimate snapshots — description, notes, target price, time, filaments, add-ons, BOM. The Estimate sheet is the editor: click <em>Edit</em> on a catalog entry to load it, then <em>Update product</em> to save changes back, or <em>Save as new product</em> to create a variation. Useful for Etsy listings, repeat commissions, anything you print more than once.</dd>
+          <dd>Saved Estimate snapshots — description, notes, target price, time, filaments, add-ons, BOM. The Estimate sheet is the editor: click <em>Edit</em> on a catalog entry to load it, then <em>Update product</em> to save changes back, or <em>Save as Product</em> to create a variation. Useful for Etsy listings, repeat commissions, anything you print more than once.</dd>
           <dt>05 Defaults</dt>
           <dd>Workspace-wide values: filament $/kg default, electricity $/kWh, failure markup, profit margin, labor rate, marketplace fees, business info, density and fill fraction for geometry estimates. Account &amp; Group sign-in lives here too.</dd>
           <dt>06 Archive</dt>
@@ -751,7 +749,7 @@
         <ul>
           <li><code>.gcode</code> from PrusaSlicer / OrcaSlicer / SuperSlicer / Cura — reads <code>; estimated printing time</code> and <code>; filament used [g]</code>.</li>
           <li><code>.3mf</code> sliced from Bambu Studio / OrcaSlicer — reads <code>slice_info.config</code> (filament weights + prediction time) or the embedded gcode.</li>
-          <li><code>.3mf</code> model-only (downloaded from MakerWorld / Printables, project saved before slicing) — falls back to <strong>geometry-based estimation</strong>: parses the mesh, computes volume × density × fill fraction, and proportions per filament by part-volume share. ±30% accurate; tune the factors in <span class="layer-name">04 Defaults</span>.</li>
+          <li><code>.3mf</code> model-only (downloaded from MakerWorld / Printables, project saved before slicing) — falls back to <strong>geometry-based estimation</strong>: parses the mesh, computes volume × density × fill fraction, and proportions per filament by part-volume share. ±30% accurate; tune the factors in <span class="layer-name">05 Defaults</span>.</li>
           <li>Multi-plate 3MFs use the heaviest plate (the one most likely to be the substantive print).</li>
         </ul>
       </div>
@@ -788,8 +786,8 @@
 
       <div class="help-section">
         <h4>Cloud sync &amp; group sharing</h4>
-        <p>The app works fully offline by default — everything stays in this browser's localStorage. Sign in (top-right OWNER cell, or in <span class="layer-name">04 Defaults</span>) to sync your data across devices.</p>
-        <p><strong>Groups</strong> let multiple people share the same workshop. Create a group, get a 6-character join code, and anyone signed in with that code shares your spool inventory, printer fleet, archive, and defaults — all in real time. The active printer selection stays per-device.</p>
+        <p>The app works fully offline by default — everything stays in this browser's localStorage. Sign in (top-right OWNER cell, or in <span class="layer-name">05 Defaults</span>) to sync your data across devices.</p>
+        <p><strong>Groups</strong> let multiple people share the same workshop. Create a group, get a 8-character join code, and anyone signed in with that code shares your spool inventory, printer fleet, archive, and defaults — all in real time. The active printer selection stays per-device.</p>
       </div>
 
       <div class="help-section">
@@ -797,7 +795,7 @@
         <ul>
           <li>Linked spools auto-deduct grams when you Stamp &amp; Archive. Refill any spool by editing it and clicking <em>Refill to Xg</em>.</li>
           <li>Filament rows show a small color swatch when linked to a spool. Type a spool name in the type/color field to link it; cost auto-fills.</li>
-          <li>Click the join code in <span class="layer-name">04 Defaults</span> to copy it.</li>
+          <li>Click the join code in <span class="layer-name">05 Defaults</span> to copy it.</li>
           <li>The estimate sheet description always overwrites with the dropped file's name. Type your own after dropping if you want something different.</li>
           <li>Sticky price tag (bottom-right corner) tracks the total whenever the main breakdown is offscreen.</li>
         </ul>
@@ -805,12 +803,12 @@
     </div>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
-  <div class="picker-overlay" id="picker-overlay">
+  <div class="picker-overlay" id="picker-overlay" role="dialog" aria-modal="true" aria-labelledby="picker-title">
     <div class="picker-panel">
       <div class="picker-head">
-        <h3>Pick</h3>
+        <h3 id="picker-title">Pick</h3>
         <button class="picker-close" id="picker-close" aria-label="Close">×</button>
       </div>
       <div class="picker-list" id="picker-list"></div>
@@ -819,6 +817,6 @@
 
   <datalist id="spool-list"></datalist>
 
-  <script type="module" src="js/main.js?v=37"></script>
+  <script type="module" src="js/main.js?v=38"></script>
 </body>
 </html>

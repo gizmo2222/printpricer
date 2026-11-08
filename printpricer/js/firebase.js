@@ -8,34 +8,42 @@ import {
   CLOUD_ENABLED, FIREBASE_CONFIG,
   SPOOLS_KEY, HISTORY_KEY, PRINTERS_KEY, PRODUCTS_KEY, SETTINGS_KEY,
   defaultSettings, settings, state, isInCloudMode,
-} from './state.js?v=37';
-import { rafDebounce, generateJoinCode } from './utils.js?v=37';
-import { activePane, toast } from './ui.js?v=37';
-import { renderSpools } from './spools.js?v=37';
-import { renderPrinters, updateActivePrinterDisplay } from './printers.js?v=37';
-import { renderProducts } from './products.js?v=37';
-import { renderHistory } from './archive.js?v=37';
-import { renderActivity } from './activity.js?v=37';
-import { renderFilaments, updateSpoolDatalist } from './filaments.js?v=37';
-import { recalc, loadSettingsToForm } from './calc.js?v=37';
-import { renderGroupSection, updateAccountUI } from './auth-ui.js?v=37';
-import { loadHistory, loadSpools, loadPrinters, loadProducts, seedGroupCollection } from './storage.js?v=37';
+} from './state.js?v=38';
+import { rafDebounce, generateJoinCode } from './utils.js?v=38';
+import { activePane, toast } from './ui.js?v=38';
+import { renderSpools } from './spools.js?v=38';
+import { renderPrinters, updateActivePrinterDisplay } from './printers.js?v=38';
+import { renderProducts } from './products.js?v=38';
+import { renderHistory } from './archive.js?v=38';
+import { renderActivity } from './activity.js?v=38';
+import { renderFilaments, updateSpoolDatalist } from './filaments.js?v=38';
+import { recalc, loadSettingsToForm } from './calc.js?v=38';
+import { renderGroupSection, updateAccountUI } from './auth-ui.js?v=38';
+import { loadHistory, loadSpools, loadPrinters, loadProducts, seedGroupCollection } from './storage.js?v=38';
 
 export let fb = null;
+export let cloudLoadFailed = false;
 
+// A blocked or failed SDK download must not kill the app: leave fb null and run local-only.
 if (CLOUD_ENABLED) {
-  const [
-    appMod, authMod, fsMod,
-  ] = await Promise.all([
-    import('https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js'),
-    import('https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js'),
-    import('https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js'),
-  ]);
-  const app = appMod.initializeApp(FIREBASE_CONFIG);
-  const auth = authMod.getAuth(app);
-  const db = fsMod.getFirestore(app);
-  try { await fsMod.enableIndexedDbPersistence(db); } catch { /* non-fatal */ }
-  fb = { auth, db, ...authMod, ...fsMod };
+  try {
+    const [
+      appMod, authMod, fsMod,
+    ] = await Promise.all([
+      import('https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js'),
+      import('https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js'),
+      import('https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js'),
+    ]);
+    const app = appMod.initializeApp(FIREBASE_CONFIG);
+    const auth = authMod.getAuth(app);
+    const db = fsMod.getFirestore(app);
+    try { await fsMod.enableIndexedDbPersistence(db); } catch { /* non-fatal */ }
+    fb = { auth, db, ...authMod, ...fsMod };
+  } catch (e) {
+    console.warn('Firebase SDK failed to load; running local-only', e);
+    fb = null;
+    cloudLoadFailed = true;
+  }
 }
 
 // ---- generation guard for listeners ----
@@ -115,6 +123,7 @@ async function loadUserGroup() {
 export async function subscribeToGroup(gid) {
   if (!fb) return;
   clearListeners();
+  state.syncError = null;
   state.groupId = gid;
   const myGen = state.syncGen;
 
@@ -124,14 +133,13 @@ export async function subscribeToGroup(gid) {
     if (state.syncGen !== myGen) return; // stale subscription
     console.warn('Firestore listener error', err);
     const denied = err?.code === 'permission-denied';
-    const status = document.getElementById('sync-status');
-    if (status) status.textContent = 'Sync stopped · reload';
+    if (!denied) { state.syncError = 'stopped'; refreshGroupUI(); }
     if (!toasted) {
       toasted = true;
       toast(denied ? 'Sync stopped. You no longer have access to this group.'
         : 'Sync stopped. Reload the page to reconnect.', true);
     }
-    if (denied) clearListeners();
+    if (denied) { clearListeners(); resetGroupState(); refreshGroupUI(); }
   };
 
   const listen = (ref, fn) => { state.unsubs.push(fb.onSnapshot(ref, withGen(fn), onErr)); };
@@ -216,18 +224,24 @@ export async function subscribeToGroup(gid) {
 
 // ---- auth ----
 
+export function cloudUnavailableText() {
+  return cloudLoadFailed
+    ? 'Cloud sync could not load (network or blocker). Your data is safe in this browser; reload to retry.'
+    : 'Cloud not configured';
+}
 export async function doSignIn(email, password) {
-  if (!fb) throw new Error('Cloud not configured');
+  if (!fb) throw new Error(cloudUnavailableText());
   await fb.signInWithEmailAndPassword(fb.auth, email, password);
 }
 export async function doSignUp(email, password) {
-  if (!fb) throw new Error('Cloud not configured');
+  if (!fb) throw new Error(cloudUnavailableText());
   await fb.createUserWithEmailAndPassword(fb.auth, email, password);
 }
 export async function doSignOut() {
   if (!fb) return;
   clearListeners();
   resetGroupState();
+  state.syncError = null;
   await fb.signOut(fb.auth);
 }
 
@@ -301,7 +315,12 @@ export async function joinGroupByCode(code) {
   if (!fb || !state.user || state.user.isAnonymous) throw new Error('Sign in first');
   const joinCode = normalizeJoinCode(code);
   if (!joinCode) throw new Error('Join codes are 8 characters, like ABCD-EFGH (older groups: ABC-DEF)');
-  const snap = await fb.getDoc(fb.doc(fb.db, 'joinCodes', joinCode)).catch(() => null);
+  const snap = await fb.getDoc(fb.doc(fb.db, 'joinCodes', joinCode)).catch(e => {
+    if (e && (e.code === 'unavailable' || e.code === 'deadline-exceeded')) {
+      throw new Error('Could not reach the server. Check your connection.');
+    }
+    return null;
+  });
   if (!snap?.exists()) throw new Error('No group found with that code');
   const gid = snap.data().gid;
   // The rules only let a non-member in if users/{uid}.joinCode equals the

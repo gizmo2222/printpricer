@@ -142,3 +142,40 @@ Refactors judged too wide or too visible for this phase:
 Dependencies (CDN only; there are no npm runtime dependencies):
 - **dep-1.** Firebase web SDK 10.13.0; current is 13.x. A major upgrade, needs a manual sync test. Owner's call.
 - **dep-2.** JSZip 3.10.1; 3.10.2 exists. Needs a new SRI hash in `index.html`.
+
+## Phase 6 (UI)
+
+Audit: 6 Opus auditors (phone layout, tablet and desktop layout, accessibility, copy and empty/error states, cloud UI, performance) over screenshots of all six panes, the help modal and the account modal at 375, 768 and 1280 px, in both empty and seeded state. That gave 84 findings: 80 confirmed and 4 refuted. Four Sonnet workers (CSS, HTML, JS features, JS cloud) fixed about 70 of them. Screenshots are in the gitignored `.playwright-mcp/shots/{before,after}/`.
+
+Fixed:
+- Phone and responsive: phone-1 to phone-13, layout-1 to layout-5, layout-8, css-layers-overflow, cloud-modal-scroll. The tab bar was 595 px wide on a 375 px phone; it is now a 3-column grid plus a help column. Tooltips are hidden on touch devices, tap targets are at least 44 px, the filament row has two lines at 420 px, and between 721 and 1200 px the sticky total sits at the bottom. No page scrolls sideways at any width (checked through `scrollWidth`).
+- Accessibility:
+  - a11y-1 to a11y-15: 29 labels now have `for=`, and tabs follow the ARIA tablist pattern with arrow, Home and End keys.
+  - The help modal, account modal and picker are dialogs that take focus, trap it, close on Escape and give focus back.
+  - The toast is `role=status` and the auth error is `role=alert`. Inputs and selects show `:focus-visible` outlines, and filament and BOM rows have aria-labels.
+  - `--ink-faint` is now `#605948`, at least 4.5:1 on every paper tone (cloud-contrast-tabs).
+  - The 1-6 tab shortcuts no longer fire while typing or while a modal is open.
+- Copy and states:
+  - copy-1 to copy-4, copy-10 to copy-13, html-1 ("04 Defaults" is now "05 Defaults" in three places), brief-1, brief-2, ux-1, ux-2, states-5, states-14 and calc-filaments-6.
+  - "Save as new product" is now "Save as Product" everywhere and "Commit settings" is now "Save defaults". The rate fields have "e.g. 25" placeholders, the net panel shows only when the total is above 0, and the empty-sheet and delete-confirm messages are clearer.
+  - Stamping a quote always shows the undo toast, even when a spool runs low.
+- Cloud UI:
+  - cloud-14: a listener error now sets `state.syncError`, which keeps the "Live" label off. The sync indicator and the account dot turn rust on error.
+  - cloud-2, cloud-sdk-1, cloud-denied-1, cloud-busy-1, cloud-errmsg-1, cloud-copy-1, cloud-copy-code, cloud-join-1, cloud-enter-1 and the cloud-a11y-* items:
+    - If the Firebase SDK fails to load, the app falls back to local mode (`cloudLoadFailed`), and a permission-denied error resets the group.
+    - Buttons show a busy state and auth errors are in plain words.
+    - Enter submits the form, the join code can be copied from the keyboard, and the join input has `maxlength=9`.
+  - A failed push reads "N not synced".
+- CSS and perf: css-7 (the `'tnum' off` override is gone), the global `[hidden]` rule, the JSZip script is `defer`, and perf-onboard-cls (handled in JS).
+- Cache-bust bumped from `?v=37` to `?v=38` (81 references). A stale cached `help.js?v=37` hid the Escape fix during re-screenshots, so the bump is needed before release.
+
+Deferred (confirmed, not fixed):
+- html-2 (medium): 46 inline `style=` attributes. Moving them into classes touches most of `index.html` and gains nothing visible.
+- perf-1, perf-first-load-blink: the Firebase SDK still loads through a top-level await in `firebase.js`, so start-up waits on it when cloud is enabled. Removing it changes the module-init order every module depends on.
+- perf-modulepreload (low): add `<link rel=modulepreload>` for the 16 modules. Each one must carry the right `?v=` or it loads twice.
+- perf-photo-decode (low): photos are decoded at full size before the resize.
+- layout-6 (low): short panes leave the bottom corner marks halfway up the screen. hierarchy-1 (low): in edit mode two filled buttons sit side by side.
+- Leftovers: a few `tnum` rules on non-numeric text; the inline styles on the Estimate factors line; `#sync-indicator` still sits inside the title-block `.val` cell.
+- Decision: empty rate fields show placeholders and count as 0. The calc does not fall back to the Defaults values, which would have changed the pricing.
+
+Refuted: html-3 (four unused ids; they are harmless and no test depends on them, so they were left), perf-fonts-faux-bold, css-dead-transition, html-meta-cache.

@@ -2,11 +2,11 @@
 // Supports linking to a saved Spool (auto-fills $/kg, shows color swatch),
 // undoable row delete, and is the input source for cost calculation.
 
-import { settings, filaments, LOW_STOCK_THRESHOLD } from './state.js?v=37';
-import { loadSpools } from './storage.js?v=37';
-import { escapeHtml, num, safeColor } from './utils.js?v=37';
-import { recalc } from './calc.js?v=37';
-import { toastWithUndo, openPicker } from './ui.js?v=37';
+import { settings, filaments, LOW_STOCK_THRESHOLD } from './state.js?v=38';
+import { loadSpools } from './storage.js?v=38';
+import { escapeHtml, num, safeColor } from './utils.js?v=38';
+import { recalc } from './calc.js?v=38';
+import { toastWithUndo, openPicker } from './ui.js?v=38';
 
 export function newFilament() {
   return {
@@ -65,20 +65,20 @@ export function renderFilaments() {
         ${i === 0 ? '<label>Type / color</label>' : ''}
         <div class="filament-name-line">
           ${swatch}
-          <input type="text" list="spool-list" placeholder="PLA black" value="${escapeHtml(f.name)}" data-i="${i}" data-k="name">
+          <input type="text" list="spool-list" aria-label="Filament ${i + 1} type or color" placeholder="PLA black" value="${escapeHtml(f.name)}" data-i="${i}" data-k="name">
           <button type="button" class="pick-spool-btn" data-pick="${i}" data-hint="Pick a saved spool to auto-fill cost, link inventory, and show the swatch.">▾ PICK</button>
         </div>
         ${linkTag}
       </div>
       <div class="field">
         ${i === 0 ? '<label>Grams</label>' : ''}
-        <input type="number" min="0" step="0.1" placeholder="0" value="${escapeHtml(f.grams)}" data-i="${i}" data-k="grams">
+        <input type="number" min="0" step="0.1" aria-label="Filament ${i + 1} grams" placeholder="0" value="${escapeHtml(f.grams)}" data-i="${i}" data-k="grams">
       </div>
       <div class="field">
         ${i === 0 ? '<label>$/kg</label>' : ''}
-        <input type="number" min="0" step="0.01" placeholder="${escapeHtml(settings.filamentCost || '25')}" value="${escapeHtml(f.costPerKg)}" data-i="${i}" data-k="costPerKg">
+        <input type="number" min="0" step="0.01" aria-label="Filament ${i + 1} dollars per kg" placeholder="${settings.filamentCost ? escapeHtml(settings.filamentCost) : 'e.g. 25'}" value="${escapeHtml(f.costPerKg)}" data-i="${i}" data-k="costPerKg">
       </div>
-      <button class="icon-btn" data-remove="${i}" title="Remove" ${filaments.length === 1 ? 'style="visibility:hidden"' : ''}>×</button>
+      <button class="icon-btn" data-remove="${i}" title="Remove" aria-label="Remove filament ${i + 1}${f.name ? ' (' + escapeHtml(f.name) + ')' : ''}" ${filaments.length === 1 ? 'style="visibility:hidden"' : ''}><span aria-hidden="true">×</span></button>
     `;
     container.appendChild(row);
   });

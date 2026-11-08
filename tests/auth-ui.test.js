@@ -18,6 +18,7 @@ function fakeNode(dataset) {
   return {
     dataset, set, handlers: {},
     classList: { add: c => set.add(c), remove: c => set.delete(c), contains: c => set.has(c) },
+    setAttribute() {},
     addEventListener(t, f) { this.handlers[t] = f; },
   };
 }
@@ -245,7 +246,7 @@ describe('account modal', () => {
   it('says personal sync when signed in without a group', async () => {
     state.user = { uid: 'u', isAnonymous: false };
     await fire('account-pill', 'click');
-    assert.equal(el('sync-status').textContent, 'Signed in · personal sync');
+    assert.equal(el('sync-status').textContent, 'Signed in · not syncing yet: create or join a group in 05 Defaults');
     assert.equal(el('signed-in-email').textContent, '—');
   });
 
@@ -335,7 +336,7 @@ describe('sign in', () => {
     fb.signInWithEmailAndPassword = async () => { throw {}; };
     el('auth-email').value = 'a@b.c'; el('auth-password').value = 'x';
     await fire('btn-signin', 'click');
-    assert.equal(el('auth-error').textContent, 'Sign-in failed');
+    assert.equal(el('auth-error').textContent, 'Sign-in failed. Please try again.');
   });
 });
 
@@ -373,7 +374,7 @@ describe('sign up', () => {
     assert.equal(el('auth-error').textContent, 'email in use');
     fb.createUserWithEmailAndPassword = async () => { throw {}; };
     await fire('btn-signup', 'click');
-    assert.equal(el('auth-error').textContent, 'Sign-up failed');
+    assert.equal(el('auth-error').textContent, 'Could not create the account. Please try again.');
   });
 });
 

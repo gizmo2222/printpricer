@@ -11,7 +11,7 @@ Nothing is pushed or merged until phase 10 (`/land`).
 | 3 | Tests | done | overhaul/phase-3 |
 | 4 | Security | done | overhaul/phase-4 |
 | 5 | Clean-up | done | overhaul/phase-5 |
-| 6 | UI | todo | |
+| 6 | UI | done | overhaul/phase-6 |
 | 7 | Simulation or game balance | todo | |
 | 8 | Research | todo | |
 | 9 | Wrap-up | todo | |
@@ -49,3 +49,14 @@ Nothing is pushed or merged until phase 10 (`/land`).
 - 6 Opus finders, then 6 Sonnet appliers run one at a time with the full suite after each; the diff was reviewed by hand. About 60 safe simplifications applied over 18 files (+174 / -259): unused imports and dead CSS gone, `escapeText` replaced by `escapeHtml`, helpers for repeated blocks (`resetGroupState`, `applyRemote`, `findProduct`, `localYm`, `filamentRow` and others). `npm test`: 662 tests, 661 pass, 1 todo, unchanged. List in `docs/overhaul-findings.md`, "Phase 5 (clean-up)".
 - Decisions made without asking: exports used only by tests were kept; no files added or deleted, so `deploy.yml` is unchanged; cache-bust stays `?v=37` (still unreleased). Anything that changes behaviour (9 small bugs) or touches many sites (fee math, print-popup shell) was logged, not applied. The Firebase 10 to 13 and JSZip 3.10.2 upgrades are logged for the owner. The old `loadActivePrinterId` note was wrong and is corrected.
 - For phase 6: html-1 (help modal says "04 Defaults"), css-7 (`tnum` off cancels tabular numbers), cloud-14 (modal shows "Live" after a listener error) and the four unused ids are UI items in the findings file. CLAUDE.md line ranges for `firebase.js`, `parser.js`, `calc.js` and `styles.css` have shifted; phase 9 refreshes the doc map.
+
+### Phase 6 — UI
+- Screenshots of every pane and modal at 375, 768 and 1280 px, empty and seeded (Playwright, gitignored in `.playwright-mcp/shots/`). 6 auditors found 84 issues and 80 were confirmed; 4 Sonnet workers fixed about 70 over 18 app files and 5 test files. The worst problems were a 595 px-wide phone tab bar, unlabelled inputs, modals that did not trap focus or close on Escape, faint text below 4.5:1 contrast, and cloud-14. All are fixed, and the re-screenshots show no sideways scroll and no console errors. `npm test`: 662 tests, 661 pass, 1 todo. List in `docs/overhaul-findings.md`, "Phase 6 (UI)".
+- Decisions made without asking:
+  - Copy: "Save as Product" wording everywhere, "Save defaults", and a "At least 8 characters" sign-up hint.
+  - Empty rate fields get placeholders and count as 0, rather than falling back to the Defaults values.
+  - Undo: Alt+Z, with the button reading "Undo (Alt+Z)".
+  - `ui.js` and `help.js` still import nothing; `ui.js` now exports `trapFocus`, `focusFirstIn` and `friendlyError`.
+  - No files were added, so `deploy.yml` is unchanged.
+  - Cache-bust bumped to `?v=38`. CLAUDE.md still says 36, so phase 9 must refresh it.
+- For phase 7+: phase 7 is skipped (not a simulation). Deferred UI items (inline styles, lazy SDK load, modulepreload, photo decode) are in the findings file. The CLAUDE.md line ranges for `index.html`, `styles.css`, `ui.js`, `auth-ui.js` and `firebase.js` have shifted again.

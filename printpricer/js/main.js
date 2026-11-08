@@ -1,20 +1,20 @@
 // Entry point: wire everything up after the DOM is ready.
 
-import { settings, filaments, addons } from './state.js?v=37';
-import { saveSettings } from './storage.js?v=37';
-import { initTabs, onPaneShow, initPickerOverlay, toast, activePane } from './ui.js?v=37';
-import { recalc, loadSettingsToForm, initStickyTotal } from './calc.js?v=37';
-import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=37';
-import { renderSpools, initSpoolsUI } from './spools.js?v=37';
-import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=37';
-import { renderHistory, initArchive } from './archive.js?v=37';
-import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode } from './products.js?v=37';
-import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=37';
-import { startAuthListener } from './firebase.js?v=37';
-import { parseGcode, parse3mf } from './parser.js?v=37';
-import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours } from './utils.js?v=37';
-import { initOnboarding } from './onboarding.js?v=37';
-import { initHelp } from './help.js?v=37';
+import { settings, filaments, addons } from './state.js?v=38';
+import { saveSettings } from './storage.js?v=38';
+import { initTabs, onPaneShow, initPickerOverlay, toast, activePane } from './ui.js?v=38';
+import { recalc, loadSettingsToForm, initStickyTotal } from './calc.js?v=38';
+import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=38';
+import { renderSpools, initSpoolsUI } from './spools.js?v=38';
+import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=38';
+import { renderHistory, initArchive } from './archive.js?v=38';
+import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode } from './products.js?v=38';
+import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=38';
+import { startAuthListener } from './firebase.js?v=38';
+import { parseGcode, parse3mf } from './parser.js?v=38';
+import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours } from './utils.js?v=38';
+import { initOnboarding } from './onboarding.js?v=38';
+import { initHelp } from './help.js?v=38';
 
 // ---- title-block date ----
 (function setDate() {
@@ -393,10 +393,10 @@ function renderBomRows() {
   }
   wrap.innerHTML = addons.bom.map((b, i) => `
     <div class="bom-row" data-i="${i}">
-      <input type="text"   placeholder="M3 screw"  value="${escapeHtml(b.name || '')}" data-bom-k="name">
-      <input type="number" placeholder="qty"       min="0" step="1"    value="${escapeHtml(b.qty || '')}"      data-bom-k="qty">
-      <input type="number" placeholder="unit $"    min="0" step="0.01" value="${escapeHtml(b.unitCost || '')}" data-bom-k="unitCost">
-      <button type="button" class="icon-btn" data-bom-remove="${i}" aria-label="Remove">×</button>
+      <input type="text"   aria-label="Item ${i + 1} name" placeholder="M3 screw"  value="${escapeHtml(b.name || '')}" data-bom-k="name">
+      <input type="number" aria-label="Item ${i + 1} quantity" placeholder="qty"       min="0" step="1"    value="${escapeHtml(b.qty || '')}"      data-bom-k="qty">
+      <input type="number" aria-label="Item ${i + 1} unit cost" placeholder="unit $"    min="0" step="0.01" value="${escapeHtml(b.unitCost || '')}" data-bom-k="unitCost">
+      <button type="button" class="icon-btn" data-bom-remove="${i}" aria-label="Remove item ${i + 1}"><span aria-hidden="true">×</span></button>
     </div>
   `).join('');
 }
@@ -484,7 +484,8 @@ initHelp();
 document.addEventListener('keydown', e => {
   // Don't intercept when typing in inputs.
   const tag = (e.target.tagName || '').toUpperCase();
-  const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!e.target.isContentEditable;
+  const overlayOpen = ['account-modal', 'help-modal', 'picker-overlay'].some(id => document.getElementById(id)?.classList.contains('show'));
   // Ctrl+P / Cmd+P on the Estimate pane → custom spec-sheet print.
   // Browsers' default Ctrl+P would print the entire app page (layer
   // tabs, dropzone, all). We intercept only when there's actually
@@ -505,10 +506,10 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
     const onEstimate = activePane() === 'calc';
     const modalOpen = document.getElementById('account-modal')?.classList.contains('show');
-    if (!onEstimate || modalOpen) return;
+    if (!onEstimate || modalOpen || overlayOpen) return;
     e.preventDefault();
     document.getElementById('save-quote').click();
-  } else if (!inField && /^[1-6]$/.test(e.key)) {
+  } else if (!inField && !overlayOpen && !e.ctrlKey && !e.altKey && !e.metaKey && /^[1-6]$/.test(e.key)) {
     const idx = +e.key - 1;
     const tabs = document.querySelectorAll('.layer');
     if (tabs[idx]) tabs[idx].click();

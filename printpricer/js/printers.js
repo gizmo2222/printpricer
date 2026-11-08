@@ -5,12 +5,12 @@
 // On delete, if the deleted printer was active, the next remaining printer
 // becomes active automatically.
 
-import { settings, PRINTER_PRESETS } from './state.js?v=37';
-import { loadPrinters, savePrinters, loadActivePrinterId, saveActivePrinterId, getActivePrinter, saveSettings } from './storage.js?v=37';
-import { escapeHtml, num } from './utils.js?v=37';
-import { toast, openPicker } from './ui.js?v=37';
-import { recalc } from './calc.js?v=37';
-import { logActivity } from './firebase.js?v=37';
+import { settings, PRINTER_PRESETS } from './state.js?v=38';
+import { loadPrinters, savePrinters, loadActivePrinterId, saveActivePrinterId, getActivePrinter, saveSettings } from './storage.js?v=38';
+import { escapeHtml, num } from './utils.js?v=38';
+import { toast, openPicker } from './ui.js?v=38';
+import { recalc } from './calc.js?v=38';
+import { logActivity } from './firebase.js?v=38';
 
 let editingPrinterId = null;
 let isAddingPrinter = false;
@@ -162,7 +162,7 @@ export function renderPrinters() {
       </div>
     `;
     item.querySelector('.spool-name').innerHTML = escapeHtml(p.name) + (isActive
-      ? '<span style="font-family:var(--condensed);font-size:9px;letter-spacing:1.4px;color:var(--blueprint);margin-left:8px;font-weight:700;">· ACTIVE</span>'
+      ? '<span style="font-family:var(--condensed);font-size:var(--text-xs);letter-spacing:1.4px;color:var(--blueprint);margin-left:8px;font-weight:700;">· ACTIVE</span>'
       : '');
     if (p.preset) item.querySelector('.material-badge').textContent = p.preset.replace('|', ' ');
     container.appendChild(item);

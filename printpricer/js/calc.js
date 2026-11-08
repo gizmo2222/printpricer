@@ -4,10 +4,10 @@
 //   - sticky total bar visibility
 //   - earned block-detail callouts on Estimate sheet headers
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=37';
-import { getActivePrinter } from './storage.js?v=37';
-import { num, fmt, formatHours, escapeHtml } from './utils.js?v=37';
-import { activePane } from './ui.js?v=37';
+import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=38';
+import { getActivePrinter } from './storage.js?v=38';
+import { num, fmt, formatHours, escapeHtml } from './utils.js?v=38';
+import { activePane } from './ui.js?v=38';
 
 const lastValues = {};
 
@@ -123,7 +123,7 @@ export function recalc() {
   document.getElementById('bd-shipping-row')?.toggleAttribute('hidden', shippingCost === 0);
   // Show the net-after-fees panel only if a marketplace is actually selected and there are fees
   const netPanel = document.getElementById('net-after-fees');
-  if (netPanel) netPanel.style.display = (presetKey !== 'none' && feeAmt > 0) ? '' : 'none';
+  if (netPanel) netPanel.style.display = (presetKey !== 'none' && total > 0 && feeAmt > 0) ? '' : 'none';
 
   // Show the "Print this estimate" link only when there's something to print
   const printLink = document.getElementById('print-link-row');
