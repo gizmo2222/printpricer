@@ -14,7 +14,7 @@ Nothing is pushed or merged until phase 10 (`/land`).
 | 6 | UI | done | overhaul/phase-6 |
 | 7 | Simulation or game balance | skipped | (not applicable) |
 | 8 | Research | done | overhaul/phase-8 |
-| 9 | Wrap-up | todo | |
+| 9 | Wrap-up | done | overhaul/phase-9 |
 | 10 | Land | todo | |
 
 ## Applicability (decided in phase 1)
@@ -69,4 +69,9 @@ Nothing is pushed or merged until phase 10 (`/land`).
 - Wrote `docs/research.md`: 6 Sonnet researchers (web calculators, slicers, seller tools, farm management, instant-quote platforms, filament inventory) logged 67 tool entries (about 61 distinct), then one writer and one fact-checker. 152 cited sources, all accessed 2026-11-08; the checker re-fetched 25 price and feature claims and fixed 4 (Prusa currency count, Stocksmith price, LayerMath tiers, Repetier-Server marked unverified). No app code changed. `npm test`: 662 tests, 661 pass, 1 todo.
 - Ranked 18 features; top five: VAT/sales tax and currency symbol, quantity pricing with a break table, full JSON backup/restore plus spool CSV import, quote number/validity/terms/customer block on `printQuote`, spool shortage and material-mismatch warning. 13 items are listed as not worth building (printer control, upload portal, order sync, AI pricing, NFC and others), mostly because they need a server.
 - Decisions made without asking: the workflow ran 8 agents; prices were taken from vendor pages on the day and are marked where unverified; features the app already has (field hints, margin-hiding quote, fees on the shipped total) were excluded. For phase 9: the summary's "top ten things to do next" can draw on section 4 of `docs/research.md`; most rows need a `firestore.rules` schema change (`keys().hasOnly`), and the doc notes which.
+
+### Phase 9 — Wrap-up
+- Refreshed `CLAUDE.md`: `?v=38` (81 refs, entry lines 14 and 820), the test counts (662 tests, 661 pass, 1 todo, about 5 s), the conventions added by phases 2-6, and every doc-map line range, including all 27 test files. Wrote `docs/overhaul-summary.md`: changes per phase, what was left, and the top ten next steps. Fixed the README cost list, which left out labour, BOM, shipping and fees. No app code changed. `npm test` passes.
+- Decisions made without asking: no workflow was used. The doc map was rebuilt in this session from a symbol-index script over the source (scratchpad only, not committed), because the job was mechanical. The top ten mixes the highest-value logged fixes with research ranks 1-5.
+- For phase 10 (`/land`): the branch chain ends at `overhaul/phase-9`, and nothing is pushed. `deploy.yml` is unchanged, since no files were added. After the client is live, `firestore.rules` must be deployed by hand (`docs/RULES-REVIEW.md` line 136). The owner decisions are listed in the summary under "Owner decisions".
 

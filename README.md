@@ -40,9 +40,15 @@ Takes the inputs that determine the real cost of a 3D print and gives you a quot
 - **Filament** — one or more rows (type, grams, $/kg). Multi-color / multi-material prints get a row each.
 - **Print time** — hours and minutes.
 - **Electricity** — printer wattage × time × your $/kWh rate.
-- **Machine / labor time** — hourly rate × time.
-- **Failure markup** — % added to cover failed prints.
-- **Profit margin** — % added on top.
+- **Machine time** — the printer's hourly rate × print time.
+- **Labour** — minutes of hands-on work × your labour rate.
+- **Packaging and bill of materials** — packaging cost plus Σ (qty × unit cost) for hardware, inserts and the like.
+- **Failure markup** — % of the subtotal added to cover failed prints.
+- **Profit margin** — % added on top of subtotal plus failure.
+- **Shipping** — added to the price after margin.
+- **Marketplace fees** — listing fee + transaction % + payment % + flat payment fee, taken off the price to show what you net.
+
+The full formula is on the **05 Defaults** tab and in the help (?) panel.
 
 Everything updates live as you type.
 
