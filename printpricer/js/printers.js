@@ -5,15 +5,18 @@
 // On delete, if the deleted printer was active, the next remaining printer
 // becomes active automatically.
 
-import { settings, PRINTER_PRESETS, PRINTERS_KEY, ACTIVE_PRINTER_KEY } from './state.js?v=36';
-import { loadPrinters, savePrinters, loadActivePrinterId, saveActivePrinterId, getActivePrinter } from './storage.js?v=36';
-import { escapeHtml } from './utils.js?v=36';
-import { toast, openPicker } from './ui.js?v=36';
-import { recalc } from './calc.js?v=36';
-import { logActivity } from './firebase.js?v=36';
+import { settings, PRINTER_PRESETS } from './state.js?v=38';
+import { loadPrinters, savePrinters, loadActivePrinterId, saveActivePrinterId, getActivePrinter, saveSettings } from './storage.js?v=38';
+import { escapeHtml, num } from './utils.js?v=38';
+import { toast, openPicker } from './ui.js?v=38';
+import { recalc } from './calc.js?v=38';
+import { logActivity } from './firebase.js?v=38';
 
 let editingPrinterId = null;
 let isAddingPrinter = false;
+let formKey = null;
+
+export function getEditingPrinterId() { return editingPrinterId; }
 
 export function migrateLegacySinglePrinter() {
   if (loadPrinters().length > 0) return;
@@ -30,8 +33,40 @@ export function migrateLegacySinglePrinter() {
     gramsPerHour: settings.estGramsPerHour || '',
     swapPct: settings.estSwapPct || '',
   };
-  localStorage.setItem(PRINTERS_KEY, JSON.stringify([newPrinter]));
+  savePrinters([newPrinter]);
   saveActivePrinterId(newPrinter.id);
+  // The legacy keys are consumed; drop them so deleting the last printer
+  // does not resurrect "My Printer".
+  for (const k of ['watts', 'hourlyRate', 'estGramsPerHour', 'estSwapPct', 'printerPreset']) delete settings[k];
+  saveSettings();
+}
+
+const nonNeg = v => Math.max(0, num(v));
+const optNonNeg = v => (v === '' || v == null ? '' : String(nonNeg(v)));
+
+/** Clamp raw printer form strings to non-negative values ('' stays blank). */
+export function normalizePrinterInput(f) {
+  return {
+    ...f,
+    watts: optNonNeg(f.watts),
+    hourlyRate: optNonNeg(f.hourlyRate),
+    gramsPerHour: optNonNeg(f.gramsPerHour),
+    swapPct: optNonNeg(f.swapPct),
+  };
+}
+
+/** Make a newly added printer active unless a valid active printer exists. */
+export function activateIfNoneActive(printer) {
+  if (!getActivePrinter()) saveActivePrinterId(printer.id);
+}
+
+/** Watts, hourly rate and throughput labels for a printer, skipping blanks. */
+function printerRateBits(p) {
+  const bits = [];
+  if (p.watts) bits.push(`${p.watts} W`);
+  if (p.hourlyRate) bits.push(`$${(+p.hourlyRate).toFixed(2)}/hr`);
+  if (p.gramsPerHour) bits.push(`${p.gramsPerHour} g/hr`);
+  return bits;
 }
 
 export function updateActivePrinterDisplay() {
@@ -42,10 +77,7 @@ export function updateActivePrinterDisplay() {
   if (p) {
     display.textContent = p.name;
     display.classList.remove('empty');
-    const bits = [];
-    if (p.watts) bits.push(`${p.watts} W`);
-    if (p.hourlyRate) bits.push(`$${(+p.hourlyRate).toFixed(2)}/hr`);
-    if (p.gramsPerHour) bits.push(`${p.gramsPerHour} g/hr`);
+    const bits = printerRateBits(p);
     if (p.swapPct) bits.push(`${p.swapPct}%/color`);
     meta.textContent = bits.join(' · ');
   } else {
@@ -83,11 +115,19 @@ export function renderPrinters() {
     }
   }
 
-  formContainer.innerHTML = '';
-  if (isAddingPrinter || editingPrinterId !== null) {
-    const editing = editingPrinterId !== null
-      ? printers.find(p => String(p.id) === String(editingPrinterId)) : null;
-    formContainer.appendChild(buildPrinterForm(editing));
+  // A record deleted (here or remotely) while being edited leaves no form to show.
+  if (editingPrinterId !== null && !printers.some(p => String(p.id) === String(editingPrinterId))) editingPrinterId = null;
+  // Keep the open form (and what the user typed) across re-renders.
+  const key = isAddingPrinter ? 'add' : (editingPrinterId === null ? null : String(editingPrinterId));
+  if (key === null || key !== formKey || !formContainer.firstChild) {
+    formContainer.innerHTML = '';
+    formKey = null;
+    if (key !== null) {
+      const editing = editingPrinterId !== null
+        ? printers.find(p => String(p.id) === String(editingPrinterId)) : null;
+      formContainer.appendChild(buildPrinterForm(editing));
+      formKey = key;
+    }
   }
 
   container.innerHTML = '';
@@ -107,10 +147,10 @@ export function renderPrinters() {
         <div class="spool-name"></div>
         <div class="spool-meta">
           ${p.preset ? '<span class="material-badge"></span>' : ''}
-          ${p.watts ? `<span>${p.watts} W</span>` : ''}
+          ${p.watts ? `<span>${escapeHtml(p.watts)} W</span>` : ''}
           ${p.hourlyRate ? `<span>· $${(+p.hourlyRate).toFixed(2)}/hr</span>` : ''}
-          ${p.gramsPerHour ? `<span>· ${p.gramsPerHour} g/hr</span>` : ''}
-          ${p.swapPct ? `<span>· ${p.swapPct}%/color</span>` : ''}
+          ${p.gramsPerHour ? `<span>· ${escapeHtml(p.gramsPerHour)} g/hr</span>` : ''}
+          ${p.swapPct ? `<span>· ${escapeHtml(p.swapPct)}%/color</span>` : ''}
         </div>
       </div>
       <div class="spool-actions">
@@ -122,7 +162,7 @@ export function renderPrinters() {
       </div>
     `;
     item.querySelector('.spool-name').innerHTML = escapeHtml(p.name) + (isActive
-      ? '<span style="font-family:var(--condensed);font-size:9px;letter-spacing:1.4px;color:var(--blueprint);margin-left:8px;font-weight:700;">· ACTIVE</span>'
+      ? '<span style="font-family:var(--condensed);font-size:var(--text-xs);letter-spacing:1.4px;color:var(--blueprint);margin-left:8px;font-weight:700;">· ACTIVE</span>'
       : '');
     if (p.preset) item.querySelector('.material-badge').textContent = p.preset.replace('|', ' ');
     container.appendChild(item);
@@ -149,6 +189,7 @@ export function renderPrinters() {
       const id = e.target.dataset.delPrinter;
       const p = loadPrinters().find(x => String(x.id) === String(id));
       if (!confirm(`Delete printer "${p?.name || ''}"?`)) return;
+      if (String(editingPrinterId) === String(id)) editingPrinterId = null;
       const remaining = loadPrinters().filter(x => String(x.id) !== String(id));
       const wasActive = String(loadActivePrinterId()) === String(id);
       savePrinters(remaining);
@@ -197,21 +238,21 @@ function buildPrinterForm(editing) {
       <div class="field">
         <label>Wattage</label>
         <div class="suffix-wrap">
-          <input type="number" id="pf-watts" min="0" step="1" value="${p.watts}">
+          <input type="number" id="pf-watts" min="0" step="1" value="${escapeHtml(p.watts)}">
           <span class="suffix">W</span>
         </div>
       </div>
       <div class="field">
         <label>Hourly rate</label>
         <div class="suffix-wrap">
-          <input type="number" id="pf-rate" min="0" step="0.01" value="${p.hourlyRate}">
+          <input type="number" id="pf-rate" min="0" step="0.01" value="${escapeHtml(p.hourlyRate)}">
           <span class="suffix">$ / hr</span>
         </div>
       </div>
       <div class="field">
         <label>Throughput</label>
         <div class="suffix-wrap">
-          <input type="number" id="pf-gph" min="1" step="1" value="${p.gramsPerHour}" placeholder="18">
+          <input type="number" id="pf-gph" min="1" step="1" value="${escapeHtml(p.gramsPerHour)}" placeholder="18">
           <span class="suffix">g / hr</span>
         </div>
       </div>
@@ -219,7 +260,7 @@ function buildPrinterForm(editing) {
     <div class="field">
       <label>Multi-color overhead — added per extra filament beyond the first</label>
       <div class="suffix-wrap">
-        <input type="number" id="pf-swap" min="0" max="200" step="1" value="${p.swapPct}" placeholder="25">
+        <input type="number" id="pf-swap" min="0" max="200" step="1" value="${escapeHtml(p.swapPct)}" placeholder="25">
         <span class="suffix">% / color</span>
       </div>
     </div>
@@ -241,14 +282,14 @@ function buildPrinterForm(editing) {
   wrap.querySelector('#pf-save').addEventListener('click', () => {
     const name = wrap.querySelector('#pf-name').value.trim();
     if (!name) { toast('Printer name required', true); return; }
-    const data = {
+    const data = normalizePrinterInput({
       name,
       preset: wrap.querySelector('#pf-preset').value,
       watts: wrap.querySelector('#pf-watts').value,
       hourlyRate: wrap.querySelector('#pf-rate').value,
       gramsPerHour: wrap.querySelector('#pf-gph').value,
       swapPct: wrap.querySelector('#pf-swap').value,
-    };
+    });
     const all = loadPrinters();
     if (editing) {
       const idx = all.findIndex(x => String(x.id) === String(editing.id));
@@ -257,7 +298,7 @@ function buildPrinterForm(editing) {
     } else {
       const newP = { id: Date.now(), ...data };
       all.push(newP);
-      if (!loadActivePrinterId()) saveActivePrinterId(newP.id);
+      activateIfNoneActive(newP);
       toast('Printer added');
     }
     savePrinters(all);
@@ -283,11 +324,7 @@ export function initPrintersUI() {
     const activeId = loadActivePrinterId();
     const items = printers.map(p => {
       const isActive = String(p.id) === String(activeId);
-      const meta = [
-        p.watts ? `${p.watts} W` : '',
-        p.hourlyRate ? `$${(+p.hourlyRate).toFixed(2)}/hr` : '',
-        p.gramsPerHour ? `${p.gramsPerHour} g/hr` : ''
-      ].filter(Boolean).join(' · ');
+      const meta = printerRateBits(p).join(' · ');
       return {
         swatchColor: isActive ? 'var(--blueprint)' : 'var(--paper-dim)',
         name: p.name,

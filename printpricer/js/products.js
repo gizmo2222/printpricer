@@ -14,18 +14,22 @@
 // This module owns the editingProductId state and the catalog list. The
 // Estimate sheet's input wiring + smart save buttons live in main.js.
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS, isInCloudMode } from './state.js?v=36';
-import { loadProducts, saveProducts, loadPrinters, getActivePrinter, saveActivePrinterId } from './storage.js?v=36';
-import { num, fmt, escapeHtml, formatHours, toCsv, downloadFile } from './utils.js?v=36';
-import { toast, switchToPane } from './ui.js?v=36';
-import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=36';
-import { recalc } from './calc.js?v=36';
-import { updateActivePrinterDisplay } from './printers.js?v=36';
-import { logActivity } from './firebase.js?v=36';
+import { settings, filaments, addons, MARKETPLACE_PRESETS, isInCloudMode } from './state.js?v=38';
+import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=38';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours } from './utils.js?v=38';
+import { toast, switchToPane } from './ui.js?v=38';
+import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=38';
+import { recalc } from './calc.js?v=38';
+import { updateActivePrinterDisplay } from './printers.js?v=38';
+import { logActivity } from './firebase.js?v=38';
 
 // ---------- edit-mode state (module-private) ----------
 
 let editingProductId = null;
+
+function findProduct(id) {
+  return loadProducts().find(x => String(x.id) === String(id));
+}
 
 export function getEditingProductId() {
   return editingProductId;
@@ -38,7 +42,7 @@ export function clearEditingMode() {
   updateSaveButtonsUI();
 }
 
-function setEditingMode(id, name) {
+export function setEditingMode(id, name) {
   editingProductId = id;
   const banner = document.getElementById('editing-banner');
   const nameEl = document.getElementById('editing-banner-name');
@@ -52,7 +56,7 @@ function updateEditingBannerUI() {
   if (!banner) return;
   if (editingProductId) {
     banner.style.display = '';
-    const p = loadProducts().find(x => String(x.id) === String(editingProductId));
+    const p = findProduct(editingProductId);
     const nameEl = document.getElementById('editing-banner-name');
     if (nameEl) nameEl.textContent = p?.name || '—';
   } else {
@@ -72,6 +76,14 @@ function updateSaveButtonsUI() {
 
 // ---------- list view ----------
 
+// Card/header price: the target price when set, else the computed estimate.
+function productDisplayPrice(p) {
+  if (num(p.sellPrice) > 0) return { value: +p.sellPrice, label: 'target' };
+  let est = 0;
+  try { est = computeProductBreakdown(p).total || 0; } catch (e) { est = 0; }
+  return { value: est, label: 'est.' };
+}
+
 export function renderProducts() {
   const container = document.getElementById('products-grid');
   const count = document.getElementById('product-count');
@@ -84,7 +96,7 @@ export function renderProducts() {
   const callout = document.getElementById('block-detail-products');
   if (callout) {
     if (products.length > 0) {
-      const totalCatalogValue = products.reduce((s, p) => s + (+p.sellPrice || 0), 0);
+      const totalCatalogValue = products.reduce((s, p) => s + productDisplayPrice(p).value, 0);
       callout.classList.add('active-info');
       callout.innerHTML = `${products.length} · ${fmt(totalCatalogValue)} CATALOG<span class="id">A</span>`;
     } else {
@@ -99,13 +111,14 @@ export function renderProducts() {
 
   container.innerHTML = '';
   if (products.length === 0) {
-    container.innerHTML = '<div class="empty"><strong>No products yet</strong>To save a product, fill in the Estimate sheet on layer 01 (description, time, filaments, BOM, add-ons) and click "Save as new product". Come back here to re-load it with one click — useful for Etsy listings, repeat commissions, anything you print more than once.</div>';
+    container.innerHTML = '<div class="empty"><strong>No products yet</strong>To save a product, fill in the Estimate sheet on layer 01 (description, time, filaments, BOM, add-ons) and click "Save as Product". Come back here to re-load it with one click — useful for Etsy listings, repeat commissions, anything you print more than once.</div>';
     return;
   }
 
+  const printers = loadPrinters();
   products.forEach(p => {
     const isEditing = String(p.id) === String(editingProductId);
-    const printer = loadPrinters().find(x => String(x.id) === String(p.printerId));
+    const printer = printers.find(x => String(x.id) === String(p.printerId));
     const item = document.createElement('div');
     item.className = 'spool-item' + (isEditing ? ' editing' : '');
     const totalGrams = (p.filaments || []).reduce((s, f) => s + (+f.grams || 0), 0);
@@ -113,8 +126,8 @@ export function renderProducts() {
     // Catalog thumbnail uses the first photo (or legacy single photo).
     // The wrap carries the aria-label so screen readers announce
     // "Product photo (3 photos)" rather than naked count digit.
-    const firstPhoto = (Array.isArray(p.photos) && p.photos[0]) || p.photo || '';
-    const photoCount = Array.isArray(p.photos) ? p.photos.length : (p.photo ? 1 : 0);
+    const firstPhoto = safeImageSrc((Array.isArray(p.photos) && p.photos[0]) || p.photo || '');
+    const photoCount = Array.isArray(p.photos) ? p.photos.filter(x => safeImageSrc(x)).length : (safeImageSrc(p.photo || '') ? 1 : 0);
     const photoAria  = photoCount > 1 ? `${photoCount} photos` : '1 photo';
     const thumbHtml = firstPhoto
       ? `<div class="product-photo-thumb-wrap" role="img" aria-label="Product photo (${photoAria})"><img class="product-photo-thumb" src="${escapeHtml(firstPhoto)}" alt="">${photoCount > 1 ? `<span class="photo-count" aria-hidden="true">${photoCount}</span>` : ''}</div>`
@@ -132,7 +145,7 @@ export function renderProducts() {
         </div>
       </div>
       <div class="spool-actions">
-        ${p.sellPrice ? `<div class="spool-cost">$${(+p.sellPrice).toFixed(2)}<span class="unit">target</span></div>` : ''}
+        ${(() => { const dp = productDisplayPrice(p); return dp.value > 0 ? `<div class="spool-cost">$${dp.value.toFixed(2)}<span class="unit">${dp.label}</span></div>` : ''; })()}
         <div class="actions-row">
           <button class="link-btn" data-edit-product="${escapeHtml(String(p.id))}">${isEditing ? 'Editing…' : 'Edit'}</button>
           <button class="link-btn" data-print-product="${escapeHtml(String(p.id))}">Print</button>
@@ -153,7 +166,7 @@ export function renderProducts() {
   container.querySelectorAll('[data-del-product]').forEach(btn => {
     btn.addEventListener('click', e => {
       const id = e.target.dataset.delProduct;
-      const p = loadProducts().find(x => String(x.id) === String(id));
+      const p = findProduct(id);
       if (!confirm(`Delete product "${p?.name || ''}"?`)) return;
       saveProducts(loadProducts().filter(x => String(x.id) !== String(id)));
       // Exit edit mode if we just deleted the product we were editing.
@@ -166,8 +179,16 @@ export function renderProducts() {
 
 // ---------- load a product into the Estimate sheet (entry to edit-mode) ----------
 
-function loadProductIntoEstimate(id) {
-  const p = loadProducts().find(x => String(x.id) === String(id));
+function spoolIdByName(name) {
+  if (!name) return null;
+  const target = String(name).trim().toLowerCase();
+  if (!target) return null;
+  const s = loadSpools().find(x => String(x.name || '').toLowerCase() === target);
+  return s ? s.id : null;
+}
+
+export function loadProductIntoEstimate(id) {
+  const p = findProduct(id);
   if (!p) return;
 
   // Description, notes, target sell price, photo
@@ -179,15 +200,13 @@ function loadProductIntoEstimate(id) {
   addons.notes     = p.notes     || '';
   addons.sellPrice = p.sellPrice || '';
   // Photos: normalize to an array. Legacy products may carry single `photo`.
-  addons.photos = Array.isArray(p.photos) ? p.photos.slice()
+  addons.photos = (Array.isArray(p.photos) ? p.photos
                 : p.photo ? [p.photo]
-                : [];
+                : []).filter(x => safeImageSrc(x));
   document.dispatchEvent(new CustomEvent('photo:render'));
 
   // Time
-  const totalMins = Math.round((+p.hours || 0) * 60);
-  const hrs  = Math.floor(totalMins / 60);
-  const mins = totalMins % 60;
+  const { hrs, mins } = splitHours(p.hours);
   document.getElementById('time-h').value = hrs || '';
   document.getElementById('time-m').value = mins || '';
 
@@ -196,15 +215,19 @@ function loadProductIntoEstimate(id) {
     name: f.name || '',
     grams: f.grams || '',
     costPerKg: f.costPerKg || '',
-    spoolId: null,
+    spoolId: spoolIdByName(f.name),
   }));
   setFilaments(fils);
   renderFilaments();
 
   // Active printer (if specified on product)
   if (p.printerId) {
-    saveActivePrinterId(p.printerId);
-    updateActivePrinterDisplay();
+    if (loadPrinters().some(x => String(x.id) === String(p.printerId))) {
+      saveActivePrinterId(p.printerId);
+      updateActivePrinterDisplay();
+    } else {
+      toast("This product's printer no longer exists; keeping the current printer.", true);
+    }
   }
 
   // Add-ons (labor / packaging / shipping)
@@ -232,10 +255,6 @@ function loadProductIntoEstimate(id) {
 
 // ---------- save current Estimate as a product ----------
 //
-// asNew=true → always create a new product (used by "Save as new product").
-// asNew=false (default) → if editingProductId is set, overwrite that product;
-// otherwise create new (this is what "Update product" calls).
-
 // Warn when a single product is approaching the Firestore 1MB document
 // limit (mostly a photo concern). Soft warning above 700KB always; hard
 // reject above 950KB only when the user is signed in and would actually
@@ -258,6 +277,9 @@ export function checkProductSize(data) {
   return true;
 }
 
+// asNew=true → always create a new product (used by "Save as new product").
+// asNew=false (default) → if editingProductId is set, overwrite that product;
+// otherwise create new (this is what "Update product" calls).
 export function saveEstimateAsProduct({ asNew = false } = {}) {
   const name = document.getElementById('print-name').value.trim();
   if (!name) { toast('Enter a description first — that becomes the product name', true); return; }
@@ -266,7 +288,7 @@ export function saveEstimateAsProduct({ asNew = false } = {}) {
   const data = {
     name,
     notes:     addons.notes     || '',
-    sellPrice: addons.sellPrice || '',
+    sellPrice: num(addons.sellPrice) > 0 ? String(addons.sellPrice) : '',
     photos:    Array.isArray(addons.photos) ? addons.photos.slice() : [],
     printerId: printer ? String(printer.id) : '',
     hours: num(document.getElementById('time-h').value) + num(document.getElementById('time-m').value) / 60,
@@ -285,13 +307,14 @@ export function saveEstimateAsProduct({ asNew = false } = {}) {
     })),
   };
 
-  if (!checkProductSize(data)) return;
-
   const all = loadProducts();
   if (!asNew && editingProductId) {
     const idx = all.findIndex(x => String(x.id) === String(editingProductId));
     if (idx !== -1) {
-      all[idx] = { ...all[idx], ...data };
+      const { photo: _legacy, ...prev } = all[idx];
+      const merged = { ...prev, ...data };
+      if (!checkProductSize(merged)) return;
+      all[idx] = merged;
       saveProducts(all);
       // Stay in edit mode, but refresh banner name in case it changed
       setEditingMode(editingProductId, name);
@@ -301,6 +324,7 @@ export function saveEstimateAsProduct({ asNew = false } = {}) {
     }
     // Fall through to create if the editing target somehow disappeared.
   }
+  if (!checkProductSize(data)) return;
   const newProduct = { id: Date.now(), ...data };
   all.push(newProduct);
   saveProducts(all);
@@ -314,7 +338,7 @@ export function saveEstimateAsProduct({ asNew = false } = {}) {
 // ---------- shared totals helper ----------
 //
 // Light-weight totals for a product: filament grams + cost, BOM total/count.
-// Used by the catalog list, print spec sheet, and CSV export.
+// Used by the print catalog, the spec sheet (via computeProductBreakdown), and CSV export.
 export function computeProductTotals(p) {
   const filGrams = (p.filaments || []).reduce((s, f) => s + num(f.grams), 0);
   const filCost  = (p.filaments || []).reduce((s, f) => s + (num(f.grams) / 1000) * num(f.costPerKg), 0);
@@ -333,22 +357,29 @@ export function computeProductTotals(p) {
 // Inputs are the workspace `settings` and the product's `printerId` (which
 // supplies wattage and hourly rate). Falls back to zero on missing printer
 // so the breakdown still renders something sensible.
+// Same clamp as calc.js: user-entered magnitudes can never be negative.
+const pos = v => Math.max(0, num(v));
+
 export function computeProductBreakdown(p) {
   const printer = loadPrinters().find(x => String(x.id) === String(p.printerId));
   const watts        = printer ? num(printer.watts)       : 0;
   const hourlyRate   = printer ? num(printer.hourlyRate)  : 0;
-  const hours        = num(p.hours);
+  const hours        = pos(p.hours);
   const kwh          = num(settings.kwh);
   const laborRate    = num(settings.laborRate);
   const failurePct   = num(settings.failurePct);
   const marginPct    = num(settings.marginPct);
 
-  const t = computeProductTotals(p);
+  const filGrams = (p.filaments || []).reduce((s, f) => s + pos(f.grams), 0);
+  const filCost  = (p.filaments || []).reduce((s, f) => s + (pos(f.grams) / 1000) * pos(f.costPerKg), 0);
+  const bomItems = p.bom || [];
+  const bomCost  = bomItems.reduce((s, b) => s + pos(b.qty) * pos(b.unitCost), 0);
+  const t = { filGrams, filCost, bomCost, bomCount: bomItems.length };
   const electricity   = (watts / 1000) * hours * kwh;
   const timeCost      = hours * hourlyRate;
-  const laborCost     = (num(p.laborMinutes) / 60) * laborRate;
-  const packagingCost = num(p.packagingCost);
-  const shippingCost  = num(p.shippingCost);
+  const laborCost     = (pos(p.laborMinutes) / 60) * laborRate;
+  const packagingCost = pos(p.packagingCost);
+  const shippingCost  = pos(p.shippingCost);
 
   const subtotal      = t.filCost + electricity + timeCost + laborCost + packagingCost + t.bomCost;
   const failureAmt    = subtotal * (failurePct / 100);
@@ -411,7 +442,7 @@ export function computeProductBreakdown(p) {
 
 // Look up the saved product by id and print it.
 function printProduct(id) {
-  const p = loadProducts().find(x => String(x.id) === String(id));
+  const p = findProduct(id);
   if (!p) return;
   printSpecSheet(p);
 }
@@ -652,11 +683,11 @@ function printSpecSheet(p) {
     <div class="stamp">${String(p.id).startsWith('EST') ? 'Estimate · spec sheet' : 'Workshop spec · build sheet'}</div>
     <h1>${escapeHtml(p.name)}</h1>
   </div>
-  ${p.sellPrice ? `<div class="target">$${(+p.sellPrice).toFixed(2)}<small>Target sell</small></div>` : ''}
+  ${num(p.sellPrice) > 0 ? `<div class="target">$${(+p.sellPrice).toFixed(2)}<small>Target sell</small></div>` : ''}
 </div>
 
 ${(() => {
-  const photos = Array.isArray(p.photos) ? p.photos : (p.photo ? [p.photo] : []);
+  const photos = (Array.isArray(p.photos) ? p.photos : (p.photo ? [p.photo] : [])).map(safeImageSrc).filter(Boolean);
   if (!photos.length) return '';
   return `<div class="product-photos">${photos.map(src => `<img src="${escapeHtml(src)}" alt="">`).join('')}</div>`;
 })()}
@@ -742,7 +773,7 @@ function printProductCatalog() {
         <td style="text-align:right;font-variant-numeric:tabular-nums">${p.hours ? formatHours(+p.hours) : '—'}</td>
         <td style="text-align:right;font-variant-numeric:tabular-nums">${t.filGrams ? t.filGrams.toFixed(1) + ' g' : '—'}</td>
         <td style="text-align:right;font-variant-numeric:tabular-nums">${t.bomCount || '—'}</td>
-        <td style="text-align:right;font-variant-numeric:tabular-nums;font-weight:700">${p.sellPrice ? '$' + (+p.sellPrice).toFixed(2) : '—'}</td>
+        <td style="text-align:right;font-variant-numeric:tabular-nums;font-weight:700">${num(p.sellPrice) > 0 ? '$' + (+p.sellPrice).toFixed(2) : '—'}</td>
       </tr>
     `;
   }).join('');
@@ -810,6 +841,10 @@ ${bizHeader}
 
 // ---------- export catalog as CSV ----------
 
+function localYmd(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
 function exportProductsCsv() {
   const all = loadProducts();
   if (!all.length) { toast('Catalog is empty', true); return; }
@@ -839,7 +874,7 @@ function exportProductsCsv() {
     'labor_minutes','packaging','shipping','bom_count','bom_total','bom_items',
   ];
   const csv = toCsv(rows, cols);
-  const filename = `printpricer-products-${new Date().toISOString().slice(0, 10)}.csv`;
+  const filename = `printpricer-products-${localYmd(new Date())}.csv`;
   downloadFile(filename, csv, 'text/csv;charset=utf-8');
   toast(`Exported ${rows.length} product${rows.length !== 1 ? 's' : ''} to ${filename}`);
 }

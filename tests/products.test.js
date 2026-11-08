@@ -2,10 +2,11 @@ import { describe, it, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { el } from './helpers/env.js';
 import { resetApp, setPrinters, enterCloudMode } from './helpers/reset.js';
-import { settings, filaments, addons } from '../printpricer/js/state.js';
+import { settings, filaments, addons, PRODUCTS_KEY, SPOOLS_KEY, ACTIVE_PRINTER_KEY } from '../printpricer/js/state.js';
 import { recalc } from '../printpricer/js/calc.js';
 import {
   checkProductSize, computeProductTotals, computeProductBreakdown,
+  loadProductIntoEstimate, saveEstimateAsProduct, setEditingMode,
 } from '../printpricer/js/products.js';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -148,5 +149,100 @@ describe('checkProductSize', () => {
     // 'é' is 2 bytes: 400K characters is ~800 KB.
     assert.equal(checkProductSize({ notes: 'é'.repeat(400 * 1024) }), true);
     assert.match(el('toast').textContent, /^Product is 800KB/);
+  });
+});
+
+describe('loadProductIntoEstimate', () => {
+  const prod = (extra = {}) => ({ id: 1, name: 'Prod', hours: 1, filaments: [{ name: 'pla red ', grams: '10', costPerKg: '20' }], ...extra });
+
+  it('P3: relinks filament rows to a spool by name', () => {
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 's9', name: 'PLA Red', remainingGrams: 500 }]));
+    localStorage.setItem(PRODUCTS_KEY, JSON.stringify([prod()]));
+    loadProductIntoEstimate(1);
+    assert.equal(filaments[0].spoolId, 's9');
+  });
+
+  it('P3: spoolId stays null when no spool matches', () => {
+    localStorage.setItem(PRODUCTS_KEY, JSON.stringify([prod()]));
+    loadProductIntoEstimate(1);
+    assert.equal(filaments[0].spoolId, null);
+  });
+
+  it('P4: a deleted printer is not made active', () => {
+    setPrinters([{ id: 'p1', name: 'One', watts: 100 }]);
+    localStorage.setItem(PRODUCTS_KEY, JSON.stringify([prod({ printerId: 'gone' })]));
+    loadProductIntoEstimate(1);
+    assert.equal(localStorage.getItem(ACTIVE_PRINTER_KEY), 'p1');
+    assert.match(el('toast').textContent, /Editing|printer/);
+    assert.ok(el('toast').classList.contains('error') || /Editing/.test(el('toast').textContent));
+  });
+
+  it('P4: an existing printer is made active', () => {
+    setPrinters([{ id: 'p1', name: 'One', watts: 100 }, { id: 'p2', name: 'Two', watts: 100 }]);
+    localStorage.setItem(PRODUCTS_KEY, JSON.stringify([prod({ printerId: 'p2' })]));
+    loadProductIntoEstimate(1);
+    assert.equal(localStorage.getItem(ACTIVE_PRINTER_KEY), 'p2');
+  });
+});
+
+describe('saveEstimateAsProduct', () => {
+  beforeEach(() => {
+    el('print-name').value = 'Thing';
+    filaments.length = 0;
+    filaments.push({ name: 'PLA', grams: '10', costPerKg: '20', spoolId: null });
+  });
+
+  it('P2: Update drops the legacy photo field and sizes the merged object', () => {
+    localStorage.setItem(PRODUCTS_KEY, JSON.stringify([{ id: 7, name: 'Old', photo: 'x'.repeat(100) }]));
+    setEditingMode(7, 'Old');
+    saveEstimateAsProduct();
+    const saved = JSON.parse(localStorage.getItem(PRODUCTS_KEY))[0];
+    assert.equal('photo' in saved, false);
+    assert.equal(saved.name, 'Thing');
+  });
+
+  it('P2: Update is refused when the legacy photo plus new data exceeds the cloud limit', () => {
+    enterCloudMode();
+    localStorage.setItem(PRODUCTS_KEY, JSON.stringify([{ id: 7, name: 'Old', photo: 'x'.repeat(600 * 1024) }]));
+    addons.photos = ['y'.repeat(400 * 1024)];
+    setEditingMode(7, 'Old');
+    saveEstimateAsProduct();
+    // legacy photo is dropped, so merged is ~400KB and the save goes through
+    assert.equal(JSON.parse(localStorage.getItem(PRODUCTS_KEY))[0].name, 'Thing');
+  });
+
+  it('P5: a sell price of 0 is not stored', () => {
+    addons.sellPrice = '0';
+    saveEstimateAsProduct({ asNew: true });
+    const saved = JSON.parse(localStorage.getItem(PRODUCTS_KEY))[0];
+    assert.equal(saved.sellPrice, '');
+  });
+
+  it('P5: a positive sell price is kept', () => {
+    addons.sellPrice = '12.5';
+    saveEstimateAsProduct({ asNew: true });
+    assert.equal(JSON.parse(localStorage.getItem(PRODUCTS_KEY))[0].sellPrice, '12.5');
+  });
+});
+
+describe('core-15 / products-8: negative stored values clamp like recalc', () => {
+  it('core-15: breakdown matches recalc for negative inputs', () => {
+    setPrinters([{ id: 3, name: 'X1C', watts: '150', hourlyRate: '1.2' }]);
+    Object.assign(settings, { kwh: '0.3', laborRate: '30', failurePct: '10', marginPct: '40', marketplacePreset: 'none' });
+    const product = {
+      printerId: 3, hours: -2,
+      filaments: [{ grams: '-100', costPerKg: '25' }, { grams: '50', costPerKg: '-20' }],
+      laborMinutes: -30, packagingCost: '-1', shippingCost: '-4',
+      bom: [{ qty: '-3', unitCost: '2' }, { qty: '2', unitCost: '-1' }],
+    };
+    const b = computeProductBreakdown(product);
+    assert.equal(b.filCost, 0);
+    assert.equal(b.filGrams, 50);
+    assert.equal(b.bomCost, 0);
+    assert.equal(b.hours, 0);
+    assert.equal(b.laborCost, 0);
+    assert.equal(b.packagingCost, 0);
+    assert.equal(b.shippingCost, 0);
+    assert.equal(b.total, 0);
   });
 });

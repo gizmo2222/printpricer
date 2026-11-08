@@ -4,11 +4,11 @@
 //   - sticky total bar visibility
 //   - earned block-detail callouts on Estimate sheet headers
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=36';
-import { getActivePrinter } from './storage.js?v=36';
-import { num, fmt, formatHours } from './utils.js?v=36';
+import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=38';
+import { getActivePrinter } from './storage.js?v=38';
+import { num, fmt, formatHours, escapeHtml } from './utils.js?v=38';
+import { activePane } from './ui.js?v=38';
 
-const flashTargets = ['bd-filament','bd-power','bd-time','bd-labor','bd-packaging','bd-bom','bd-shipping','bd-subtotal','bd-failure','bd-margin','bd-total','bd-fees','bd-net','sticky-total-value'];
 const lastValues = {};
 
 function setValue(id, str) {
@@ -16,7 +16,7 @@ function setValue(id, str) {
   if (!el) return;
   if (el.textContent !== str) {
     el.textContent = str;
-    if (flashTargets.includes(id) && lastValues[id] !== undefined) {
+    if (lastValues[id] !== undefined) {
       el.classList.remove('flashed');
       // double-rAF so the no-transition class application registers, then transition runs back
       requestAnimationFrame(() => {
@@ -49,12 +49,15 @@ function computeFees(price) {
   return { fee, preset, presetKey };
 }
 
+// User-entered magnitudes can never be negative.
+const pos = v => Math.max(0, num(v));
+
 export function recalc() {
-  const hours = num(document.getElementById('time-h')?.value)
-    + num(document.getElementById('time-m')?.value) / 60;
+  const hours = pos(document.getElementById('time-h')?.value)
+    + pos(document.getElementById('time-m')?.value) / 60;
 
   const filamentCost = filaments.reduce((sum, f) =>
-    sum + (num(f.grams) / 1000) * num(f.costPerKg), 0);
+    sum + (pos(f.grams) / 1000) * pos(f.costPerKg), 0);
 
   const printer = getActivePrinter();
   const watts = printer ? num(printer.watts) : 0;
@@ -65,16 +68,16 @@ export function recalc() {
   const timeCost = hours * rate;
 
   // Add-ons: labor, packaging, shipping
-  const laborMinutes = num(addons.laborMinutes);
+  const laborMinutes = pos(addons.laborMinutes);
   const laborRate    = num(settings.laborRate);
   const laborCost    = (laborMinutes / 60) * laborRate;
-  const packagingCost = num(addons.packagingCost);
-  const shippingCost  = num(addons.shippingCost);
+  const packagingCost = pos(addons.packagingCost);
+  const shippingCost  = pos(addons.shippingCost);
   // Bill of materials: hardware/consumables — adds to subtotal so failure
   // markup and margin apply (these are real per-unit costs that take time
   // to assemble + carry stocking risk).
   const bomCost = (addons.bom || []).reduce(
-    (s, b) => s + (num(b.qty) * num(b.unitCost)), 0);
+    (s, b) => s + (pos(b.qty) * pos(b.unitCost)), 0);
 
   // COGS (subtotal): everything except shipping (passthrough) and fees (deduction)
   const subtotal = filamentCost + electricity + timeCost + laborCost + packagingCost + bomCost;
@@ -120,7 +123,7 @@ export function recalc() {
   document.getElementById('bd-shipping-row')?.toggleAttribute('hidden', shippingCost === 0);
   // Show the net-after-fees panel only if a marketplace is actually selected and there are fees
   const netPanel = document.getElementById('net-after-fees');
-  if (netPanel) netPanel.style.display = (presetKey !== 'none' && feeAmt > 0) ? '' : 'none';
+  if (netPanel) netPanel.style.display = (presetKey !== 'none' && total > 0 && feeAmt > 0) ? '' : 'none';
 
   // Show the "Print this estimate" link only when there's something to print
   const printLink = document.getElementById('print-link-row');
@@ -144,7 +147,7 @@ export function recalc() {
     }
   }
 
-  updateBlockCallouts({ hours, totalGrams: filaments.reduce((s, f) => s + num(f.grams), 0), total, bomCost });
+  updateBlockCallouts({ printer, hours, totalGrams: filaments.reduce((s, f) => s + pos(f.grams), 0), total, bomCost });
   updateStickyTotal(total);
 
   return { hours, filamentCost, electricity, timeCost, laborCost, packagingCost, shippingCost, bomCost,
@@ -152,14 +155,12 @@ export function recalc() {
 }
 
 // Callouts on the right side of each block header — earned, not decorative.
-function updateBlockCallouts({ hours, totalGrams, total, bomCost }) {
-  const printer = getActivePrinter();
-
+function updateBlockCallouts({ printer, hours, totalGrams, total, bomCost }) {
   const print = document.getElementById('block-detail-print');
   if (print) {
     if (printer) {
       print.classList.add('active-info');
-      print.innerHTML = `${escapeText(printer.name).toUpperCase()}<span class="id">A</span>`;
+      print.innerHTML = `${escapeHtml(printer.name).toUpperCase()}<span class="id">A</span>`;
     } else {
       print.classList.remove('active-info');
       print.innerHTML = `Detail<span class="id">A</span>`;
@@ -202,18 +203,13 @@ function updateBlockCallouts({ hours, totalGrams, total, bomCost }) {
   }
 }
 
-function escapeText(s) {
-  return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-}
-
 // Sticky total bar at the bottom — only shown on Estimate pane, when total > 0,
 // and when the main .total-stamp is offscreen.
-let stampObserver = null;
 let stampInView = true;
 function updateStickyTotal(total) {
   const bar = document.getElementById('sticky-total');
   if (!bar) return;
-  const onEstimate = document.querySelector('.layer.active')?.dataset.pane === 'calc';
+  const onEstimate = activePane() === 'calc';
   const show = onEstimate && total > 0 && !stampInView;
   bar.classList.toggle('show', show);
 }
@@ -221,7 +217,7 @@ function updateStickyTotal(total) {
 export function initStickyTotal() {
   const stamp = document.querySelector('.total-stamp');
   if (!stamp || !('IntersectionObserver' in window)) return;
-  stampObserver = new IntersectionObserver(entries => {
+  const stampObserver = new IntersectionObserver(entries => {
     entries.forEach(entry => { stampInView = entry.isIntersecting; });
     // Re-evaluate visibility with current total
     const totalText = document.getElementById('bd-total')?.textContent || '$0.00';

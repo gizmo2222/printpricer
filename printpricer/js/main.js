@@ -1,20 +1,20 @@
 // Entry point: wire everything up after the DOM is ready.
 
-import { settings, filaments, addons } from './state.js?v=36';
-import { saveSettings } from './storage.js?v=36';
-import { initTabs, onPaneShow, initPickerOverlay, toast } from './ui.js?v=36';
-import { recalc, loadSettingsToForm, initStickyTotal } from './calc.js?v=36';
-import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=36';
-import { renderSpools, initSpoolsUI } from './spools.js?v=36';
-import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=36';
-import { renderHistory, initArchive } from './archive.js?v=36';
-import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate } from './products.js?v=36';
-import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=36';
-import { startAuthListener } from './firebase.js?v=36';
-import { parseGcode, parse3mf } from './parser.js?v=36';
-import { formatHours, escapeHtml, resizeImageToDataUrl } from './utils.js?v=36';
-import { initOnboarding, maybeShowOnboarding } from './onboarding.js?v=36';
-import { initHelp } from './help.js?v=36';
+import { settings, filaments, addons } from './state.js?v=38';
+import { saveSettings } from './storage.js?v=38';
+import { initTabs, onPaneShow, initPickerOverlay, toast, activePane } from './ui.js?v=38';
+import { recalc, loadSettingsToForm, initStickyTotal } from './calc.js?v=38';
+import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=38';
+import { renderSpools, initSpoolsUI } from './spools.js?v=38';
+import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=38';
+import { renderHistory, initArchive } from './archive.js?v=38';
+import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode } from './products.js?v=38';
+import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=38';
+import { startAuthListener } from './firebase.js?v=38';
+import { parseGcode, parse3mf } from './parser.js?v=38';
+import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours } from './utils.js?v=38';
+import { initOnboarding } from './onboarding.js?v=38';
+import { initHelp } from './help.js?v=38';
 
 // ---- title-block date ----
 (function setDate() {
@@ -45,11 +45,18 @@ migrateLegacySinglePrinter();
 const dropzone = document.getElementById('dropzone');
 const fileInput = document.getElementById('file-input');
 
-async function handleFile(file) {
+// A newer file supersedes one still parsing; only the latest may write.
+let fileGen = 0;
+const MAX_FILE_BYTES = 200 * 1024 * 1024;
+export async function handleFile(file) {
   if (!file) return;
+  const gen = ++fileGen;
   const name = file.name.toLowerCase();
   try {
     let parsed;
+    if (file.size > MAX_FILE_BYTES) {
+      throw new Error(`File is too large (${Math.round(file.size / 1048576)} MB); the limit is 200 MB.`);
+    }
     if (/\.(gcode|gco|g)$/.test(name)) {
       parsed = parseGcode(await file.text());
     } else if (name.endsWith('.3mf')) {
@@ -57,12 +64,14 @@ async function handleFile(file) {
     } else {
       throw new Error('Use a .gcode or .3mf file');
     }
+    if (gen !== fileGen) return;
     if (!parsed.hours && parsed.filaments.length === 0) {
       throw new Error('No time or filament data found in this file');
     }
+    // A new file is a new estimate, not an edit of the loaded product.
+    clearEditingMode();
     if (parsed.hours > 0) {
-      const hrs = Math.floor(parsed.hours);
-      const mins = Math.round((parsed.hours - hrs) * 60);
+      const { hrs, mins } = splitHours(parsed.hours);
       document.getElementById('time-h').value = hrs;
       document.getElementById('time-m').value = mins;
     }
@@ -83,6 +92,7 @@ async function handleFile(file) {
       toast(`Loaded · ${parts.join(' · ')}`);
     }
   } catch (err) {
+    if (gen !== fileGen) return;
     toast(err.message || 'Could not parse file', true);
   }
 }
@@ -101,6 +111,14 @@ fileInput.addEventListener('change', e => {
 dropzone.addEventListener('drop', e => {
   const f = e.dataTransfer.files[0];
   if (f) handleFile(f);
+});
+// A file dropped anywhere else would navigate the tab to it and lose the
+// unsaved estimate; swallow those (dropzone and photo row handle their own).
+['dragover', 'drop'].forEach(ev => {
+  document.addEventListener(ev, e => {
+    if (e.target?.closest?.('#dropzone, #photo-row')) return;
+    e.preventDefault();
+  });
 });
 
 // ---- defaults form ----
@@ -170,7 +188,7 @@ function renderPhotos() {
          aria-label="${ariaLabel}"
          ${i === 0 ? 'aria-current="true"' : ''}
          title="Drag to reorder, or use ←/→ buttons${i === 0 ? ' · this is the primary photo (catalog thumbnail)' : ''}">
-      <img src="${escapeHtml(src)}" alt="">
+      ${safeImageSrc(src) ? `<img src="${escapeHtml(safeImageSrc(src))}" alt="">` : ''}
       ${i === 0 ? '<span class="photo-primary-badge" aria-hidden="true">primary</span>' : ''}
       <span class="photo-remove-btn" data-photo-remove="${i}" role="button" tabindex="0" aria-label="Remove photo">×</span>
       <span class="photo-move-btn photo-move-left"  data-photo-move-left="${i}"  role="button" tabindex="0" aria-label="Move photo left"  ${i === 0         ? 'aria-disabled="true"' : ''}>←</span>
@@ -216,8 +234,6 @@ function maybeExpandDetails() {
 }
 detailsToggle?.addEventListener('click', expandDetails);
 
-// Delegated click handler — covers the +Add button, per-photo × remove,
-// and the ←/→ reorder buttons. Stays valid across re-renders.
 function movePhoto(fromIdx, toIdx) {
   if (!Array.isArray(addons.photos)) return;
   if (toIdx < 0 || toIdx >= addons.photos.length) return;
@@ -225,6 +241,8 @@ function movePhoto(fromIdx, toIdx) {
   addons.photos.splice(toIdx, 0, moved);
   renderPhotos();
 }
+// Delegated click handler — covers the +Add button, per-photo × remove,
+// and the ←/→ reorder buttons. Stays valid across re-renders.
 photoRow?.addEventListener('click', e => {
   const removeBtn = e.target.closest('[data-photo-remove]');
   if (removeBtn) {
@@ -375,10 +393,10 @@ function renderBomRows() {
   }
   wrap.innerHTML = addons.bom.map((b, i) => `
     <div class="bom-row" data-i="${i}">
-      <input type="text"   placeholder="M3 screw"  value="${escapeHtml(b.name || '')}" data-bom-k="name">
-      <input type="number" placeholder="qty"       min="0" step="1"    value="${b.qty || ''}"      data-bom-k="qty">
-      <input type="number" placeholder="unit $"    min="0" step="0.01" value="${b.unitCost || ''}" data-bom-k="unitCost">
-      <button type="button" class="icon-btn" data-bom-remove="${i}" aria-label="Remove">×</button>
+      <input type="text"   aria-label="Item ${i + 1} name" placeholder="M3 screw"  value="${escapeHtml(b.name || '')}" data-bom-k="name">
+      <input type="number" aria-label="Item ${i + 1} quantity" placeholder="qty"       min="0" step="1"    value="${escapeHtml(b.qty || '')}"      data-bom-k="qty">
+      <input type="number" aria-label="Item ${i + 1} unit cost" placeholder="unit $"    min="0" step="0.01" value="${escapeHtml(b.unitCost || '')}" data-bom-k="unitCost">
+      <button type="button" class="icon-btn" data-bom-remove="${i}" aria-label="Remove item ${i + 1}"><span aria-hidden="true">×</span></button>
     </div>
   `).join('');
 }
@@ -466,14 +484,15 @@ initHelp();
 document.addEventListener('keydown', e => {
   // Don't intercept when typing in inputs.
   const tag = (e.target.tagName || '').toUpperCase();
-  const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!e.target.isContentEditable;
+  const overlayOpen = ['account-modal', 'help-modal', 'picker-overlay'].some(id => document.getElementById(id)?.classList.contains('show'));
   // Ctrl+P / Cmd+P on the Estimate pane → custom spec-sheet print.
   // Browsers' default Ctrl+P would print the entire app page (layer
   // tabs, dropzone, all). We intercept only when there's actually
   // something to print; otherwise let the browser default proceed
   // (so Ctrl+P on Archive still works the way the user expects).
   if ((e.ctrlKey || e.metaKey) && (e.key === 'p' || e.key === 'P')) {
-    const onEstimate = document.querySelector('.layer.active')?.dataset.pane === 'calc';
+    const onEstimate = activePane() === 'calc';
     if (onEstimate) {
       const totalText = document.getElementById('bd-total')?.textContent || '$0.00';
       const total = parseFloat(totalText.replace(/[^0-9.\-]/g, '')) || 0;
@@ -485,9 +504,12 @@ document.addEventListener('keydown', e => {
     }
   }
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    const onEstimate = activePane() === 'calc';
+    const modalOpen = document.getElementById('account-modal')?.classList.contains('show');
+    if (!onEstimate || modalOpen || overlayOpen) return;
     e.preventDefault();
     document.getElementById('save-quote').click();
-  } else if (!inField && /^[1-6]$/.test(e.key)) {
+  } else if (!inField && !overlayOpen && !e.ctrlKey && !e.altKey && !e.metaKey && /^[1-6]$/.test(e.key)) {
     const idx = +e.key - 1;
     const tabs = document.querySelectorAll('.layer');
     if (tabs[idx]) tabs[idx].click();

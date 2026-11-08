@@ -4,7 +4,7 @@
 //   1. map the Firebase CDN imports to a local stub (firebase.js does a
 //      top-level `await import('https://www.gstatic.com/...')`);
 //   2. strip the `?v=N` cache-busting query from app module URLs, so a test
-//      that imports `state.js` shares the instance that `calc.js?v=35` sees,
+//      that imports `state.js` shares the instance that `calc.js?v=N` sees,
 //      and bumping N never breaks the tests;
 //   3. install fake browser globals (localStorage, document, rAF, JSZip).
 

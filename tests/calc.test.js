@@ -269,3 +269,21 @@ describe('recalc: header callouts', () => {
     assert.equal(el('block-detail-breakdown').innerHTML, '1H30M<span class="id">E</span>');
   });
 });
+
+describe('recalc: negative inputs are clamped', () => {
+  it('a negative-gram row does not cancel a positive one', () => {
+    filaments.push({ name: 'a', grams: '100', costPerKg: '25' }, { name: 'b', grams: '-100', costPerKg: '25' });
+    close(recalc().filamentCost, 2.5);
+  });
+
+  it('negative hours give 0 hours', () => {
+    setTime('-2', '');
+    assert.equal(recalc().hours, 0);
+  });
+
+  it('negative labour minutes give no labour cost', () => {
+    settings.laborRate = '20';
+    addons.laborMinutes = '-60';
+    assert.equal(recalc().laborCost, 0);
+  });
+});

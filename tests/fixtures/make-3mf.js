@@ -211,6 +211,28 @@ const fixtures = {
   // Only previews and an empty model.
   'previews-only.3mf': modelOnly(model('')),
 
+  // Bambu layout: object 3 groups two cube parts (ids 1 and 2). The parts
+  // sit inside the <object> block in model_settings.config, on extruders 1
+  // and 2, while the object itself says extruder 1.
+  'nested-parts.3mf': modelOnly(model(
+    cubeObject()
+    + '<object id="2" type="model">' + cubeMesh() + '</object>'
+    + '<object id="3" type="model"><components><component objectid="1"/>'
+    + '<component objectid="2" transform="1 0 0 0 1 0 0 0 1 20 0 0"/></components></object>',
+    '<item objectid="3"/>'), [
+    ['Metadata/model_settings.config', '<config><object id="3"><metadata key="name" value="pair"/>'
+      + '<metadata key="extruder" value="1"/>'
+      + '<part id="1" subtype="normal_part"><metadata key="extruder" value="1"/></part>'
+      + '<part id="2" subtype="normal_part"><metadata key="extruder" value="2"/></part>'
+      + '</object></config>'],
+  ]),
+
+  // plate_N.json whose prediction is not a number.
+  'plate-json-nan.3mf': [
+    ['Metadata/plate_1.json', JSON.stringify({ prediction: 'n/a', filament_use_g: [5] })],
+    ['Metadata/plate_1.gcode', gcode, { store: true }],
+  ],
+
   // A project config with nothing the parser can use.
   'no-print-data.3mf': [
     ['[Content_Types].xml', CONTENT_TYPES],

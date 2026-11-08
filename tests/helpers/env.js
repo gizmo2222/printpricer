@@ -4,10 +4,21 @@
 
 const elements = new Map();
 const store = new Map();
+// id -> Map(type -> handlers). Kept across resetEnv so handlers that a module
+// wired at import time can still be fired after a test resets the elements.
+const elListeners = new Map();
+
+function listenersFor(id, type) {
+  if (!elListeners.has(id)) elListeners.set(id, new Map());
+  const byType = elListeners.get(id);
+  if (!byType.has(type)) byType.set(type, []);
+  return byType.get(type);
+}
 
 function makeElement(id) {
   const classes = new Set();
   const attrs = new Set();
+  const attrMap = new Map();
   return {
     id,
     value: '',
@@ -31,11 +42,23 @@ function makeElement(id) {
       return on;
     },
     hasAttribute: name => attrs.has(name),
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type, fn) { listenersFor(id, type).push(fn); },
+    removeEventListener(type, fn) {
+      const fns = listenersFor(id, type);
+      const i = fns.indexOf(fn);
+      if (i >= 0) fns.splice(i, 1);
+    },
     appendChild() {},
     remove() {},
     click() {},
+    setAttribute(n, v) { attrMap.set(n, String(v)); },
+    getAttribute: n => (attrMap.has(n) ? attrMap.get(n) : null),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    closest: () => null,
+    contains: () => false,
+    focus() {},
+    dispatchEvent: () => true,
   };
 }
 
@@ -44,6 +67,26 @@ export function el(id) {
   if (!elements.has(id)) elements.set(id, makeElement(id));
   return elements.get(id);
 }
+
+/** Handlers registered with el(id).addEventListener(type, fn). */
+export function elHandlers(id, type) { return [...listenersFor(id, type)]; }
+
+/**
+ * Call every handler registered on el(id) for `type`, with a fake event
+ * (target defaults to el(id); preventDefault/stopPropagation are no-ops).
+ * Returns a promise that settles when every handler's result has settled.
+ */
+export function fire(id, type, event = {}) {
+  const ev = {
+    type, target: el(id), currentTarget: el(id),
+    preventDefault() { ev.defaultPrevented = true; }, stopPropagation() {},
+    defaultPrevented: false, ...event,
+  };
+  return Promise.all(elHandlers(id, type).map(fn => fn(ev)));
+}
+
+/** Forget every element handler (for files that re-run an init function). */
+export function resetElListeners() { elListeners.clear(); }
 
 /** Clear all stub elements and localStorage. */
 export function resetEnv() {
@@ -56,9 +99,11 @@ globalThis.localStorage = {
   setItem: (k, v) => { store.set(k, String(v)); },
   removeItem: k => { store.delete(k); },
   clear: () => store.clear(),
-  key: i => [...store.keys()][i] ?? null,
-  get length() { return store.size; },
 };
+
+const docListeners = new Map();
+/** Handlers registered with document.addEventListener(type, fn). */
+export function docHandlers(type) { return docListeners.get(type) || []; }
 
 globalThis.document = {
   getElementById: el,
@@ -66,7 +111,10 @@ globalThis.document = {
   querySelectorAll: () => [],
   createElement: tag => makeElement(tag),
   body: makeElement('body'),
-  addEventListener() {},
+  addEventListener(type, fn) {
+    if (!docListeners.has(type)) docListeners.set(type, []);
+    docListeners.get(type).push(fn);
+  },
   removeEventListener() {},
   dispatchEvent: () => true,
 };

@@ -106,8 +106,36 @@ describe('parseGcode', () => {
 
   it('does not look in the middle of a large file (documented limit)', () => {
     const pad = 'G1 X0 Y0\n'.repeat(10000); // ~90 KB each side
-    const r = parseGcode(pad + gcode('prusa.gcode') + pad);
+    // Without a config-block marker, the middle of the file is not searched.
+    const meta = gcode('prusa.gcode').replace(/^; prusaslicer_config = (begin|end)\n/gm, '');
+    const r = parseGcode(pad + meta + pad);
     assert.deepEqual(r, { hours: 0, filaments: [] });
+  });
+
+  it('parser-4: a line cut at the 16 KB head boundary does not win over the full line', () => {
+    const line = '; filament_type = PLA;PETG\n';
+    // The boundary falls inside "PLA;PETG", so the head slice would end in "; filament_type = PL".
+    const startAt = 16 * 1024 - 20; // "; filament_type = PL" is 20 characters
+    const lead = ';' + ' '.repeat(startAt - 2) + '\n';
+    const filler = 'G1 X0 Y0\n'.repeat(10000);
+    const text = lead + line + filler + gcode('prusa.gcode');
+    assert.ok(text.length > 80 * 1024);
+    assert.ok(text.lastIndexOf('; filament_type', 16 * 1024) < 16 * 1024);
+    const names = parseGcode(text).filaments.map((f) => f.name);
+    assert.deepEqual(names, ['PLA', 'PETG']);
+  });
+
+  it('parser-3: finds the summary that sits before a config block larger than 64 KB', () => {
+    const lines = gcode('prusa.gcode').split('\n');
+    const at = lines.findIndex((l) => l.includes('prusaslicer_config = begin'));
+    const summary = lines.slice(0, at).join('\n') + '\n';
+    const config = lines.slice(at).join('\n');
+    const bigConfig = config.replace('; layer_height = 0.2\n', '; layer_height = 0.2\n' + '; some_setting = 1\n'.repeat(5000));
+    const text = 'G1 X0 Y0\n'.repeat(5000) + summary + bigConfig;
+    assert.ok(bigConfig.length > 64 * 1024);
+    const r = parseGcode(text);
+    close(r.hours, 1 + 23 / 60 + 45 / 3600);
+    assert.deepEqual(r.filaments.map((f) => f.grams), ['12.34', '5.60']);
   });
 });
 
@@ -211,6 +239,18 @@ describe('parse3mf: geometry estimator', () => {
   });
 });
 
+describe('parse3mf: phase 2 regressions', () => {
+  it('parser-1: parts nested inside an object keep their own extruders', async () => {
+    const r = await parse3mf(fixture('nested-parts.3mf'));
+    assert.equal(r.filaments.length, 2);
+  });
+
+  it('parser-6: a non-numeric plate prediction gives 0 hours, not NaN', async () => {
+    const r = await parse3mf(fixture('plate-json-nan.3mf'));
+    assert.ok(Number.isFinite(r.hours));
+  });
+});
+
 describe('parse3mf: bad input', () => {
   it('rejects a truncated model file as model-only', async () => {
     await assert.rejects(parse3mf(fixture('truncated-model.3mf')), /only the model \+ previews/);
@@ -240,5 +280,29 @@ describe('parse3mf: bad input', () => {
     } finally {
       globalThis.JSZip = saved;
     }
+  });
+});
+
+describe('parser-12', () => {
+  it('parser-12: reads "; total filament weight [g] =" headers', () => {
+    const r = parseGcode(['; estimated printing time (normal mode) = 1h 0m 0s', '; total filament weight [g] = 7.5', ''].join('\n'));
+    assert.deepEqual(rows(r.filaments), [{ name: '', grams: '7.50' }]);
+    const r2 = parseGcode('; filament_used[g] = 3.0'.concat('\n'));
+    assert.deepEqual(rows(r2.filaments), [{ name: '', grams: '3.00' }]);
+  });
+
+  it('parser-12: Prusa config is not read when an earlier strategy found the time', async () => {
+    const saved = globalThis.JSZip;
+    const reads = [];
+    const files = {
+      'Metadata/plate_1.json': { dir: false, async: async () => JSON.stringify({ prediction: 7200, filament_use_g: [5] }) },
+      'Metadata/Slic3r_PE.config': { dir: false, async: async () => { reads.push('cfg'); return '<config><metadata type="project" key="estimated_printing_time" value="9h"/></config>'; } },
+    };
+    globalThis.JSZip = { loadAsync: async () => ({ files, file: (p) => files[p] || null }) };
+    try {
+      const r = await parse3mf(new Uint8Array(1));
+      assert.equal(r.hours, 2);
+      assert.deepEqual(reads, []);
+    } finally { globalThis.JSZip = saved; }
   });
 });

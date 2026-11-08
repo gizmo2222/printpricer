@@ -9,8 +9,8 @@
 //
 // Steps are click-to-jump links to the relevant layers.
 
-import { loadPrinters, loadSpools } from './storage.js?v=36';
-import { switchToPane } from './ui.js?v=36';
+import { loadPrinters, loadSpools } from './storage.js?v=38';
+import { switchToPane } from './ui.js?v=38';
 
 const ONBOARD_KEY = 'printpricer:onboarded';
 
@@ -46,12 +46,16 @@ export function initOnboarding() {
 
   document.getElementById('onboard-close').addEventListener('click', () => {
     markOnboardingComplete();
+    const target = document.querySelector('.layer.active') || document.querySelector('.layer');
+    if (target && target.focus) target.focus();
   });
 
   card.querySelectorAll('[data-onboard-jump]').forEach(btn => {
     btn.addEventListener('click', () => {
       const target = btn.dataset.onboardJump;
       switchToPane(target);
+      const tab = document.querySelector('.layer[data-pane="' + target + '"]');
+      if (tab && tab.focus) tab.focus();
     });
   });
 

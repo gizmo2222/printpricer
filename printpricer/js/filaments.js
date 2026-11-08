@@ -2,12 +2,11 @@
 // Supports linking to a saved Spool (auto-fills $/kg, shows color swatch),
 // undoable row delete, and is the input source for cost calculation.
 
-import { settings, filaments } from './state.js?v=36';
-import { loadSpools } from './storage.js?v=36';
-import { escapeHtml } from './utils.js?v=36';
-import { recalc } from './calc.js?v=36';
-import { toast, toastWithUndo, openPicker } from './ui.js?v=36';
-import { LOW_STOCK_THRESHOLD } from './state.js?v=36';
+import { settings, filaments, LOW_STOCK_THRESHOLD } from './state.js?v=38';
+import { loadSpools } from './storage.js?v=38';
+import { escapeHtml, num, safeColor } from './utils.js?v=38';
+import { recalc } from './calc.js?v=38';
+import { toastWithUndo, openPicker } from './ui.js?v=38';
 
 export function newFilament() {
   return {
@@ -35,12 +34,12 @@ function findSpoolByName(name) {
   return loadSpools().find(s => s.name.toLowerCase() === target) || null;
 }
 
-function updateSpoolDatalist() {
+export function updateSpoolDatalist() {
   const dl = document.getElementById('spool-list');
   if (!dl) return;
   const spools = loadSpools();
   dl.innerHTML = spools.map(s =>
-    `<option value="${escapeHtml(s.name)}">${escapeHtml(s.material || '')} · $${(+s.costPerKg).toFixed(2)}/kg · ${s.remainingGrams}g left</option>`
+    `<option value="${escapeHtml(s.name)}">${escapeHtml(s.material || '')} · $${(+s.costPerKg).toFixed(2)}/kg · ${num(s.remainingGrams)}g left</option>`
   ).join('');
 }
 
@@ -49,10 +48,12 @@ export function renderFilaments() {
   const container = document.getElementById('filaments');
   if (!container) return;
   container.innerHTML = '';
+  const spools = loadSpools();
   filaments.forEach((f, i) => {
-    const linkedSpool = f.spoolId ? loadSpools().find(s => s.id === f.spoolId) : null;
-    const swatch = linkedSpool && linkedSpool.color
-      ? `<span class="filament-swatch" style="background:${escapeHtml(linkedSpool.color)}"></span>`
+    const linkedSpool = f.spoolId ? spools.find(s => s.id === f.spoolId) : null;
+    const swatchColor = linkedSpool ? safeColor(linkedSpool.color) : '';
+    const swatch = swatchColor
+      ? `<span class="filament-swatch" style="background:${swatchColor}"></span>`
       : '';
     const linkTag = linkedSpool
       ? `<span class="spool-link-tag">linked: ${escapeHtml(linkedSpool.name)}</span>`
@@ -64,20 +65,20 @@ export function renderFilaments() {
         ${i === 0 ? '<label>Type / color</label>' : ''}
         <div class="filament-name-line">
           ${swatch}
-          <input type="text" list="spool-list" placeholder="PLA black" value="${escapeHtml(f.name)}" data-i="${i}" data-k="name">
+          <input type="text" list="spool-list" aria-label="Filament ${i + 1} type or color" placeholder="PLA black" value="${escapeHtml(f.name)}" data-i="${i}" data-k="name">
           <button type="button" class="pick-spool-btn" data-pick="${i}" data-hint="Pick a saved spool to auto-fill cost, link inventory, and show the swatch.">▾ PICK</button>
         </div>
         ${linkTag}
       </div>
       <div class="field">
         ${i === 0 ? '<label>Grams</label>' : ''}
-        <input type="number" min="0" step="0.1" placeholder="0" value="${f.grams}" data-i="${i}" data-k="grams">
+        <input type="number" min="0" step="0.1" aria-label="Filament ${i + 1} grams" placeholder="0" value="${escapeHtml(f.grams)}" data-i="${i}" data-k="grams">
       </div>
       <div class="field">
         ${i === 0 ? '<label>$/kg</label>' : ''}
-        <input type="number" min="0" step="0.01" placeholder="${settings.filamentCost || '25'}" value="${f.costPerKg}" data-i="${i}" data-k="costPerKg">
+        <input type="number" min="0" step="0.01" aria-label="Filament ${i + 1} dollars per kg" placeholder="${settings.filamentCost ? escapeHtml(settings.filamentCost) : 'e.g. 25'}" value="${escapeHtml(f.costPerKg)}" data-i="${i}" data-k="costPerKg">
       </div>
-      <button class="icon-btn" data-remove="${i}" title="Remove" ${filaments.length === 1 ? 'style="visibility:hidden"' : ''}>×</button>
+      <button class="icon-btn" data-remove="${i}" title="Remove" aria-label="Remove filament ${i + 1}${f.name ? ' (' + escapeHtml(f.name) + ')' : ''}" ${filaments.length === 1 ? 'style="visibility:hidden"' : ''}><span aria-hidden="true">×</span></button>
     `;
     container.appendChild(row);
   });
@@ -87,17 +88,34 @@ export function renderFilaments() {
       const k = e.target.dataset.k;
       filaments[i][k] = e.target.value;
       if (k === 'name') {
+        // Update the model in place; never rebuild the rows mid-keystroke.
         const match = findSpoolByName(e.target.value);
         if (match) {
           filaments[i].spoolId = match.id;
           filaments[i].costPerKg = String(match.costPerKg);
-          renderFilaments();
+          const row = e.target.closest ? e.target.closest('.filament-row') : null;
+          const cost = row && row.querySelector ? row.querySelector('[data-k="costPerKg"]') : null;
+          if (cost) cost.value = filaments[i].costPerKg;
         } else {
           filaments[i].spoolId = null;
         }
       }
       recalc();
     });
+    if (inp.dataset && inp.dataset.k === 'name') {
+      // Datalist picks and blur fire change: re-render once the name is final.
+      inp.addEventListener('change', e => {
+        const i = +e.target.dataset.i;
+        const match = findSpoolByName(e.target.value);
+        if (match && filaments[i]) {
+          filaments[i].name = e.target.value;
+          filaments[i].spoolId = match.id;
+          filaments[i].costPerKg = String(match.costPerKg);
+        }
+        renderFilaments();
+        recalc();
+      });
+    }
   });
   container.querySelectorAll('[data-pick]').forEach(btn => {
     btn.addEventListener('click', e => openSpoolPicker(+e.target.dataset.pick));
@@ -113,14 +131,16 @@ export function renderFilaments() {
 function removeFilamentWithUndo(i) {
   const removed = filaments[i];
   filaments.splice(i, 1);
-  if (filaments.length === 0) filaments.push(newFilament());
+  let auto = null;
+  if (filaments.length === 0) { auto = newFilament(); filaments.push(auto); }
   renderFilaments();
   recalc();
   toastWithUndo(`Removed filament row${removed.name ? ': ' + removed.name : ''}`, () => {
-    filaments.splice(i, 0, removed);
-    if (filaments.length > 1 && filaments[filaments.length - 1].name === '' && filaments[filaments.length - 1].grams === '') {
-      // remove the auto-added empty row
-      filaments.pop();
+    filaments.splice(Math.min(i, filaments.length), 0, removed);
+    if (auto) {
+      // remove the auto-added empty row, only if it is still there
+      const at = filaments.indexOf(auto);
+      if (at !== -1 && filaments.length > 1) filaments.splice(at, 1);
     }
     renderFilaments();
     recalc();
@@ -132,9 +152,9 @@ function openSpoolPicker(filamentIndex) {
   const items = spools.map(s => {
     const isLow = s.remainingGrams < LOW_STOCK_THRESHOLD;
     return {
-      swatchColor: s.color || 'var(--paper-dim)',
+      swatchColor: safeColor(s.color, 'var(--paper-dim)'),
       name: s.name,
-      meta: `${s.material || 'Other'} · ${s.remainingGrams}g left${isLow ? ' · low' : ''}`,
+      meta: `${s.material || 'Other'} · ${num(s.remainingGrams)}g left${isLow ? ' · low' : ''}`,
       costLabel: `$${(+s.costPerKg).toFixed(2)}/kg`,
       onPick: () => {
         const f = filaments[filamentIndex];
