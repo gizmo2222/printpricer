@@ -35,7 +35,7 @@ function findSpoolByName(name) {
   return loadSpools().find(s => s.name.toLowerCase() === target) || null;
 }
 
-function updateSpoolDatalist() {
+export function updateSpoolDatalist() {
   const dl = document.getElementById('spool-list');
   if (!dl) return;
   const spools = loadSpools();

@@ -16,7 +16,7 @@ import { renderPrinters, updateActivePrinterDisplay } from './printers.js?v=37';
 import { renderProducts } from './products.js?v=37';
 import { renderHistory } from './archive.js?v=37';
 import { renderActivity } from './activity.js?v=37';
-import { renderFilaments } from './filaments.js?v=37';
+import { renderFilaments, updateSpoolDatalist } from './filaments.js?v=37';
 import { recalc, loadSettingsToForm } from './calc.js?v=37';
 import { renderGroupSection, updateAccountUI } from './auth-ui.js?v=37';
 import { loadHistory, loadSpools, loadPrinters, loadProducts, seedGroupCollection } from './storage.js?v=37';
@@ -139,7 +139,11 @@ export async function subscribeToGroup(gid) {
 
   state.unsubs.push(makeListener('spools', SPOOLS_KEY, () => {
     if (activePane() === 'spools') renderSpools();
-    renderFilaments();
+    // Re-rendering the rows would steal focus while the user types in one.
+    const rows = document.getElementById('filaments');
+    const active = document.activeElement;
+    if (active && rows && rows.contains(active)) updateSpoolDatalist();
+    else renderFilaments();
   }));
 
   state.unsubs.push(makeListener('archive', HISTORY_KEY, () => {

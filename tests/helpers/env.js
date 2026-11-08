@@ -4,6 +4,16 @@
 
 const elements = new Map();
 const store = new Map();
+// id -> Map(type -> handlers). Kept across resetEnv so handlers that a module
+// wired at import time can still be fired after a test resets the elements.
+const elListeners = new Map();
+
+function listenersFor(id, type) {
+  if (!elListeners.has(id)) elListeners.set(id, new Map());
+  const byType = elListeners.get(id);
+  if (!byType.has(type)) byType.set(type, []);
+  return byType.get(type);
+}
 
 function makeElement(id) {
   const classes = new Set();
@@ -32,8 +42,12 @@ function makeElement(id) {
       return on;
     },
     hasAttribute: name => attrs.has(name),
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type, fn) { listenersFor(id, type).push(fn); },
+    removeEventListener(type, fn) {
+      const fns = listenersFor(id, type);
+      const i = fns.indexOf(fn);
+      if (i >= 0) fns.splice(i, 1);
+    },
     appendChild() {},
     remove() {},
     click() {},
@@ -54,6 +68,26 @@ export function el(id) {
   if (!elements.has(id)) elements.set(id, makeElement(id));
   return elements.get(id);
 }
+
+/** Handlers registered with el(id).addEventListener(type, fn). */
+export function elHandlers(id, type) { return [...listenersFor(id, type)]; }
+
+/**
+ * Call every handler registered on el(id) for `type`, with a fake event
+ * (target defaults to el(id); preventDefault/stopPropagation are no-ops).
+ * Returns a promise that settles when every handler's result has settled.
+ */
+export function fire(id, type, event = {}) {
+  const ev = {
+    type, target: el(id), currentTarget: el(id),
+    preventDefault() { ev.defaultPrevented = true; }, stopPropagation() {},
+    defaultPrevented: false, ...event,
+  };
+  return Promise.all(elHandlers(id, type).map(fn => fn(ev)));
+}
+
+/** Forget every element handler (for files that re-run an init function). */
+export function resetElListeners() { elListeners.clear(); }
 
 /** Clear all stub elements and localStorage. */
 export function resetEnv() {

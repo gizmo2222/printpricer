@@ -48,7 +48,7 @@ One file:
 node --import ./tests/setup.js --test tests/parser.test.js
 ```
 
-Expected: 148 tests, 28 suites, all pass, under a few seconds. `tests/setup.js` is preloaded via
+Expected: 613 tests, 133 suites, 612 pass and 1 todo (a known bug, see `docs/overhaul-findings.md`), in about 12 s. `tests/setup.js` is preloaded via
 `--import`: it maps Firebase CDN imports to `tests/stubs/firebase.js`, strips the `?v=N` cache-bust from
 app imports so every test shares one module instance, installs a stub `JSZip`, and loads
 `tests/helpers/env.js` (fake `document`, `localStorage`, `requestAnimationFrame`).
@@ -323,8 +323,9 @@ joinCodes 139, groups 195, `crud()` 259, archive 314, settings 349, activity 387
 | `printers.test.js` | 68 | migration 12, active display 48 (7 tests) |
 | `utils.test.js` | 213 | one describe per helper, 8-198 (35 tests) |
 
-Untested in `npm test`: main.js, ui.js, storage.js, filaments.js, archive.js, auth-ui.js, firebase.js,
-activity.js, onboarding.js, help.js, and the rendering halves of spools/printers/products.
+Phase 3 added per-module test files (`*.render.test.js`, `*.more.test.js`, `*.ui.test.js`, `auth-ui.test.js`,
+`firebase.sync.test.js`). Line coverage is 99% (`--experimental-test-coverage`). `helpers/env.js` records element
+handlers: `fire(id, type, ev)`, `elHandlers`, `resetElListeners`. The doc map rows above predate phases 2-3.
 
 ### Front end
 

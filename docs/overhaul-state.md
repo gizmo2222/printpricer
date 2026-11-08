@@ -8,7 +8,7 @@ Nothing is pushed or merged until phase 10 (`/land`).
 |---|---|---|---|
 | 1 | Map | done | overhaul/phase-1 |
 | 2 | Bug hunt | done | overhaul/phase-2 |
-| 3 | Tests | todo | |
+| 3 | Tests | done | overhaul/phase-3 |
 | 4 | Security | todo | |
 | 5 | Clean-up | todo | |
 | 6 | UI | todo | |
@@ -34,3 +34,8 @@ Nothing is pushed or merged until phase 10 (`/land`).
 - 5 finder workers over 7 areas, then one refuter per area. 41 findings: 37 confirmed, 4 refuted. 36 fixed, each with a regression test named after its finding id (most were also checked to fail on the old code). One was deferred (calc-filaments-5). `npm test`: 208 tests, 55 suites, all pass (was 148). Cache-bust bumped to `?v=37` everywhere. The refuted, deferred and out-of-scope items are in `docs/overhaul-findings.md`.
 - Decisions made without asking: `seedGroupCollection(name, data, gid = state.groupId)` takes an explicit group id, and `createGroup` seeds before it sets `state.groupId`. Joining a group copies the five local collections to `printpricer:prejoin:*` keys first. New exports for tests: `handleFile` (main.js), `applyEntryToSheet`, `exportArchiveCsv` and `printQuote` (archive.js), `setEditingMode` and `loadProductIntoEstimate` (products.js), `splitHours` (utils.js), and `normalizeSpoolInput`, `normalizePrinterInput` and `activateIfNoneActive`. Two `.3mf` fixtures were added by `make-3mf.js`. `tests/helpers/env.js` gained `docHandlers(type)`.
 - For phase 3: there is still no harness for `auth-ui.js` or the Firestore listeners in `firebase.js`. Those block calc-filaments-5 and the join-confirm test. The `parseGcode` window now also scans the 64 KB before a config-block marker. No new app files were added, so `deploy.yml` is unchanged.
+
+### Phase 3 — Tests
+- Coverage measured with Node's `--experimental-test-coverage`: lines went from 75.1% to 98.9% and branches from 73.5% to 90.0%. `npm test` now runs 613 tests in 133 suites: 612 pass and 1 is `todo`. A Sonnet workflow (8 writers, then 8 mutators) added ten test files, one or two per module. The mutation pass ran 193 mutants on scratch copies. 179 were killed at once and 33 survivors were killed after the tests were strengthened. 7 are left as equivalent or not applied (listed in the workflow results). Most of the 33 were found by the mutation pass itself.
+- Harness change: `tests/helpers/env.js` element `addEventListener` now records handlers, with `fire(id, type, ev)`, `elHandlers` and `resetElListeners`. Handlers survive `resetApp`. Each test file runs in its own process (the Node default), so import-time wiring stays fresh per file. `firebase.sync.test.js` builds a fake `onSnapshot` registry inline, which is the listener harness phase 2 asked for. App code: calc-filaments-5 is fixed (`firebase.js` spools listener, `updateSpoolDatalist` exported from `filaments.js`). The cache-bust stays at `?v=37` because phase 2's bump is still unreleased. There are no new app files, so `deploy.yml` is unchanged.
+- For phase 4+: the new bug archive-double-tap (dead `saveQuoteInFlight` guard) has a `todo` test, and the pushDiff falsy-rejection bug is minor. Both are in `docs/overhaul-findings.md`. Decisions made without asking: real bugs were recorded as `todo` tests instead of fixed, and the CLAUDE.md test count and test-notes line were updated now, while the full doc-map refresh waits for phase 9.

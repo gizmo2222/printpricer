@@ -26,10 +26,16 @@ This file lists what was not fixed: refuted findings, confirmed findings left pa
 
 ## Confirmed but deferred or partly done
 
-- **calc-filaments-5 (deferred).** Any remote spools snapshot re-renders the filament rows on the Estimate sheet, which can steal focus while the user types. The fix needs Firestore listener tests that the fake environment does not support yet. Phase 3 should add a listener harness and then guard the re-render in the spools callback of the `subscribeToGroup` function in `firebase.js`.
+- **calc-filaments-5 (fixed in phase 3).** A remote spools snapshot re-rendered the filament rows and stole focus. The spools listener in `subscribeToGroup` now only refreshes the spool datalist (`updateSpoolDatalist`, now exported) while focus is inside `#filaments`. Regression tests are in `tests/firebase.sync.test.js`.
 - **cloud-2, sync indicator (partial).** A rejected cloud push now shows a toast, and the failed document ids are re-sent on the next save. The sync indicator still flips back to "synced" after the failure; making it show an error state is left for phase 6.
-- **cloud-3, join confirm (untested).** The join handler in `auth-ui.js` now asks for confirmation when local data exists, and the local data is copied to `printpricer:prejoin:*` keys first. The confirm prompt itself has no test, because `auth-ui.js` has no test harness yet.
+- **cloud-3, join confirm (tested in phase 3).** The confirm prompt now has tests in `tests/auth-ui.test.js`. It is asked when local data exists, a cancel does not join, and an OK (or no local data) joins.
 - **spools-printers.** `printers.js` still imports `loadActivePrinterId` without using it. This is harmless, and is left for phase 5.
+
+## Found by phase 3 (tests), not fixed
+
+- **archive-double-tap (todo test).** `stampAndArchive` in `archive.js` guards with `saveQuoteInFlight`, but the function never awaits. The guard is dead code, and a double tap archives the quote twice, possibly with the same `Date.now()` id. The test `ignores a second tap while a stamp is in flight` in `tests/archive.render.test.js` is marked `todo`. Fix it by disabling the button or debouncing the second click, then drop the `todo`.
+- **pushDiff falsy rejection (minor).** `pushDiff` in `storage.js` uses `if (firstErr) throw firstErr`. A push rejected with a falsy reason is swallowed without a toast, though the id is still tracked as failed. Real Firestore errors are always `Error` objects, so this is low priority.
+- **Untestable in the fake DOM.** These are not covered: the `!CLOUD_ENABLED` branches of `auth-ui.js` (lines 15-19), the `if (!dl) return` guard in `updateSpoolDatalist` (the fake `getElementById` never returns null), the success path of the photo input (`resizeImageToDataUrl` needs a real canvas), and the `#sync-status` missing guard in `firebase.js` (184-185).
 
 ## Outside the bug-hunt scope (notes for later phases)
 

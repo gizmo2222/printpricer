@@ -1,0 +1,504 @@
+// Extra coverage for ui.js, activity.js, onboarding.js and help.js.
+import { test, describe, before, after, beforeEach, afterEach, mock } from 'node:test';
+import assert from 'node:assert/strict';
+import { el, fire, elHandlers, docHandlers, resetElListeners } from './helpers/env.js';
+import { resetApp, setPrinters, enterCloudMode } from './helpers/reset.js';
+import { SPOOLS_KEY } from '../printpricer/js/state.js';
+import {
+  toast, toastWithUndo, openPicker, closePicker, initPickerOverlay,
+  initTabs, switchToPane, activePane, onPaneShow, updateSyncIndicator,
+} from '../printpricer/js/ui.js';
+import { renderActivity } from '../printpricer/js/activity.js';
+import {
+  onboardingComplete, markOnboardingComplete, maybeShowOnboarding, initOnboarding,
+} from '../printpricer/js/onboarding.js';
+import { initHelp } from '../printpricer/js/help.js';
+
+const realCreate = document.createElement;
+const realQSA = document.querySelectorAll;
+const realQS = document.querySelector;
+const has = (id, c) => el(id).classList.contains(c);
+
+/** A detached element whose querySelector returns per-selector children and which records clicks. */
+function richEl() {
+  const kids = {};
+  const e = realCreate('x');
+  e.className = '';
+  e.querySelector = sel => (kids[sel] ??= realCreate('kid'));
+  e.kids = kids;
+  const handlers = [];
+  e.addEventListener = (t, fn) => { if (t === 'click') handlers.push(fn); };
+  e.clickAll = () => handlers.forEach(fn => fn({ stopPropagation() {} }));
+  return e;
+}
+
+before(() => mock.timers.enable({ apis: ['setTimeout'] }));
+after(() => mock.timers.reset());
+
+beforeEach(() => {
+  resetApp();
+  resetElListeners();
+  document.createElement = realCreate;
+  document.querySelectorAll = realQSA;
+  document.querySelector = realQS;
+});
+afterEach(() => {
+  document.createElement = realCreate;
+  document.querySelectorAll = realQSA;
+  document.querySelector = realQS;
+});
+
+describe('toast', () => {
+  test('plain toast shows, sets text, and hides after 1800 ms', () => {
+    toast('Saved');
+    assert.equal(el('toast').textContent, 'Saved');
+    assert.ok(has('toast', 'show'));
+    assert.ok(!has('toast', 'error'));
+    mock.timers.tick(1799);
+    assert.ok(has('toast', 'show'));
+    mock.timers.tick(1);
+    assert.ok(!has('toast', 'show'));
+  });
+
+  test('stamp variant adds the stamp class', () => {
+    toast('Stamped', false, 'stamp');
+    assert.ok(has('toast', 'stamp'));
+    toast('Next');
+    assert.ok(!has('toast', 'stamp'));
+  });
+
+  test('a second toast restarts the hide timer', () => {
+    toast('one');
+    mock.timers.tick(1500);
+    toast('two');
+    mock.timers.tick(1500);
+    assert.ok(has('toast', 'show'), 'first timer must have been cancelled');
+    mock.timers.tick(300);
+    assert.ok(!has('toast', 'show'));
+  });
+
+  test('error toast is sticky until clicked', async () => {
+    const orig = console.error; const logged = [];
+    console.error = (...a) => logged.push(a);
+    try { toast('Boom', true); } finally { console.error = orig; }
+    assert.deepEqual(logged, [['[toast]', 'Boom']]);
+    assert.ok(has('toast', 'error'));
+    mock.timers.tick(60000);
+    assert.ok(has('toast', 'show'), 'error toast must not auto-hide');
+    await fire('toast', 'click');
+    assert.ok(!has('toast', 'show'));
+  });
+
+  test('a normal toast after an error removes the click handler and error class', () => {
+    const orig = console.error; console.error = () => {};
+    try { toast('Boom', true); } finally { console.error = orig; }
+    assert.equal(elHandlers('toast', 'click').length, 1);
+    toast('ok');
+    assert.equal(elHandlers('toast', 'click').length, 0);
+    assert.ok(!has('toast', 'error'));
+  });
+});
+
+describe('toastWithUndo', () => {
+  test('shows an Undo button; click runs undoFn once and closes', () => {
+    let calls = 0;
+    toastWithUndo('Deleted', () => { calls++; });
+    assert.ok(has('toast', 'show') && has('toast', 'undo'));
+    assert.equal(el('toast').innerHTML, '');
+    const btnHandlers = elHandlers('button', 'click');
+    assert.equal(btnHandlers.length, 1);
+    let stopped = false;
+    btnHandlers[0]({ stopPropagation() { stopped = true; } });
+    assert.equal(calls, 1);
+    assert.ok(stopped);
+    assert.ok(!has('toast', 'show') && !has('toast', 'undo'));
+  });
+
+  test('undo fires within the window', () => {
+    let calls = 0;
+    toastWithUndo('x', () => { calls++; }, 3000);
+    mock.timers.tick(2999);
+    assert.ok(has('toast', 'show'));
+    elHandlers('button', 'click')[0]({ stopPropagation() {} });
+    assert.equal(calls, 1);
+  });
+
+  test('after the window the toast closes and undo no longer fires', () => {
+    let calls = 0;
+    toastWithUndo('x', () => { calls++; }, 3000);
+    mock.timers.tick(3000);
+    assert.ok(!has('toast', 'show') && !has('toast', 'undo'));
+    elHandlers('button', 'click')[0]({ stopPropagation() {} });
+    assert.equal(calls, 0);
+  });
+
+  test('default window is 5000 ms', () => {
+    toastWithUndo('x', () => {});
+    mock.timers.tick(4999);
+    assert.ok(has('toast', 'show'));
+    mock.timers.tick(1);
+    assert.ok(!has('toast', 'show'));
+  });
+
+  test('a plain toast replaces a pending undo toast and cancels its timer', () => {
+    toastWithUndo('x', () => {}, 1000);
+    toast('hello');
+    assert.ok(!has('toast', 'undo'));
+    mock.timers.tick(1000);
+    assert.ok(has('toast', 'show'), 'undo timer must be cleared; plain toast lasts 1800');
+    mock.timers.tick(800);
+    assert.ok(!has('toast', 'show'));
+  });
+});
+
+describe('picker overlay', () => {
+  function setup() {
+    document.createElement = () => richEl();
+    const children = [];
+    el('picker-list').appendChild = c => children.push(c);
+    return children;
+  }
+
+  test('openPicker renders items and shows overlay with title', () => {
+    const children = setup();
+    el('picker-list').innerHTML = 'stale';
+    const head = realCreate('h3');
+    document.querySelector = sel => (sel === '.picker-head h3' ? head : null);
+    openPicker({
+      title: 'Pick a spool',
+      items: [
+        { name: 'PLA Red', meta: '500 g', costLabel: '$20', swatchColor: '#f00', onPick() {} },
+        { name: 'Printer A', accent: true, onPick() {} },
+        { name: 'Printer B', onPick() {} },
+      ],
+    });
+    assert.equal(head.textContent, 'Pick a spool');
+    assert.equal(el('picker-list').innerHTML, '');
+    assert.ok(has('picker-overlay', 'show'));
+    assert.equal(children.length, 3);
+    assert.equal(children[0].kids['.picker-name'].textContent, 'PLA Red');
+    assert.equal(children[0].kids['.picker-meta'].textContent, '500 g');
+    assert.equal(children[0].kids['.picker-cost'].textContent, '$20');
+    assert.match(children[0].innerHTML, /background:#f00/);
+    assert.equal(children[1].kids['.picker-cost'].textContent, '✓');
+    assert.equal(children[1].kids['.picker-meta'].textContent, '');
+    assert.equal(children[2].kids['.picker-cost'].textContent, '');
+    assert.match(children[2].innerHTML, /var\(--paper-dim\)/);
+  });
+
+  test('clicking an item closes the picker then calls onPick', () => {
+    const children = setup();
+    const order = [];
+    openPicker({
+      title: 't',
+      items: [{ name: 'A', onPick: () => order.push(['pick', has('picker-overlay', 'show')]) }],
+    });
+    assert.ok(has('picker-overlay', 'show'));
+    children[0].clickAll();
+    assert.deepEqual(order, [['pick', false]]);
+    assert.ok(!has('picker-overlay', 'show'));
+  });
+
+  test('empty list with emptyMessage shows the message; without it nothing is added', () => {
+    const children = setup();
+    openPicker({ title: 't', items: [], emptyMessage: 'Nothing here' });
+    assert.equal(children.length, 1);
+    assert.equal(children[0].className, 'picker-empty');
+    assert.equal(children[0].textContent, 'Nothing here');
+    assert.ok(has('picker-overlay', 'show'));
+    children.length = 0;
+    openPicker({ title: 't', items: [] });
+    assert.equal(children.length, 0);
+  });
+
+  test('closePicker hides the overlay', () => {
+    el('picker-overlay').classList.add('show');
+    closePicker();
+    assert.ok(!has('picker-overlay', 'show'));
+  });
+
+  test('close button and backdrop click close; clicks inside the dialog do not', async () => {
+    initPickerOverlay();
+    el('picker-overlay').classList.add('show');
+    await fire('picker-close', 'click');
+    assert.ok(!has('picker-overlay', 'show'));
+
+    el('picker-overlay').classList.add('show');
+    await fire('picker-overlay', 'click', { target: { id: 'picker-list' } });
+    assert.ok(has('picker-overlay', 'show'));
+    await fire('picker-overlay', 'click', { target: { id: 'picker-overlay' } });
+    assert.ok(!has('picker-overlay', 'show'));
+  });
+
+  test('Escape closes picker and an open account modal; other keys do nothing', () => {
+    initPickerOverlay();
+    const onKey = docHandlers('keydown').at(-1);
+    el('picker-overlay').classList.add('show');
+    el('account-modal').classList.add('show');
+    onKey({ key: 'Enter' });
+    assert.ok(has('picker-overlay', 'show') && has('account-modal', 'show'));
+    onKey({ key: 'Escape' });
+    assert.ok(!has('picker-overlay', 'show'));
+    assert.ok(!has('account-modal', 'show'));
+  });
+});
+
+describe('tabs', () => {
+  function makeTabs(names) {
+    const tabs = names.map(n => {
+      const t = realCreate('tab');
+      t.dataset = { pane: n };
+      const hs = [];
+      t.addEventListener = (type, fn) => { if (type === 'click') hs.push(fn); };
+      t.click = () => hs.forEach(fn => fn({}));
+      return t;
+    });
+    const panes = names.map(n => el('pane-' + n));
+    document.querySelectorAll = sel => (sel === '.layer' ? tabs : sel === '.pane' ? panes : []);
+    document.querySelector = sel => {
+      if (sel === '.layer.active') return tabs.find(t => t.classList.contains('active')) || null;
+      const m = /^\.layer\[data-pane="(.+)"\]$/.exec(sel);
+      return m ? tabs.find(t => t.dataset.pane === m[1]) || null : null;
+    };
+    return { tabs, panes };
+  }
+
+  test('clicking a tab activates it and its pane, deactivating others', () => {
+    const { tabs, panes } = makeTabs(['calc', 'spools', 'printers']);
+    initTabs();
+    tabs[0].classList.add('active'); panes[0].classList.add('active');
+    tabs[1].click();
+    assert.ok(tabs[1].classList.contains('active'));
+    assert.ok(!tabs[0].classList.contains('active'));
+    assert.ok(panes[1].classList.contains('active'));
+    assert.ok(!panes[0].classList.contains('active'));
+    assert.equal(activePane(), 'spools');
+  });
+
+  test('onPaneShow callback fires only for the shown pane; latest registration wins', () => {
+    const { tabs } = makeTabs(['calc', 'spools', 'printers']);
+    initTabs();
+    const log = [];
+    onPaneShow('spools', () => log.push('old'));
+    onPaneShow('spools', () => log.push('spools'));
+    onPaneShow('printers', () => log.push('printers'));
+    tabs[1].click();
+    assert.deepEqual(log, ['spools']);
+    tabs[2].click();
+    tabs[0].click(); // no handler registered for calc: must not throw
+    assert.deepEqual(log, ['spools', 'printers']);
+  });
+
+  test('switchToPane clicks the matching tab; unknown pane is a no-op', () => {
+    const { tabs } = makeTabs(['calc', 'products']);
+    initTabs();
+    switchToPane('products');
+    assert.equal(activePane(), 'products');
+    assert.ok(el('pane-products').classList.contains('active'));
+    switchToPane('nope');
+    assert.equal(activePane(), 'products');
+    assert.ok(tabs[1].classList.contains('active'));
+  });
+
+  test('activePane is null when no tab is active', () => {
+    makeTabs(['calc']);
+    assert.equal(activePane(), null);
+  });
+});
+
+describe('updateSyncIndicator', () => {
+  test('missing element is tolerated', () => {
+    const orig = document.getElementById;
+    document.getElementById = () => null;
+    try { updateSyncIndicator(3); } finally { document.getElementById = orig; }
+    updateSyncIndicator(0); // reset lastPending for the next tests
+  });
+
+  test('pending > 0 shows the count; 0 after pending flashes synced then clears', () => {
+    updateSyncIndicator(2);
+    assert.equal(el('sync-indicator').textContent, ' · syncing 2');
+    assert.ok(has('sync-indicator', 'pending') && !has('sync-indicator', 'complete'));
+    updateSyncIndicator(0);
+    assert.equal(el('sync-indicator').textContent, ' · synced ✓');
+    assert.ok(has('sync-indicator', 'complete') && !has('sync-indicator', 'pending'));
+    mock.timers.tick(1499);
+    assert.equal(el('sync-indicator').textContent, ' · synced ✓');
+    mock.timers.tick(1);
+    assert.equal(el('sync-indicator').textContent, '');
+    assert.ok(!has('sync-indicator', 'complete'));
+  });
+
+  test('a single pending write completing still shows the synced stamp', () => {
+    updateSyncIndicator(1);
+    updateSyncIndicator(0);
+    assert.equal(el('sync-indicator').textContent, ' · synced ✓');
+    assert.ok(has('sync-indicator', 'complete') && !has('sync-indicator', 'pending'));
+    mock.timers.tick(1500);
+  });
+
+  test('new pending work cancels the synced flash timer', () => {
+    updateSyncIndicator(1);
+    updateSyncIndicator(0);
+    updateSyncIndicator(4);
+    mock.timers.tick(5000);
+    assert.equal(el('sync-indicator').textContent, ' · syncing 4');
+    assert.ok(has('sync-indicator', 'pending'));
+    updateSyncIndicator(0);
+  });
+
+  test('0 when nothing was pending clears the text and classes', () => {
+    updateSyncIndicator(1);
+    updateSyncIndicator(0);
+    mock.timers.tick(1500);
+    el('sync-indicator').textContent = 'junk';
+    el('sync-indicator').classList.add('pending', 'complete');
+    updateSyncIndicator(0);
+    assert.equal(el('sync-indicator').textContent, '');
+    assert.ok(!has('sync-indicator', 'pending') && !has('sync-indicator', 'complete'));
+  });
+});
+
+describe('renderActivity', () => {
+  function capture() {
+    document.createElement = () => richEl();
+    const items = [];
+    el('activity-list').appendChild = c => items.push(c);
+    return items;
+  }
+
+  test('hidden when not in a group', () => {
+    capture();
+    renderActivity([{ email: 'a@b.c' }]);
+    assert.equal(el('activity-wrap').style.display, 'none');
+  });
+
+  test('hidden when there are no events', () => {
+    enterCloudMode();
+    capture();
+    renderActivity([]);
+    assert.equal(el('activity-wrap').style.display, 'none');
+  });
+
+  test('renders items with who, action and formatted time', () => {
+    enterCloudMode();
+    const items = capture();
+    el('activity-wrap').style.display = 'none';
+    el('activity-list').innerHTML = 'stale';
+    const ts = Date.UTC(2026, 5, 15, 12, 30);
+    renderActivity([
+      { timestamp: String(ts), email: 'a@b.c', action: 'added spool' },
+      { timestamp: ts, uid: 'u9', action: 'x' },
+      { timestamp: 0 },
+    ]);
+    assert.equal(el('activity-wrap').style.display, '');
+    assert.equal(el('activity-list').innerHTML, '');
+    assert.equal(items.length, 3);
+    assert.equal(items[0].className, 'activity-item');
+    assert.equal(items[0].kids['.activity-who'].textContent, 'a@b.c');
+    assert.equal(items[0].kids['.activity-action'].textContent, 'added spool');
+    assert.equal(items[0].kids['.activity-when'].textContent,
+      new Date(ts).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }));
+    assert.equal(items[1].kids['.activity-who'].textContent, 'u9');
+    assert.equal(items[2].kids['.activity-who'].textContent, '?');
+    assert.equal(items[2].kids['.activity-action'].textContent, '');
+  });
+
+  test('who prefers email over uid when both are present', () => {
+    enterCloudMode();
+    const items = capture();
+    renderActivity([{ timestamp: 1, email: 'me@x.y', uid: 'u1' }]);
+    assert.equal(items[0].kids['.activity-who'].textContent, 'me@x.y');
+  });
+
+  test('values are assigned as text, never HTML', () => {
+    enterCloudMode();
+    const items = capture();
+    renderActivity([{ timestamp: 1, email: '<img src=x onerror=1>', action: '<b>hi</b>' }]);
+    assert.equal(items[0].kids['.activity-who'].textContent, '<img src=x onerror=1>');
+    assert.equal(items[0].kids['.activity-action'].textContent, '<b>hi</b>');
+    assert.doesNotMatch(items[0].innerHTML, /onerror|<b>/);
+  });
+
+  test('only the first 20 events are rendered', () => {
+    enterCloudMode();
+    const items = capture();
+    renderActivity(Array.from({ length: 25 }, (_, i) => ({ timestamp: i, email: 'e' + i })));
+    assert.equal(items.length, 20);
+    assert.equal(items[19].kids['.activity-who'].textContent, 'e19');
+  });
+});
+
+describe('onboarding', () => {
+  test('markOnboardingComplete sets the flag and hides the card', () => {
+    assert.equal(onboardingComplete(), false);
+    el('onboard-card').style.display = '';
+    markOnboardingComplete();
+    assert.equal(localStorage.getItem('printpricer:onboarded'), '1');
+    assert.equal(onboardingComplete(), true);
+    assert.equal(el('onboard-card').style.display, 'none');
+  });
+
+  test('fresh user sees the card', () => {
+    el('onboard-card').style.display = 'none';
+    maybeShowOnboarding();
+    assert.equal(el('onboard-card').style.display, '');
+    assert.equal(onboardingComplete(), false);
+  });
+
+  test('already completed stays hidden', () => {
+    localStorage.setItem('printpricer:onboarded', '1');
+    maybeShowOnboarding();
+    assert.equal(el('onboard-card').style.display, 'none');
+  });
+
+  test('printer and spool present marks complete silently', () => {
+    setPrinters([{ id: 'p1', name: 'P' }]);
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 's1' }]));
+    maybeShowOnboarding();
+    assert.equal(onboardingComplete(), true);
+    assert.equal(el('onboard-card').style.display, 'none');
+  });
+
+  test('only a printer (no spool) still shows the card', () => {
+    setPrinters([{ id: 'p1', name: 'P' }]);
+    maybeShowOnboarding();
+    assert.equal(onboardingComplete(), false);
+    assert.equal(el('onboard-card').style.display, '');
+  });
+
+  test('initOnboarding: close button completes; jump buttons switch pane', async () => {
+    const jumps = [];
+    const btn = realCreate('b');
+    btn.dataset = { onboardJump: 'spools' };
+    const hs = [];
+    btn.addEventListener = (t, fn) => hs.push(fn);
+    el('onboard-card').querySelectorAll = sel => (sel === '[data-onboard-jump]' ? [btn] : []);
+    document.querySelector = sel => ({ click: () => jumps.push(sel) });
+    initOnboarding();
+    assert.equal(el('onboard-card').style.display, '');
+    hs[0]();
+    assert.deepEqual(jumps, ['.layer[data-pane="spools"]']);
+    assert.equal(onboardingComplete(), false);
+    await fire('onboard-close', 'click');
+    assert.equal(onboardingComplete(), true);
+    assert.equal(el('onboard-card').style.display, 'none');
+  });
+});
+
+describe('initHelp', () => {
+  test('open buttons show the modal; close button and backdrop hide it', async () => {
+    const btns = ['help-btn-top', 'help-btn'].map(id => el(id));
+    document.querySelectorAll = sel => (sel === '#help-btn-top, #help-btn' ? btns : []);
+    initHelp();
+    await fire('help-btn-top', 'click');
+    assert.ok(has('help-modal', 'show'));
+    await fire('help-close', 'click');
+    assert.ok(!has('help-modal', 'show'));
+    await fire('help-btn', 'click');
+    assert.ok(has('help-modal', 'show'));
+    await fire('help-modal', 'click', { target: el('help-close') });
+    assert.ok(has('help-modal', 'show'), 'click inside the dialog keeps it open');
+    await fire('help-modal', 'click');
+    assert.ok(!has('help-modal', 'show'));
+  });
+});
