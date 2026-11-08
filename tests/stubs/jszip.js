@@ -53,9 +53,7 @@ class ZipEntry {
 
   async async(type) {
     const bytes = this._bytes();
-    if (type === 'string' || type === 'text') return bytes.toString('utf8');
-    if (type === 'uint8array') return new Uint8Array(bytes);
-    if (type === 'arraybuffer') return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length);
+    if (type === 'string') return bytes.toString('utf8');
     throw new Error(`Unsupported output type ${type}`);
   }
 }

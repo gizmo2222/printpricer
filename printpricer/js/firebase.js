@@ -35,7 +35,7 @@ if (CLOUD_ENABLED) {
   const auth = authMod.getAuth(app);
   const db = fsMod.getFirestore(app);
   try { await fsMod.enableIndexedDbPersistence(db); } catch { /* non-fatal */ }
-  fb = { app, auth, db, ...authMod, ...fsMod };
+  fb = { auth, db, ...authMod, ...fsMod };
 }
 
 // ---- generation guard for listeners ----
@@ -49,10 +49,26 @@ function withGen(fn) {
   };
 }
 
+function applyRemote(fn) {
+  state.isApplyingRemote = true;
+  try { fn(); } finally { state.isApplyingRemote = false; }
+}
+
 function clearListeners() {
   state.unsubs.forEach(u => { try { u(); } catch {} });
   state.unsubs = [];
   state.syncGen++;
+}
+
+function resetGroupState() {
+  state.groupId = null;
+  state.groupDoc = null;
+  state.members = [];
+}
+
+function refreshGroupUI() {
+  updateAccountUI();
+  renderGroupSection();
 }
 
 // ---- members lookup ----
@@ -90,9 +106,7 @@ async function loadUserGroup() {
   if (gid) {
     await subscribeToGroup(gid);
   } else {
-    state.groupId = null;
-    state.groupDoc = null;
-    state.members = [];
+    resetGroupState();
   }
 }
 
@@ -120,88 +134,81 @@ export async function subscribeToGroup(gid) {
     if (denied) clearListeners();
   };
 
+  const listen = (ref, fn) => { state.unsubs.push(fb.onSnapshot(ref, withGen(fn), onErr)); };
+
   const groupRef = fb.doc(fb.db, 'groups', gid);
-  state.unsubs.push(fb.onSnapshot(groupRef, withGen(async snap => {
+  listen(groupRef, snap => {
     if (!snap.exists()) {
-      state.groupId = null;
-      state.groupDoc = null;
-      state.members = [];
+      resetGroupState();
       clearListeners();
-      updateAccountUI();
-      renderGroupSection();
+      refreshGroupUI();
       return;
     }
     state.groupDoc = { id: snap.id, ...snap.data() };
     state.members = membersFromGroup(state.groupDoc);
     if (state.syncGen !== myGen) return;
-    updateAccountUI();
-    renderGroupSection();
-  }), onErr));
+    refreshGroupUI();
+  });
 
   // ---- subcollection listeners ----
   function makeListener(name, key, onAfterMirror) {
     const ref = fb.collection(fb.db, 'groups', gid, name);
-    return fb.onSnapshot(ref, withGen(snap => {
+    listen(ref, snap => {
       const arr = [];
       snap.forEach(d => { arr.push({ ...d.data(), id: parseInt(d.id) || d.id }); });
       if (name === 'archive') arr.sort((a, b) => (b.id || 0) - (a.id || 0));
-      state.isApplyingRemote = true;
-      try {
+      applyRemote(() => {
         localStorage.setItem(key, JSON.stringify(arr));
         onAfterMirror();
-      } finally { state.isApplyingRemote = false; }
-    }), onErr);
+      });
+    });
   }
 
-  state.unsubs.push(makeListener('spools', SPOOLS_KEY, () => {
+  makeListener('spools', SPOOLS_KEY, () => {
     if (activePane() === 'spools') renderSpools();
     // Re-rendering the rows would steal focus while the user types in one.
     const rows = document.getElementById('filaments');
     const active = document.activeElement;
     if (active && rows && rows.contains(active)) updateSpoolDatalist();
     else renderFilaments();
-  }));
+  });
 
-  state.unsubs.push(makeListener('archive', HISTORY_KEY, () => {
+  makeListener('archive', HISTORY_KEY, () => {
     if (activePane() === 'history') renderHistory();
-  }));
+  });
 
-  state.unsubs.push(makeListener('printers', PRINTERS_KEY, () => {
+  makeListener('printers', PRINTERS_KEY, () => {
     if (activePane() === 'printers') renderPrinters();
     updateActivePrinterDisplay();
     recalc();
-  }));
+  });
 
-  state.unsubs.push(makeListener('products', PRODUCTS_KEY, () => {
+  makeListener('products', PRODUCTS_KEY, () => {
     if (activePane() === 'products') renderProducts();
-  }));
+  });
 
   // settings is a single doc, not a collection
   const settingsRef = fb.doc(fb.db, 'groups', gid, 'settings', 'main');
-  state.unsubs.push(fb.onSnapshot(settingsRef, withGen(snap => {
+  listen(settingsRef, snap => {
     if (!snap.exists()) return;
     const data = snap.data();
-    state.isApplyingRemote = true;
-    try {
+    applyRemote(() => {
       Object.assign(settings, defaultSettings, data);
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
       loadSettingsToForm();
       recalc();
-    } finally { state.isApplyingRemote = false; }
-  }), onErr));
+    });
+  });
 
   // activity feed (group events)
   const activityRef = fb.collection(fb.db, 'groups', gid, 'activity');
   const activityQuery = fb.query(activityRef, fb.orderBy('timestamp', 'desc'), fb.limit(50));
-  state.unsubs.push(fb.onSnapshot(activityQuery, withGen(snap => {
+  listen(activityQuery, snap => {
     const arr = [];
     snap.forEach(d => arr.push({ id: d.id, ...d.data() }));
     arr.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-    if (activePane() === 'spools' || activePane() === 'history') {
-      // activity surfaces inside the relevant pane via a sidebar; safe no-op here
-    }
     renderActivity(arr);
-  }), onErr));
+  });
 
   const status = document.getElementById('sync-status');
   if (status) status.textContent = 'Live · synced';
@@ -220,9 +227,7 @@ export async function doSignUp(email, password) {
 export async function doSignOut() {
   if (!fb) return;
   clearListeners();
-  state.groupId = null;
-  state.groupDoc = null;
-  state.members = [];
+  resetGroupState();
   await fb.signOut(fb.auth);
 }
 
@@ -285,7 +290,7 @@ async function registerJoinCode(groupRef) {
 // Normalise what the user typed to the stored form: 8 characters as
 // ABCD-EFGH, or 6 as ABC-DEF for groups made before codes grew. Accepts
 // "abcdefgh", "ABCD EFGH", "abcd-efgh", ... Returns null if neither length.
-export function normalizeJoinCode(code) {
+function normalizeJoinCode(code) {
   const chars = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (chars.length === 8) return `${chars.slice(0, 4)}-${chars.slice(4)}`;
   if (chars.length === 6) return `${chars.slice(0, 3)}-${chars.slice(3)}`;
@@ -376,11 +381,8 @@ export async function leaveGroup() {
   batch.set(fb.doc(fb.db, 'users', state.user.uid), { currentGroupId: null, joinCode: fb.deleteField() }, { merge: true });
   await batch.commit();
   clearListeners();
-  state.groupId = null;
-  state.groupDoc = null;
-  state.members = [];
-  updateAccountUI();
-  renderGroupSection();
+  resetGroupState();
+  refreshGroupUI();
 }
 
 // ---- activity feed write ----
@@ -409,16 +411,13 @@ export function startAuthListener() {
         await loadUserGroup();
       } else {
         clearListeners();
-        state.groupId = null;
-        state.groupDoc = null;
-        state.members = [];
+        resetGroupState();
       }
     } catch (e) {
       console.warn('auth listener:', e);
       toast('Could not reach your group, working offline', true);
     } finally {
-      updateAccountUI();
-      renderGroupSection();
+      refreshGroupUI();
     }
   });
 }

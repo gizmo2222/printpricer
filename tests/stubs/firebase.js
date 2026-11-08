@@ -1,6 +1,6 @@
 // Stands in for the three Firebase CDN modules (app, auth, firestore).
-// firebase.js only calls these at load time; nothing in the tests talks to
-// Firestore, and isInCloudMode() is false unless a test sets state.user.
+// firebase.js spreads these into `fb` at load time; tests that exercise sync or auth
+// overwrite the fb.* functions they need. isInCloudMode() is false unless a test sets state.user.
 
 export function initializeApp(config) { return { config }; }
 export function getAuth() { return {}; }

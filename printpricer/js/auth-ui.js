@@ -63,9 +63,10 @@ export function renderGroupSection() {
   loggedIn.style.display = '';
   document.getElementById('group-acct-email').textContent = state.user.email || '—';
 
+  const acctName = document.getElementById('group-acct-name');
   if (state.groupId && state.groupDoc) {
-    document.getElementById('group-acct-name').textContent = state.groupDoc.name;
-    document.getElementById('group-acct-name').classList.remove('dim');
+    acctName.textContent = state.groupDoc.name;
+    acctName.classList.remove('dim');
     noGroup.style.display = 'none';
     inGroup.style.display = '';
     document.getElementById('group-code-display').textContent = state.groupDoc.joinCode || '——';
@@ -80,8 +81,8 @@ export function renderGroupSection() {
       list.appendChild(li);
     });
   } else {
-    document.getElementById('group-acct-name').textContent = '— not in a group —';
-    document.getElementById('group-acct-name').classList.add('dim');
+    acctName.textContent = '— not in a group —';
+    acctName.classList.add('dim');
     noGroup.style.display = '';
     inGroup.style.display = 'none';
   }

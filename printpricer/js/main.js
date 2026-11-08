@@ -2,7 +2,7 @@
 
 import { settings, filaments, addons } from './state.js?v=37';
 import { saveSettings } from './storage.js?v=37';
-import { initTabs, onPaneShow, initPickerOverlay, toast } from './ui.js?v=37';
+import { initTabs, onPaneShow, initPickerOverlay, toast, activePane } from './ui.js?v=37';
 import { recalc, loadSettingsToForm, initStickyTotal } from './calc.js?v=37';
 import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=37';
 import { renderSpools, initSpoolsUI } from './spools.js?v=37';
@@ -13,7 +13,7 @@ import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=
 import { startAuthListener } from './firebase.js?v=37';
 import { parseGcode, parse3mf } from './parser.js?v=37';
 import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours } from './utils.js?v=37';
-import { initOnboarding, maybeShowOnboarding } from './onboarding.js?v=37';
+import { initOnboarding } from './onboarding.js?v=37';
 import { initHelp } from './help.js?v=37';
 
 // ---- title-block date ----
@@ -234,8 +234,6 @@ function maybeExpandDetails() {
 }
 detailsToggle?.addEventListener('click', expandDetails);
 
-// Delegated click handler — covers the +Add button, per-photo × remove,
-// and the ←/→ reorder buttons. Stays valid across re-renders.
 function movePhoto(fromIdx, toIdx) {
   if (!Array.isArray(addons.photos)) return;
   if (toIdx < 0 || toIdx >= addons.photos.length) return;
@@ -243,6 +241,8 @@ function movePhoto(fromIdx, toIdx) {
   addons.photos.splice(toIdx, 0, moved);
   renderPhotos();
 }
+// Delegated click handler — covers the +Add button, per-photo × remove,
+// and the ←/→ reorder buttons. Stays valid across re-renders.
 photoRow?.addEventListener('click', e => {
   const removeBtn = e.target.closest('[data-photo-remove]');
   if (removeBtn) {
@@ -491,7 +491,7 @@ document.addEventListener('keydown', e => {
   // something to print; otherwise let the browser default proceed
   // (so Ctrl+P on Archive still works the way the user expects).
   if ((e.ctrlKey || e.metaKey) && (e.key === 'p' || e.key === 'P')) {
-    const onEstimate = document.querySelector('.layer.active')?.dataset.pane === 'calc';
+    const onEstimate = activePane() === 'calc';
     if (onEstimate) {
       const totalText = document.getElementById('bd-total')?.textContent || '$0.00';
       const total = parseFloat(totalText.replace(/[^0-9.\-]/g, '')) || 0;
@@ -503,7 +503,7 @@ document.addEventListener('keydown', e => {
     }
   }
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-    const onEstimate = document.querySelector('.layer.active')?.dataset.pane === 'calc';
+    const onEstimate = activePane() === 'calc';
     const modalOpen = document.getElementById('account-modal')?.classList.contains('show');
     if (!onEstimate || modalOpen) return;
     e.preventDefault();

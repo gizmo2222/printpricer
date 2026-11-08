@@ -5,7 +5,7 @@
 // On delete, if the deleted printer was active, the next remaining printer
 // becomes active automatically.
 
-import { settings, PRINTER_PRESETS, PRINTERS_KEY, ACTIVE_PRINTER_KEY } from './state.js?v=37';
+import { settings, PRINTER_PRESETS } from './state.js?v=37';
 import { loadPrinters, savePrinters, loadActivePrinterId, saveActivePrinterId, getActivePrinter, saveSettings } from './storage.js?v=37';
 import { escapeHtml, num } from './utils.js?v=37';
 import { toast, openPicker } from './ui.js?v=37';
@@ -60,6 +60,15 @@ export function activateIfNoneActive(printer) {
   if (!getActivePrinter()) saveActivePrinterId(printer.id);
 }
 
+/** Watts, hourly rate and throughput labels for a printer, skipping blanks. */
+function printerRateBits(p) {
+  const bits = [];
+  if (p.watts) bits.push(`${p.watts} W`);
+  if (p.hourlyRate) bits.push(`$${(+p.hourlyRate).toFixed(2)}/hr`);
+  if (p.gramsPerHour) bits.push(`${p.gramsPerHour} g/hr`);
+  return bits;
+}
+
 export function updateActivePrinterDisplay() {
   const display = document.getElementById('active-printer-display');
   const meta = document.getElementById('active-printer-meta');
@@ -68,10 +77,7 @@ export function updateActivePrinterDisplay() {
   if (p) {
     display.textContent = p.name;
     display.classList.remove('empty');
-    const bits = [];
-    if (p.watts) bits.push(`${p.watts} W`);
-    if (p.hourlyRate) bits.push(`$${(+p.hourlyRate).toFixed(2)}/hr`);
-    if (p.gramsPerHour) bits.push(`${p.gramsPerHour} g/hr`);
+    const bits = printerRateBits(p);
     if (p.swapPct) bits.push(`${p.swapPct}%/color`);
     meta.textContent = bits.join(' · ');
   } else {
@@ -318,11 +324,7 @@ export function initPrintersUI() {
     const activeId = loadActivePrinterId();
     const items = printers.map(p => {
       const isActive = String(p.id) === String(activeId);
-      const meta = [
-        p.watts ? `${p.watts} W` : '',
-        p.hourlyRate ? `$${(+p.hourlyRate).toFixed(2)}/hr` : '',
-        p.gramsPerHour ? `${p.gramsPerHour} g/hr` : ''
-      ].filter(Boolean).join(' · ');
+      const meta = printerRateBits(p).join(' · ');
       return {
         swatchColor: isActive ? 'var(--blueprint)' : 'var(--paper-dim)',
         name: p.name,

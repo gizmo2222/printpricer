@@ -78,7 +78,6 @@
   *, *::before, *::after { animation-duration: 0.001s !important; transition-duration: 0.001s !important; }
 }
 
-html { font-size: 100%; } /* respect user's browser zoom / preferred size */
 html, body {
   min-height: 100vh;
   color: var(--ink);
@@ -91,9 +90,6 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Numbers that need to align — invoices, breakdowns, stamps — use this. */
-.tnum { font-variant-numeric: tabular-nums; }
-
 /* ---- Universal keyboard-focus ring ----
    We don't blanket-disable browser focus indicators (good for accessibility),
    but the default rings are styled inconsistently across browsers. Use a
@@ -101,15 +97,6 @@ html, body {
    :focus-visible so mouse users don't see it. */
 :focus { outline: none; }
 :focus-visible {
-  outline: 2px solid var(--blueprint);
-  outline-offset: 2px;
-}
-button:focus-visible,
-.layer:focus-visible,
-.layer-help:focus-visible,
-.account-cell:focus-visible,
-.dropsheet:focus-visible,
-.printer-pick-row:focus-visible {
   outline: 2px solid var(--blueprint);
   outline-offset: 2px;
 }
@@ -1427,13 +1414,6 @@ select.input {
   margin-top: 0;
   align-self: center;
 }
-.bom-empty {
-  font-family: var(--sans);
-  font-size: var(--text-sm);
-  color: var(--ink-faint);
-  font-style: italic;
-  padding: var(--space-2) 0;
-}
 @media (max-width: 700px) {
   .bom-row {
     grid-template-columns: 1fr 1fr 32px;
@@ -2098,28 +2078,6 @@ select.input {
 }
 
 /* ---------- help/instructions modal ---------- */
-.help-trigger {
-  background: transparent;
-  border: 1px solid var(--ink-faint);
-  color: var(--ink-mid);
-  width: 22px; height: 22px;
-  font-family: var(--display);
-  font-weight: var(--w-bold);
-  font-size: var(--text-sm);
-  border-radius: 50%;
-  cursor: pointer;
-  line-height: 1;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.12s var(--ease-quart);
-}
-.help-trigger:hover {
-  background: var(--blueprint);
-  border-color: var(--blueprint);
-  color: var(--paper);
-}
 .help-modal {
   position: fixed; inset: 0;
   background: rgba(22, 32, 45, 0.45);
@@ -2345,9 +2303,6 @@ select.input {
     border-top: 1px dotted var(--ink-faint);
   }
   .spool-swatch { width: 30px; height: 30px; }
-}
-
-@media (max-width: 720px) {
   .onboard-steps { grid-template-columns: 1fr; }
   .archive-filter { grid-template-columns: 1fr 1fr; }
   .archive-filter input:first-of-type { grid-column: 1 / -1; }

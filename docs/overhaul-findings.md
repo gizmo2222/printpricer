@@ -29,7 +29,7 @@ This file lists what was not fixed: refuted findings, confirmed findings left pa
 - **calc-filaments-5 (fixed in phase 3).** A remote spools snapshot re-rendered the filament rows and stole focus. The spools listener in `subscribeToGroup` now only refreshes the spool datalist (`updateSpoolDatalist`, now exported) while focus is inside `#filaments`. Regression tests are in `tests/firebase.sync.test.js`.
 - **cloud-2, sync indicator (partial).** A rejected cloud push now shows a toast, and the failed document ids are re-sent on the next save. The sync indicator still flips back to "synced" after the failure; making it show an error state is left for phase 6.
 - **cloud-3, join confirm (tested in phase 3).** The confirm prompt now has tests in `tests/auth-ui.test.js`. It is asked when local data exists, a cancel does not join, and an OK (or no local data) joins.
-- **spools-printers.** `printers.js` still imports `loadActivePrinterId` without using it. This is harmless, and is left for phase 5.
+- **spools-printers.** Phase 5 checked this: `loadActivePrinterId` is used in `printers.js` (three call sites), so the note was wrong. The unused `PRINTERS_KEY` and `ACTIVE_PRINTER_KEY` imports were dropped instead.
 
 ## Found by phase 3 (tests), not fixed
 
@@ -97,3 +97,48 @@ Rules deploy order: deploy `firestore.rules` by hand only after this branch's cl
   but this is bounded at about 140 ms for the 64 MB XML cap's realistic sizes.
 - **String archive ids.** A string archive id still becomes `NaN` through `+dataset.id`. Ids are numeric in
   practice, and the new rules require numeric ids.
+
+## Phase 5 (clean-up)
+
+Six Opus finders (core, products/archive, layers/main, cloud, parser, front end/deps/tests), then six
+Sonnet appliers one at a time, each running the full suite. 18 files, +174 / -259 lines. No behaviour change
+intended; `npm test` unchanged at 662 tests, 661 pass, 1 todo.
+
+### Applied
+
+| Area | What changed |
+|---|---|
+| core | `calc.js` uses `escapeHtml` (private `escapeText` gone); `updateBlockCallouts` takes the printer from `recalc`; `updateStickyTotal` uses `activePane()`; `stampObserver` is local; redundant `flashTargets` gone. `filaments.js`: unused `toast` import gone, two `state.js` imports merged, `loadSpools()` hoisted out of the row loop. Stale comments in `utils.js`, `ui.js`. |
+| products, archive | `splitHours` replaces two hand-rolled hour splits; `localYm` helper; private `findProduct(id)` at four sites; `loadPrinters()` hoisted out of the `renderProducts` loop; three `state.js` imports merged; unused labour/packaging consts in `printQuote` gone; unreachable `net` fallback gone. |
+| layers, main | Unused imports gone (`PRINTERS_KEY`, `ACTIVE_PRINTER_KEY`, `maybeShowOnboarding`); Ctrl+P and Ctrl+Enter use `activePane()`; `printerRateBits` helper in `printers.js`; `DAY_MS` in `spools.js`; comment fixes. |
+| cloud | `firebase.js`: `resetGroupState`, `refreshGroupUI`, `applyRemote` and a local `listen()` replace repeated blocks; empty if-block, unused `fb.app`, needless `async` and the `normalizeJoinCode` export gone. `storage.js`: duplicate cloud guard at the top of `pushDiff` gone (its only caller guards). `auth-ui.js`: `acctName` lookup cached. |
+| parser | `RE_PART_BLOCK` folded into `RE_PART`/`RE_OBJECT`; `attrOf` everywhere; helpers `filePaths`, `filamentRow`, `filamentLabel`; `readByRegex` returns text or null; unused `chosenIdx` and objects-map `id` gone; redundant `/<build/` test gone; regex literals moved into the regex block. |
+| css, tests | Dead `.help-trigger`, `.bom-empty`, `.tnum` rules, a redundant `:focus-visible` list and an overridden `html { font-size }` gone; two adjacent 720 px media blocks merged. Unused fake-DOM members and JSZip stub output types gone; stale test comments fixed. |
+
+### Risky or behaviour-changing, logged only
+
+Bugs (behaviour would change, so not a clean-up):
+- **core-15 / products-8.** `computeProductBreakdown` reads inputs with `num()` where `recalc` uses `pos()`, so a negative stored value prices differently on the spec sheet than on the Estimate sheet.
+- **products-9.** The products CSV date is UTC; the archive CSV date is local time.
+- **products-10.** The product photo count includes photos that `safeImageSrc` rejects.
+- **cloud-13.** `withGen` is checked before the rAF debounce, so a stale snapshot queued in the same frame can still render after a group switch.
+- **cloud-14.** After a listener error the account modal can still show "Live" (the pill says "Sync stopped").
+- **cloud-15.** `leaveGroup` logs the activity entry before the batch commits, so a failed leave still logs.
+- **parser-12.** Strategy 4 (embedded G-code) runs even when an earlier strategy already found weights, and its header regex misses one comment format.
+- **parser-13.** The filament `labels` map is a plain `{}`, so a label key such as `constructor` reads the prototype. Use `Object.create(null)` or a `Map`.
+- **css-7.** An inherited `font-feature-settings: 'tnum' off` cancels `font-variant-numeric: tabular-nums` in some breakdown cells.
+
+Refactors judged too wide or too visible for this phase:
+- **core-4 / products-5.** Export `computeFees` from `calc.js` and reuse it in `computeProductBreakdown` (today the fee math is duplicated).
+- **core-11, core-12, core-13.** Redundant `costLabel` check in the printer picker; `ui.js` `pickerSwatch` duplicates `safeColor` (kept so `ui.js` imports nothing); `formatHours` could be built on `splitHours`.
+- **core-14.** `toast` variant `'stamp'` is unused by the app but tested.
+- **products-6, products-7.** The three print popups duplicate their HTML shell and CSS; sheet restore and snapshot code is duplicated between products and archive.
+- **layers-8, layers-9, layers-11.** Spools and printers layers have parallel structure; the photo drop handler duplicates `movePhoto`; the Ctrl+P handler and `initStickyTotal` both parse the total.
+- **layers-10 / js-1.** `help.js` binds a dead `#help-btn` selector, but a test covers it.
+- **cloud-12.** `saveSettings` repeats the collection-saver pattern by hand.
+- **html-1.** The help modal says "04 Defaults" in three places (index.html about 754, 791, 800); Defaults is tab 05. Phase 6.
+- **html-2, html-3.** Repeated inline styles; four ids nothing reads (`block-detail-addons`, `group-block`, `block-detail-marketplace`, `account-modal-body`). Phase 6.
+
+Dependencies (CDN only; there are no npm runtime dependencies):
+- **dep-1.** Firebase web SDK 10.13.0; current is 13.x. A major upgrade, needs a manual sync test. Owner's call.
+- **dep-2.** JSZip 3.10.1; 3.10.2 exists. Needs a new SRI hash in `index.html`.

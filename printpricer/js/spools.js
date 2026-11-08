@@ -1,7 +1,7 @@
 // Spools layer: filament inventory CRUD with refill history.
 //
-// Each spool now also keeps a refillHistory array — { date, grams, op } —
-// recording every refill action so users can audit consumption later.
+// Each spool keeps a refillHistory array of { date, grams, afterGrams, op }
+// (optional note) entries, one per refill, so consumption can be audited.
 
 import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=37';
 import { loadSpools, saveSpools, loadHistory } from './storage.js?v=37';
@@ -136,10 +136,11 @@ export function renderSpools() {
 
 // Predict how soon a spool runs out, based on the average grams per day
 // from the user's archive over the last 30 days.
+const DAY_MS = 86400000;
 export function forecastSpoolDays(spool) {
   const history = loadHistory();
   if (!history.length || spool.remainingGrams <= 0) return null;
-  const cutoff = Date.now() - 30 * 86400 * 1000;
+  const cutoff = Date.now() - 30 * DAY_MS;
   let gramsForThisSpool = 0;
   let earliest = Infinity;
   history.forEach(entry => {
@@ -153,7 +154,7 @@ export function forecastSpoolDays(spool) {
     });
   });
   if (gramsForThisSpool < 1) return null;
-  const span = Math.max(1, (Date.now() - earliest) / 86400000);
+  const span = Math.max(1, (Date.now() - earliest) / DAY_MS);
   const ratePerDay = gramsForThisSpool / span;
   if (ratePerDay < 0.1) return null;
   const daysLeft = Math.round(spool.remainingGrams / ratePerDay);

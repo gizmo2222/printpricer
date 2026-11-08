@@ -16,7 +16,7 @@
 
 import { settings, filaments, addons, MARKETPLACE_PRESETS, isInCloudMode } from './state.js?v=37';
 import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=37';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile } from './utils.js?v=37';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours } from './utils.js?v=37';
 import { toast, switchToPane } from './ui.js?v=37';
 import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=37';
 import { recalc } from './calc.js?v=37';
@@ -26,6 +26,10 @@ import { logActivity } from './firebase.js?v=37';
 // ---------- edit-mode state (module-private) ----------
 
 let editingProductId = null;
+
+function findProduct(id) {
+  return loadProducts().find(x => String(x.id) === String(id));
+}
 
 export function getEditingProductId() {
   return editingProductId;
@@ -52,7 +56,7 @@ function updateEditingBannerUI() {
   if (!banner) return;
   if (editingProductId) {
     banner.style.display = '';
-    const p = loadProducts().find(x => String(x.id) === String(editingProductId));
+    const p = findProduct(editingProductId);
     const nameEl = document.getElementById('editing-banner-name');
     if (nameEl) nameEl.textContent = p?.name || '—';
   } else {
@@ -103,9 +107,10 @@ export function renderProducts() {
     return;
   }
 
+  const printers = loadPrinters();
   products.forEach(p => {
     const isEditing = String(p.id) === String(editingProductId);
-    const printer = loadPrinters().find(x => String(x.id) === String(p.printerId));
+    const printer = printers.find(x => String(x.id) === String(p.printerId));
     const item = document.createElement('div');
     item.className = 'spool-item' + (isEditing ? ' editing' : '');
     const totalGrams = (p.filaments || []).reduce((s, f) => s + (+f.grams || 0), 0);
@@ -153,7 +158,7 @@ export function renderProducts() {
   container.querySelectorAll('[data-del-product]').forEach(btn => {
     btn.addEventListener('click', e => {
       const id = e.target.dataset.delProduct;
-      const p = loadProducts().find(x => String(x.id) === String(id));
+      const p = findProduct(id);
       if (!confirm(`Delete product "${p?.name || ''}"?`)) return;
       saveProducts(loadProducts().filter(x => String(x.id) !== String(id)));
       // Exit edit mode if we just deleted the product we were editing.
@@ -175,7 +180,7 @@ function spoolIdByName(name) {
 }
 
 export function loadProductIntoEstimate(id) {
-  const p = loadProducts().find(x => String(x.id) === String(id));
+  const p = findProduct(id);
   if (!p) return;
 
   // Description, notes, target sell price, photo
@@ -193,9 +198,7 @@ export function loadProductIntoEstimate(id) {
   document.dispatchEvent(new CustomEvent('photo:render'));
 
   // Time
-  const totalMins = Math.round((+p.hours || 0) * 60);
-  const hrs  = Math.floor(totalMins / 60);
-  const mins = totalMins % 60;
+  const { hrs, mins } = splitHours(p.hours);
   document.getElementById('time-h').value = hrs || '';
   document.getElementById('time-m').value = mins || '';
 
@@ -244,10 +247,6 @@ export function loadProductIntoEstimate(id) {
 
 // ---------- save current Estimate as a product ----------
 //
-// asNew=true → always create a new product (used by "Save as new product").
-// asNew=false (default) → if editingProductId is set, overwrite that product;
-// otherwise create new (this is what "Update product" calls).
-
 // Warn when a single product is approaching the Firestore 1MB document
 // limit (mostly a photo concern). Soft warning above 700KB always; hard
 // reject above 950KB only when the user is signed in and would actually
@@ -270,6 +269,9 @@ export function checkProductSize(data) {
   return true;
 }
 
+// asNew=true → always create a new product (used by "Save as new product").
+// asNew=false (default) → if editingProductId is set, overwrite that product;
+// otherwise create new (this is what "Update product" calls).
 export function saveEstimateAsProduct({ asNew = false } = {}) {
   const name = document.getElementById('print-name').value.trim();
   if (!name) { toast('Enter a description first — that becomes the product name', true); return; }
@@ -328,7 +330,7 @@ export function saveEstimateAsProduct({ asNew = false } = {}) {
 // ---------- shared totals helper ----------
 //
 // Light-weight totals for a product: filament grams + cost, BOM total/count.
-// Used by the catalog list, print spec sheet, and CSV export.
+// Used by the print catalog, the spec sheet (via computeProductBreakdown), and CSV export.
 export function computeProductTotals(p) {
   const filGrams = (p.filaments || []).reduce((s, f) => s + num(f.grams), 0);
   const filCost  = (p.filaments || []).reduce((s, f) => s + (num(f.grams) / 1000) * num(f.costPerKg), 0);
@@ -425,7 +427,7 @@ export function computeProductBreakdown(p) {
 
 // Look up the saved product by id and print it.
 function printProduct(id) {
-  const p = loadProducts().find(x => String(x.id) === String(id));
+  const p = findProduct(id);
   if (!p) return;
   printSpecSheet(p);
 }

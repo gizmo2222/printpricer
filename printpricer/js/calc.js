@@ -6,9 +6,9 @@
 
 import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=37';
 import { getActivePrinter } from './storage.js?v=37';
-import { num, fmt, formatHours } from './utils.js?v=37';
+import { num, fmt, formatHours, escapeHtml } from './utils.js?v=37';
+import { activePane } from './ui.js?v=37';
 
-const flashTargets = ['bd-filament','bd-power','bd-time','bd-labor','bd-packaging','bd-bom','bd-shipping','bd-subtotal','bd-failure','bd-margin','bd-total','bd-fees','bd-net','sticky-total-value'];
 const lastValues = {};
 
 function setValue(id, str) {
@@ -16,7 +16,7 @@ function setValue(id, str) {
   if (!el) return;
   if (el.textContent !== str) {
     el.textContent = str;
-    if (flashTargets.includes(id) && lastValues[id] !== undefined) {
+    if (lastValues[id] !== undefined) {
       el.classList.remove('flashed');
       // double-rAF so the no-transition class application registers, then transition runs back
       requestAnimationFrame(() => {
@@ -147,7 +147,7 @@ export function recalc() {
     }
   }
 
-  updateBlockCallouts({ hours, totalGrams: filaments.reduce((s, f) => s + pos(f.grams), 0), total, bomCost });
+  updateBlockCallouts({ printer, hours, totalGrams: filaments.reduce((s, f) => s + pos(f.grams), 0), total, bomCost });
   updateStickyTotal(total);
 
   return { hours, filamentCost, electricity, timeCost, laborCost, packagingCost, shippingCost, bomCost,
@@ -155,14 +155,12 @@ export function recalc() {
 }
 
 // Callouts on the right side of each block header — earned, not decorative.
-function updateBlockCallouts({ hours, totalGrams, total, bomCost }) {
-  const printer = getActivePrinter();
-
+function updateBlockCallouts({ printer, hours, totalGrams, total, bomCost }) {
   const print = document.getElementById('block-detail-print');
   if (print) {
     if (printer) {
       print.classList.add('active-info');
-      print.innerHTML = `${escapeText(printer.name).toUpperCase()}<span class="id">A</span>`;
+      print.innerHTML = `${escapeHtml(printer.name).toUpperCase()}<span class="id">A</span>`;
     } else {
       print.classList.remove('active-info');
       print.innerHTML = `Detail<span class="id">A</span>`;
@@ -205,18 +203,13 @@ function updateBlockCallouts({ hours, totalGrams, total, bomCost }) {
   }
 }
 
-function escapeText(s) {
-  return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-}
-
 // Sticky total bar at the bottom — only shown on Estimate pane, when total > 0,
 // and when the main .total-stamp is offscreen.
-let stampObserver = null;
 let stampInView = true;
 function updateStickyTotal(total) {
   const bar = document.getElementById('sticky-total');
   if (!bar) return;
-  const onEstimate = document.querySelector('.layer.active')?.dataset.pane === 'calc';
+  const onEstimate = activePane() === 'calc';
   const show = onEstimate && total > 0 && !stampInView;
   bar.classList.toggle('show', show);
 }
@@ -224,7 +217,7 @@ function updateStickyTotal(total) {
 export function initStickyTotal() {
   const stamp = document.querySelector('.total-stamp');
   if (!stamp || !('IntersectionObserver' in window)) return;
-  stampObserver = new IntersectionObserver(entries => {
+  const stampObserver = new IntersectionObserver(entries => {
     entries.forEach(entry => { stampInView = entry.isIntersecting; });
     // Re-evaluate visibility with current total
     const totalText = document.getElementById('bd-total')?.textContent || '$0.00';

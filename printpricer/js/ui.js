@@ -1,6 +1,6 @@
 // Shared UI primitives: toast (with sticky errors and undo affordance),
 // the picker overlay used by both spool and printer pickers, and the tab
-// switcher.
+// switcher, and the sync indicator.
 
 let toastTimer = null;
 let toastClickHandler = null;
@@ -67,7 +67,7 @@ function pickerSwatch(c) {
 
 // Generic picker overlay — used by spool picker (filaments.js) and the
 // active-printer picker (printers.js). Caller supplies a title and a list
-// of items. Each item has { swatchColor, name, meta, accent, onPick }.
+// of items. Each item has { swatchColor, name, meta, costLabel, accent, onPick }.
 export function openPicker({ title, items, emptyMessage }) {
   const overlay = document.getElementById('picker-overlay');
   const list = document.getElementById('picker-list');

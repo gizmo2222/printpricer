@@ -1,16 +1,14 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
-import { settings, filaments, addons } from './state.js?v=37';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=37';
 import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=37';
-import { LOW_STOCK_THRESHOLD } from './state.js?v=37';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile } from './utils.js?v=37';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours } from './utils.js?v=37';
 import { toast, toastWithUndo, switchToPane } from './ui.js?v=37';
 import { markOnboardingComplete } from './onboarding.js?v=37';
 import { renderFilaments, setFilaments, newFilament } from './filaments.js?v=37';
 import { recalc } from './calc.js?v=37';
 import { logActivity } from './firebase.js?v=37';
 import { clearEditingMode } from './products.js?v=37';
-import { isInCloudMode } from './state.js?v=37';
 
 let saveQuoteInFlight = false; // double-tap guard
 const FILTER_THRESHOLD = 10;
@@ -21,11 +19,7 @@ function applyFilter(rows) {
   const q = filter.search.trim().toLowerCase();
   if (q) out = out.filter(e => (e.name || '').toLowerCase().includes(q));
   if (filter.month) {
-    out = out.filter(e => {
-      const d = new Date(e.date);
-      const ym = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-      return ym === filter.month;
-    });
+    out = out.filter(e => localYm(new Date(e.date)) === filter.month);
   }
   out.sort((a, b) => {
     if (filter.sort === 'date-asc')   return new Date(a.date) - new Date(b.date);
@@ -40,11 +34,7 @@ function rebuildMonthDropdown(allRows) {
   const sel = document.getElementById('archive-month');
   if (!sel) return;
   const months = new Set();
-  allRows.forEach(e => {
-    const d = new Date(e.date);
-    const ym = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-    months.add(ym);
-  });
+  allRows.forEach(e => months.add(localYm(new Date(e.date))));
   const sorted = [...months].sort().reverse();
   const current = filter.month;
   sel.innerHTML = '<option value="">All months</option>' + sorted.map(ym => {
@@ -146,9 +136,7 @@ export function renderHistory() {
 
 export function applyEntryToSheet(e) {
   clearEditingMode();
-  const totalMins = Math.round(num(e.hours) * 60);
-  const hrs = Math.floor(totalMins / 60);
-  const mins = totalMins % 60;
+  const { hrs, mins } = splitHours(num(e.hours));
   document.getElementById('time-h').value = hrs || '';
   document.getElementById('time-m').value = mins || '';
   setFilaments(e.filaments?.length ? e.filaments : [newFilament()]);
@@ -316,7 +304,7 @@ async function stampAndArchive() {
         margin: result.marginAmt,
         total: result.total,
         fees: result.feeAmt || 0,
-        net: result.net != null ? result.net : result.total,
+        net: result.net,
       },
       settingsSnapshot: { ...settings },
     };
@@ -338,7 +326,7 @@ async function stampAndArchive() {
       return;
     }
 
-    // Deduct grams from linked spools (idempotent: archive entry id is unique).
+    // Deduct grams from linked spools; `touched` keeps the before-values for undo.
     const spools = loadSpools();
     const touched = []; // [{id, before}] for undo
     let deductedTotal = 0;
@@ -393,8 +381,12 @@ async function stampAndArchive() {
   }
 }
 
+function localYm(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+}
+
 function localYmd(d) {
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  return localYm(d) + '-' + String(d.getDate()).padStart(2, '0');
 }
 
 export function exportArchiveCsv() {
@@ -458,13 +450,11 @@ export function printQuote(id) {
     `<tr><td>${escapeHtml(f.name || 'Filament')}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${num(f.grams).toFixed(1)}&nbsp;g</td></tr>`
   ).join('');
   const b = e.breakdown || {};
-  const labor     = num(b.labor);
-  const packaging = num(b.packaging);
-  const shipping  = num(b.shipping);
+  const shipping = num(b.shipping);
 
-  // Build the customer-facing line items: filament/print + add-ons (only
-  // if non-zero) + total. Breakdown stays simple — failure markup and
-  // profit margin are folded into the price, not shown.
+  // Customer-facing line items: the item price (total minus shipping) plus
+  // shipping when non-zero. Failure markup, margin and add-ons are folded
+  // into the item price, not shown.
   const goodsTotal = num(b.total) - shipping;
   const lines = [
     `<tr><td>3D printed item</td><td>$${goodsTotal.toFixed(2)}</td></tr>`,

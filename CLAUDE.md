@@ -185,7 +185,7 @@ spans are approximate.
 | 33-50 | `computeFees` | marketplace fee |
 | 52-152 | `recalc` | reads DOM, filaments, addons, active printer |
 | 155-203 | `updateBlockCallouts` | block header callouts |
-| 205-207 | `escapeText` | duplicate of `escapeHtml` |
+| — | (`escapeText` removed in phase 5) | uses `utils.escapeHtml` |
 | 213-232 | `updateStickyTotal`, `initStickyTotal` | IntersectionObserver on `.total-stamp` |
 | 234-253 | `loadSettingsToForm` | fills `s-*` inputs |
 

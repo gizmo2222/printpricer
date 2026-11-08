@@ -81,10 +81,8 @@ export function saveSettings() {
 
 // Generic per-doc-diff push. `before` is the previous array (from
 // localStorage *before* this save); `after` is the new array. Adds/updates
-// docs that changed; deletes docs that disappeared. This avoids the
-// pre-existing full-collection rewrite on every change.
+// docs that changed; deletes docs that disappeared. Ids whose last push failed are retried.
 async function pushDiff(collectionName, before, after) {
-  if (!isInCloudMode() || state.isApplyingRemote) return;
   const gid = state.groupId;
   const failed = failedSet(collectionName);
   const beforeMap = new Map(before.map(x => [String(x.id), x]));

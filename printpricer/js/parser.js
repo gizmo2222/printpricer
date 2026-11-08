@@ -20,7 +20,9 @@ const RE_METADATA     = /<metadata\b([^>]*)>/gi;
 const RE_TRIANGLE_FULL = /<triangle\b([^>]*?)\/?>/gi;
 const RE_FILAMENT_TAG = /<filament\b[^>]*?>/gi;
 const RE_PLATE        = /<plate\b[^>]*>([\s\S]*?)<\/plate>/gi;
-const RE_PART_BLOCK   = /<(part|object)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
+const RE_PART         = /<part\b([^>]*)>([\s\S]*?)<\/part>/gi;
+const RE_COMPONENT    = /<component\b([^>]*?)\/?>/gi;
+const RE_ITEM         = /<item\b([^>]*?)\/?>/gi;
 
 // Limits against hostile 3MFs. Zip sizes are the declared uncompressed size;
 // an unknown size is allowed.
@@ -49,6 +51,10 @@ function metadataValue(body, keyRe) {
   return out;
 }
 
+const filePaths = (zip) => Object.keys(zip.files).filter(p => !zip.files[p].dir);
+const filamentRow = (name, grams) => ({ name, grams: grams.toFixed(2), costPerKg: settings.filamentCost || '' });
+const filamentLabel = (type, color) => [type, color && !/^#FFFFFFFF$/i.test(color) ? color : ''].filter(Boolean).join(' ');
+
 async function readEntry(zip, path, cap) {
   const f = zip.file(path);
   const size = f && f._data && f._data.uncompressedSize;
@@ -57,8 +63,6 @@ async function readEntry(zip, path, cap) {
   }
   return f.async('string');
 }
-const RE_COMPONENT    = /<component\b([^>]*?)\/?>/gi;
-const RE_ITEM         = /<item\b([^>]*?)\/?>/gi;
 
 // ---------- gcode ----------
 
@@ -123,11 +127,7 @@ export function parseGcode(text) {
   result.filaments = weights
     .map((w, i) => ({ w, name: types[i] || types[0] || '' }))
     .filter(({ w }) => isFinite(w) && w > 0)
-    .map(({ w, name }) => ({
-      name,
-      grams: w.toFixed(2),
-      costPerKg: settings.filamentCost || '',
-    }));
+    .map(({ w, name }) => filamentRow(name, w));
 
   return result;
 }
@@ -168,17 +168,16 @@ export async function parse3mf(file) {
   if (typeof JSZip === 'undefined') throw new Error('Zip library not loaded');
   const zip = await JSZip.loadAsync(file);
   const result = { hours: 0, filaments: [] };
-  const paths = Object.keys(zip.files).filter(p => !zip.files[p].dir);
+  const paths = filePaths(zip);
 
   async function readByRegex(re) {
     const path = paths.find(p => re.test(p));
-    return path ? { path, text: await readEntry(zip, path, /\.gcode$/i.test(path) ? MAX_GCODE_BYTES : MAX_XML_BYTES) } : null;
+    return path ? readEntry(zip, path, /\.gcode$/i.test(path) ? MAX_GCODE_BYTES : MAX_XML_BYTES) : null;
   }
 
   // Strategy 1 — slice_info.config (Bambu / Orca sliced 3MFs)
-  const sliceInfo = await readByRegex(/slice_info\.config$/i);
-  if (sliceInfo) {
-    const xml = sliceInfo.text;
+  const xml = await readByRegex(/slice_info\.config$/i);
+  if (xml !== null) {
     const plates = [];
     let pm;
     while ((pm = RE_PLATE.exec(xml))) plates.push(parsePlateBody(pm[1]));
@@ -188,12 +187,10 @@ export async function parse3mf(file) {
       if (flat.hours > 0 || flat.filaments.length > 0) plates.push(flat);
     }
     let chosen = null;
-    let chosenIdx = -1;
     for (let i = 0; i < plates.length; i++) {
       if (plates[i].hours === 0 && plates[i].filaments.length === 0) continue;
       if (!chosen || plateMassG(plates[i]) > plateMassG(chosen)) {
         chosen = plates[i];
-        chosenIdx = i;
       }
     }
     if (chosen) {
@@ -204,10 +201,10 @@ export async function parse3mf(file) {
 
   // Strategy 2 — Bambu plate_*.json
   if (result.filaments.length === 0 || result.hours === 0) {
-    const plateJson = await readByRegex(/plate[_-]?\d*\.json$/i);
-    if (plateJson) {
+    const plateText = await readByRegex(/plate[_-]?\d*\.json$/i);
+    if (plateText !== null) {
       try {
-        const data = JSON.parse(plateJson.text);
+        const data = JSON.parse(plateText);
         const pred = parseFloat(data.prediction);
         if (!result.hours && isFinite(pred) && pred > 0) result.hours = pred / 3600;
         if (result.filaments.length === 0 && Array.isArray(data.filament_use_g)) {
@@ -217,11 +214,7 @@ export async function parse3mf(file) {
             const grams = parseFloat(g);
             if (isFinite(grams) && grams > 0) {
               const name = [types[i], colors[i]].filter(Boolean).join(' ') || `Filament ${i + 1}`;
-              result.filaments.push({
-                name,
-                grams: grams.toFixed(2),
-                costPerKg: settings.filamentCost || '',
-              });
+              result.filaments.push(filamentRow(name, grams));
             }
           });
         }
@@ -242,9 +235,8 @@ export async function parse3mf(file) {
 
   // Strategy 4 — PrusaSlicer config (project .3mf without slicing data)
   if (result.filaments.length === 0 || result.hours === 0) {
-    const ps = await readByRegex(/(Slic3r|PrusaSlicer)[\w.\- ]*\.config$/i);
-    if (ps) {
-      const xml = ps.text;
+    const xml = await readByRegex(/(Slic3r|PrusaSlicer)[\w.\- ]*\.config$/i);
+    if (xml !== null) {
       if (!result.hours) {
         const tm = xml.match(/key\s*=\s*"estimated_printing_time(?:_normal_mode)?"\s+value\s*=\s*"([^"]+)"/i);
         if (tm) result.hours = parseTimeStr(tm[1]);
@@ -292,17 +284,13 @@ function parsePlateBody(body) {
   }
   const filTags = body.match(RE_FILAMENT_TAG) || [];
   filTags.forEach((tag, idx) => {
-    const g = tag.match(/\bused_g\s*=\s*"([^"]+)"/i);
-    const t = tag.match(/\btype\s*=\s*"([^"]+)"/i);
-    const c = tag.match(/\bcolor\s*=\s*"([^"]+)"/i);
+    const g = attrOf(tag, 'used_g');
+    const t = attrOf(tag, 'type');
+    const c = attrOf(tag, 'color');
     if (g) {
-      const grams = parseFloat(g[1]);
+      const grams = parseFloat(g);
       if (isFinite(grams) && grams > 0) {
-        plate.filaments.push({
-          name: [t?.[1], c?.[1] && !/^#FFFFFFFF$/i.test(c[1]) ? c[1] : ''].filter(Boolean).join(' ') || `Filament ${idx + 1}`,
-          grams: grams.toFixed(2),
-          costPerKg: settings.filamentCost || '',
-        });
+        plate.filaments.push(filamentRow(filamentLabel(t, c) || `Filament ${idx + 1}`, grams));
       }
     }
   });
@@ -351,7 +339,7 @@ function triArea(a, b, c) {
 
 async function readPartExtruderMap(zip) {
   const map = new Map();
-  const paths = Object.keys(zip.files).filter(p => !zip.files[p].dir);
+  const paths = filePaths(zip);
   const cfgPath = paths.find(p => /model_settings\.config$/i.test(p));
   if (!cfgPath) return map;
   let xml;
@@ -363,25 +351,24 @@ async function readPartExtruderMap(zip) {
   const extruderOf = (body) =>
     metadataValue(body, /^(?:extruder|filament)$/i)?.trim();
   let bm;
-  const partRe = /<part\b([^>]*)>([\s\S]*?)<\/part>/gi;
-  while ((bm = partRe.exec(xml))) {
+  while ((bm = RE_PART.exec(xml))) {
     const id = attrOf(bm[1], 'id');
     const ex = id && extruderOf(bm[2]);
     if (ex) map.set(id, ex);
   }
-  const objectsOnly = xml.replace(/<part\b[^>]*>[\s\S]*?<\/part>/gi, '');
-  while ((bm = RE_PART_BLOCK.exec(objectsOnly))) {
-    const id = attrOf(bm[2], 'id');
-    const ex = id && extruderOf(bm[3]);
+  const objectsOnly = xml.replace(RE_PART, '');
+  while ((bm = RE_OBJECT.exec(objectsOnly))) {
+    const id = attrOf(bm[1], 'id');
+    const ex = id && extruderOf(bm[2]);
     if (ex && !map.has(id)) map.set(id, ex);
   }
-  RE_PART_BLOCK.lastIndex = 0;
+  RE_OBJECT.lastIndex = 0;
   return map;
 }
 
 async function readFilamentLabelsFromZip(zip) {
   const labels = {};
-  const paths = Object.keys(zip.files).filter(p => !zip.files[p].dir);
+  const paths = filePaths(zip);
   for (const path of paths) {
     if (!/(model_settings|project_settings|slice_info)\.config$/i.test(path)) continue;
     let xml;
@@ -389,11 +376,11 @@ async function readFilamentLabelsFromZip(zip) {
     catch { continue; }
     const tags = xml.match(RE_FILAMENT_TAG) || [];
     tags.forEach(tag => {
-      const id    = tag.match(/\bid\s*=\s*"([^"]+)"/i)?.[1];
-      const type  = tag.match(/\btype\s*=\s*"([^"]+)"/i)?.[1];
-      const color = tag.match(/\bcolor\s*=\s*"([^"]+)"/i)?.[1];
+      const id    = attrOf(tag, 'id');
+      const type  = attrOf(tag, 'type');
+      const color = attrOf(tag, 'color');
       if (id) {
-        const label = [type, color && !/^#FFFFFFFF$/i.test(color) ? color : ''].filter(Boolean).join(' ');
+        const label = filamentLabel(type, color);
         if (label && !labels[id]) labels[id] = label;
       }
     });
@@ -402,7 +389,7 @@ async function readFilamentLabelsFromZip(zip) {
 }
 
 async function estimateFromGeometry(zip) {
-  const paths = Object.keys(zip.files).filter(p => !zip.files[p].dir);
+  const paths = filePaths(zip);
   const modelPaths = paths.filter(p => /\.model$/i.test(p));
   if (modelPaths.length === 0) return null;
 
@@ -437,9 +424,9 @@ async function estimateFromGeometry(zip) {
         if (!v1 || !v2 || !v3) continue;
         // Skip triangles that point past the vertex list.
         if (+v1[1] >= verts.length || +v2[1] >= verts.length || +v3[1] >= verts.length) continue;
-        const paint    = attrs.match(/\bpaint_color\s*=\s*"([^"]+)"/i)?.[1];
-        const extruder = attrs.match(/\bextruder\s*=\s*"([^"]+)"/i)?.[1];
-        const pindex   = attrs.match(/\bpindex\s*=\s*"([^"]+)"/i)?.[1];
+        const paint    = attrOf(attrs, 'paint_color');
+        const extruder = attrOf(attrs, 'extruder');
+        const pindex   = attrOf(attrs, 'pindex');
         const tPaint = paint ?? extruder ?? pindex;
         const colorKey = String(tPaint ?? partExtruder.get(objId) ?? '0');
         tris.push({ v1: +v1[1], v2: +v2[1], v3: +v3[1], color: colorKey });
@@ -452,16 +439,16 @@ async function estimateFromGeometry(zip) {
         if (ref) comps.push(ref);
       }
       RE_COMPONENT.lastIndex = 0;
-      objects.set(`${path}#${objId}`, { id: objId, verts, tris, comps });
+      objects.set(`${path}#${objId}`, { verts, tris, comps });
     }
     RE_OBJECT.lastIndex = 0;
   }
   // <item> and <component> share objectid / p:path / transform.
   function instanceRef(attrs, path) {
-    const id = attrs.match(/\bobjectid\s*=\s*"([^"]+)"/i)?.[1];
+    const id = attrOf(attrs, 'objectid');
     if (!id) return null;
     const p = attrs.match(/(?:^|\s)(?:\w+:)?path\s*=\s*"([^"]+)"/i)?.[1];
-    const transform = attrs.match(/\btransform\s*=\s*"([^"]+)"/i)?.[1];
+    const transform = attrOf(attrs, 'transform');
     return { key: `${p ? normPath(p) : path}#${id}`, scale: transformScale(transform) };
   }
 
@@ -525,7 +512,7 @@ async function estimateFromGeometry(zip) {
     for (const c of o.comps) addInstance(c.key, scale * c.scale, stack);
     stack.delete(key);
   }
-  if (rootXml && /<build\b/i.test(rootXml)) {
+  if (rootXml) {
     const body = rootXml.match(/<build\b[^>]*>([\s\S]*?)<\/build>/i)?.[1] || '';
     let im;
     while ((im = RE_ITEM.exec(body))) {
@@ -560,11 +547,7 @@ async function estimateFromGeometry(zip) {
 
   const filamentRows = [];
   if (distinctColors <= 1) {
-    filamentRows.push({
-      name: 'Estimated · adjust if needed',
-      grams: totalG.toFixed(2),
-      costPerKg: settings.filamentCost || '',
-    });
+    filamentRows.push(filamentRow('Estimated · adjust if needed', totalG));
   } else {
     const totalVol = [...volByColor.values()].reduce((s, v) => s + v, 0) || 1;
     const sorted = [...volByColor.entries()].sort((a, b) => b[1] - a[1]);
@@ -574,11 +557,7 @@ async function estimateFromGeometry(zip) {
       if (share < 0.001 && grams < 0.005) return;
       const label = filamentLabels[+color] || filamentLabels[color] || null;
       const name = label ? `Est. ${label}` : `Est. filament ${idx + 1} (paint ${color})`;
-      filamentRows.push({
-        name,
-        grams: grams.toFixed(2),
-        costPerKg: settings.filamentCost || '',
-      });
+      filamentRows.push(filamentRow(name, grams));
     });
   }
 

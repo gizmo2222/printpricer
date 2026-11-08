@@ -10,7 +10,7 @@ Nothing is pushed or merged until phase 10 (`/land`).
 | 2 | Bug hunt | done | overhaul/phase-2 |
 | 3 | Tests | done | overhaul/phase-3 |
 | 4 | Security | done | overhaul/phase-4 |
-| 5 | Clean-up | todo | |
+| 5 | Clean-up | done | overhaul/phase-5 |
 | 6 | UI | todo | |
 | 7 | Simulation or game balance | todo | |
 | 8 | Research | todo | |
@@ -44,3 +44,8 @@ Nothing is pushed or merged until phase 10 (`/land`).
 - 6 finders, then a refuter per finding: 34 findings, 30 confirmed (about 22 distinct issues), 4 refuted. Fixed: stored XSS from group data in inventory, sheet and archive sinks; CSS and photo-URL injection (new `safeColor` and `safeImageSrc` in `utils.js`); 3MF ReDoS, component-DAG blow-up and zip-bomb caps; CSV formula injection; JSZip SRI; listener error callbacks and a 50-doc activity limit; hardened `firestore.rules`. Details in `docs/overhaul-findings.md`, "Phase 4 (security)". `npm test`: 662 tests, 144 suites, 661 pass, 1 todo. Rules emulator suite: 173 of 173 pass.
 - Decisions made without asking: the helpers live in `utils.js`, and `ui.js` keeps a local swatch check so it still imports nothing. The cache-bust stays at `?v=37` (still unreleased) and no app files were added, so `deploy.yml` is unchanged. No CSP was added, because it risks the print popups and auth popup. CI hardening, the dev-only grpc audit and legacy 6-character join codes are logged for the owner. Regression tests were written against the fixed code; they were not all checked to fail by reverting.
 - For phase 5 and landing: `firestore.rules` must be deployed by hand after this client is live (order in `docs/RULES-REVIEW.md`). `parser.js` now reads attributes through `attrOf` and `metadataValue`. `calc.js` `escapeText` still duplicates `escapeHtml`, which is a clean-up candidate. `archive-double-tap` is still a todo test.
+
+### Phase 5 — Clean-up
+- 6 Opus finders, then 6 Sonnet appliers run one at a time with the full suite after each; the diff was reviewed by hand. About 60 safe simplifications applied over 18 files (+174 / -259): unused imports and dead CSS gone, `escapeText` replaced by `escapeHtml`, helpers for repeated blocks (`resetGroupState`, `applyRemote`, `findProduct`, `localYm`, `filamentRow` and others). `npm test`: 662 tests, 661 pass, 1 todo, unchanged. List in `docs/overhaul-findings.md`, "Phase 5 (clean-up)".
+- Decisions made without asking: exports used only by tests were kept; no files added or deleted, so `deploy.yml` is unchanged; cache-bust stays `?v=37` (still unreleased). Anything that changes behaviour (9 small bugs) or touches many sites (fee math, print-popup shell) was logged, not applied. The Firebase 10 to 13 and JSZip 3.10.2 upgrades are logged for the owner. The old `loadActivePrinterId` note was wrong and is corrected.
+- For phase 6: html-1 (help modal says "04 Defaults"), css-7 (`tnum` off cancels tabular numbers), cloud-14 (modal shows "Live" after a listener error) and the four unused ids are UI items in the findings file. CLAUDE.md line ranges for `firebase.js`, `parser.js`, `calc.js` and `styles.css` have shifted; phase 9 refreshes the doc map.

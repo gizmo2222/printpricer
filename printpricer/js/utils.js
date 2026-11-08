@@ -1,4 +1,4 @@
-// Pure helpers — no DOM, no state.
+// Shared helpers with no app state. Most are pure; downloadFile and resizeImageToDataUrl touch the DOM.
 
 export function num(v) {
   const n = parseFloat(v);
