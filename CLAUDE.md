@@ -51,8 +51,7 @@ One file:
 node --import ./tests/setup.js --test tests/parser.test.js
 ```
 
-Expected: 662 tests, 144 suites, 661 pass and 1 todo (archive-double-tap, a known bug, see
-`docs/overhaul-findings.md`), in about 5 s. The todo test prints an assertion dump; that is expected.
+Expected: 676 tests, 147 suites, all pass, in about 5 s.
 `tests/setup.js` is preloaded via `--import`: it maps Firebase CDN imports to `tests/stubs/firebase.js`,
 strips the `?v=N` cache-bust from app imports so every test shares one module instance, installs a stub
 `JSZip`, and loads `tests/helpers/env.js` (fake `document`, `localStorage`, `requestAnimationFrame`).
@@ -265,7 +264,7 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 13-45 | `saveQuoteInFlight` 13 (dead guard, todo test), `applyFilter` 17, `rebuildMonthDropdown` 33 | |
+| 13-45 | `lastStampAt` 13 (double-tap debounce), `applyFilter` 17, `rebuildMonthDropdown` 33 | |
 | 47-135 | `renderHistory` | |
 | 137-197 | `applyEntryToSheet`, `loadFromHistory` 173, `cloneFromHistory` 182, `deleteFromHistory` 191 | |
 | 199-247 | `initArchive` | save-quote, reset, filters, CSV |
@@ -347,7 +346,7 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | Test file | Lines | Tests | Covers |
 |---|---|---|---|
 | `archive.test.js` | 217 | 13 | stamp, CSV, apply entry |
-| `archive.render.test.js` | 600 | 41 | history list, filters, print quote, todo archive-double-tap |
+| `archive.render.test.js` | 600 | 41 | history list, filters, print quote, archive-double-tap |
 | `auth-ui.test.js` | 682 | 57 | account modal, group section, busy states |
 | `calc.test.js` | 289 | 33 | `recalc`, fees, target price, callouts |
 | `filaments.test.js` | 102 | 3 | rows |

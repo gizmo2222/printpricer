@@ -114,7 +114,7 @@ export function parseGcode(text) {
   const tm = search.match(/;\s*filament_type\s*=\s*([^\r\n]+)/i);
   if (tm) types = tm[1].split(/[,;]/).map(s => s.trim()).filter(Boolean);
 
-  const fm = search.match(/;\s*(?:total\s+)?filament[\s_]used\s*\[g\]\s*=\s*([\d.,\s]+)/i)
+  const fm = search.match(/;\s*(?:total\s+)?filament[\s_](?:used|weight)\s*\[g\]\s*=\s*([\d.,\s]+)/i)
           || search.match(/;\s*filament[\s_]weight\s*[:=]\s*([\d.,\s]+)/i);
   if (fm) {
     weights = fm[1].split(',').map(s => parseFloat(s.trim()));
@@ -233,8 +233,9 @@ export async function parse3mf(file) {
     }
   }
 
-  // Strategy 4 — PrusaSlicer config (project .3mf without slicing data)
-  if (result.filaments.length === 0 || result.hours === 0) {
+  // Strategy 4 — PrusaSlicer config (project .3mf without slicing data).
+  // It only supplies the print time, so skip it once earlier strategies found one.
+  if (result.hours === 0) {
     const xml = await readByRegex(/(Slic3r|PrusaSlicer)[\w.\- ]*\.config$/i);
     if (xml !== null) {
       if (!result.hours) {
@@ -367,7 +368,7 @@ async function readPartExtruderMap(zip) {
 }
 
 async function readFilamentLabelsFromZip(zip) {
-  const labels = {};
+  const labels = Object.create(null); // keys come from the file: no prototype to read
   const paths = filePaths(zip);
   for (const path of paths) {
     if (!/(model_settings|project_settings|slice_info)\.config$/i.test(path)) continue;

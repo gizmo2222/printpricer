@@ -86,4 +86,20 @@ describe('parser security', () => {
     fakeZip({ '3D/3dmodel.model': model(CUBE(), '<item objectid="1"/>') });
     assert.ok((await parse3mf(new Uint8Array(1))).meshVolumeCm3 > 0);
   });
+
+  it('parser-13: prototype-named paint keys do not read the label map prototype', async () => {
+    const tri = (c) => `<triangle v1="0" v2="2" v3="1" paint_color="${c}"/>`;
+    const obj = '<object id="1"><mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="10" y="0" z="0"/>' +
+      '<vertex x="0" y="10" z="0"/><vertex x="0" y="0" z="10"/></vertices><triangles>' +
+      tri('constructor') + '<triangle v1="0" v2="1" v3="3" paint_color="__proto__"/>' +
+      '<triangle v1="1" v2="2" v3="3" paint_color="1"/></triangles></mesh></object>';
+    fakeZip({
+      '3D/3dmodel.model': model(obj, '<item objectid="1"/>'),
+      'Metadata/project_settings.config': '<config><filament id="1" type="PLA" color="#FF0000FF"/></config>',
+    });
+    const r = await parse3mf(new Uint8Array(1));
+    assert.ok(r.filaments.length >= 2);
+    for (const f of r.filaments) assert.ok(!/function|Object/.test(f.name), f.name);
+    assert.ok(r.filaments.some(f => /paint constructor/.test(f.name)));
+  });
 });

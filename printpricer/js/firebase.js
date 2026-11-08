@@ -50,7 +50,12 @@ if (CLOUD_ENABLED) {
 
 function withGen(fn) {
   const gen = state.syncGen;
-  const debouncedFn = rafDebounce(fn);
+  // Re-check when the debounced render runs: a group switch can land between
+  // the snapshot arriving and the next animation frame (cloud-13).
+  const debouncedFn = rafDebounce((...args) => {
+    if (gen !== state.syncGen) return;
+    fn(...args);
+  });
   return (...args) => {
     if (gen !== state.syncGen) return; // stale listener — group changed
     debouncedFn(...args);
@@ -390,15 +395,36 @@ export async function leaveGroup() {
   if (state.groupDoc?.ownerUid === state.user.uid) {
     throw new Error('You own this group, so you can’t leave it: there is no way to hand it over yet. Members can leave at any time.');
   }
-  await logActivity(`left the group`);
   const gid = state.groupId;
-  const batch = fb.writeBatch(fb.db);
-  batch.update(fb.doc(fb.db, 'groups', gid), {
-    members: fb.arrayRemove(state.user.uid),
-    [`memberEmails.${state.user.uid}`]: fb.deleteField(),
-  });
-  batch.set(fb.doc(fb.db, 'users', state.user.uid), { currentGroupId: null, joinCode: fb.deleteField() }, { merge: true });
-  await batch.commit();
+  const leaveBatch = (withActivity) => {
+    const batch = fb.writeBatch(fb.db);
+    batch.update(fb.doc(fb.db, 'groups', gid), {
+      members: fb.arrayRemove(state.user.uid),
+      [`memberEmails.${state.user.uid}`]: fb.deleteField(),
+    });
+    batch.set(fb.doc(fb.db, 'users', state.user.uid), { currentGroupId: null, joinCode: fb.deleteField() }, { merge: true });
+    // cloud-15: the activity create rule needs isMember, which reads the group doc
+    // as it was before the batch, and a separate write after commit would be
+    // rejected. So the entry goes in the same batch: it lands only if the leave does.
+    if (withActivity) {
+      batch.set(fb.doc(fb.collection(fb.db, 'groups', gid, 'activity')), {
+        uid: state.user.uid,
+        email: state.user.email || '',
+        action: 'left the group',
+        timestamp: Date.now(),
+      });
+    }
+    return batch.commit();
+  };
+  const withActivity = isInCloudMode();
+  try {
+    await leaveBatch(withActivity);
+  } catch (e) {
+    // The activity entry is best-effort: if the rules refuse it (e.g. a skewed
+    // clock fails the timestamp window), leave without it rather than not at all.
+    if (!withActivity || e?.code !== 'permission-denied') throw e;
+    await leaveBatch(false);
+  }
   clearListeners();
   resetGroupState();
   refreshGroupUI();

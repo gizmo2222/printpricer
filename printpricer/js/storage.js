@@ -118,12 +118,17 @@ async function pushDiff(collectionName, before, after) {
     }
   }
   const results = await Promise.allSettled(jobs.map(j => j.p));
-  let firstErr = null;
+  let anyFailed = false;
+  let firstErr;
   results.forEach((r, i) => {
     if (r.status === 'fulfilled') failed.delete(jobs[i].id);
-    else { failed.add(jobs[i].id); firstErr = firstErr || r.reason; }
+    else {
+      failed.add(jobs[i].id);
+      if (!anyFailed) firstErr = r.reason; // may be falsy (undefined, null, 0, '')
+      anyFailed = true;
+    }
   });
-  if (firstErr) throw firstErr;
+  if (anyFailed) throw firstErr;
 }
 
 // Save a collection: localStorage write + diff push to Firestore.

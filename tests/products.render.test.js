@@ -163,6 +163,19 @@ describe('renderProducts', () => {
     assert.match(items[2].innerHTML, /spool-swatch/);
   });
 
+  it('products-10: photo count ignores photos safeImageSrc rejects', () => {
+    setupGrid();
+    putProducts([
+      { id: 1, name: 'A', photos: ['data:image/png;base64,a', 'javascript:alert(1)', 'data:image/png;base64,c'] },
+      { id: 2, name: 'B', photos: ['data:image/png;base64,a', 'javascript:alert(1)'] },
+    ]);
+    renderProducts();
+    assert.match(items[0].innerHTML, /\(2 photos\)/);
+    assert.match(items[0].innerHTML, /photo-count" aria-hidden="true">2</);
+    assert.match(items[1].innerHTML, /\(1 photo\)/);
+    assert.doesNotMatch(items[1].innerHTML, /photo-count/);
+  });
+
   it('marks the card being edited', () => {
     setupGrid();
     putProducts([{ id: 1, name: 'A' }, { id: 2, name: 'B' }]);
@@ -679,6 +692,14 @@ describe('exportProductsCsv', () => {
     assert.equal(anchors[0].href, 'blob:fake');
     assert.match(anchors[0].download, /^printpricer-products-\d{4}-\d{2}-\d{2}\.csv$/);
     assert.equal(toastText(), `Exported 2 products to ${anchors[0].download}`);
+  });
+
+  it('products-9: filename date is local time, not UTC', async () => {
+    putProducts([{ id: 1, name: 'A' }]);
+    const now = new Date(2026, 0, 5, 23, 30);
+    mock.timers.enable({ apis: ['Date'], now });
+    try { await fire('export-products-csv', 'click'); } finally { mock.timers.reset(); }
+    assert.equal(anchors[0].download, 'printpricer-products-2026-01-05.csv');
   });
 
   it('uses singular wording for one product', async () => {

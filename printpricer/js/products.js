@@ -127,7 +127,7 @@ export function renderProducts() {
     // The wrap carries the aria-label so screen readers announce
     // "Product photo (3 photos)" rather than naked count digit.
     const firstPhoto = safeImageSrc((Array.isArray(p.photos) && p.photos[0]) || p.photo || '');
-    const photoCount = Array.isArray(p.photos) ? p.photos.length : (p.photo ? 1 : 0);
+    const photoCount = Array.isArray(p.photos) ? p.photos.filter(x => safeImageSrc(x)).length : (safeImageSrc(p.photo || '') ? 1 : 0);
     const photoAria  = photoCount > 1 ? `${photoCount} photos` : '1 photo';
     const thumbHtml = firstPhoto
       ? `<div class="product-photo-thumb-wrap" role="img" aria-label="Product photo (${photoAria})"><img class="product-photo-thumb" src="${escapeHtml(firstPhoto)}" alt="">${photoCount > 1 ? `<span class="photo-count" aria-hidden="true">${photoCount}</span>` : ''}</div>`
@@ -357,22 +357,29 @@ export function computeProductTotals(p) {
 // Inputs are the workspace `settings` and the product's `printerId` (which
 // supplies wattage and hourly rate). Falls back to zero on missing printer
 // so the breakdown still renders something sensible.
+// Same clamp as calc.js: user-entered magnitudes can never be negative.
+const pos = v => Math.max(0, num(v));
+
 export function computeProductBreakdown(p) {
   const printer = loadPrinters().find(x => String(x.id) === String(p.printerId));
   const watts        = printer ? num(printer.watts)       : 0;
   const hourlyRate   = printer ? num(printer.hourlyRate)  : 0;
-  const hours        = num(p.hours);
+  const hours        = pos(p.hours);
   const kwh          = num(settings.kwh);
   const laborRate    = num(settings.laborRate);
   const failurePct   = num(settings.failurePct);
   const marginPct    = num(settings.marginPct);
 
-  const t = computeProductTotals(p);
+  const filGrams = (p.filaments || []).reduce((s, f) => s + pos(f.grams), 0);
+  const filCost  = (p.filaments || []).reduce((s, f) => s + (pos(f.grams) / 1000) * pos(f.costPerKg), 0);
+  const bomItems = p.bom || [];
+  const bomCost  = bomItems.reduce((s, b) => s + pos(b.qty) * pos(b.unitCost), 0);
+  const t = { filGrams, filCost, bomCost, bomCount: bomItems.length };
   const electricity   = (watts / 1000) * hours * kwh;
   const timeCost      = hours * hourlyRate;
-  const laborCost     = (num(p.laborMinutes) / 60) * laborRate;
-  const packagingCost = num(p.packagingCost);
-  const shippingCost  = num(p.shippingCost);
+  const laborCost     = (pos(p.laborMinutes) / 60) * laborRate;
+  const packagingCost = pos(p.packagingCost);
+  const shippingCost  = pos(p.shippingCost);
 
   const subtotal      = t.filCost + electricity + timeCost + laborCost + packagingCost + t.bomCost;
   const failureAmt    = subtotal * (failurePct / 100);
@@ -834,6 +841,10 @@ ${bizHeader}
 
 // ---------- export catalog as CSV ----------
 
+function localYmd(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
 function exportProductsCsv() {
   const all = loadProducts();
   if (!all.length) { toast('Catalog is empty', true); return; }
@@ -863,7 +874,7 @@ function exportProductsCsv() {
     'labor_minutes','packaging','shipping','bom_count','bom_total','bom_items',
   ];
   const csv = toCsv(rows, cols);
-  const filename = `printpricer-products-${new Date().toISOString().slice(0, 10)}.csv`;
+  const filename = `printpricer-products-${localYmd(new Date())}.csv`;
   downloadFile(filename, csv, 'text/csv;charset=utf-8');
   toast(`Exported ${rows.length} product${rows.length !== 1 ? 's' : ''} to ${filename}`);
 }

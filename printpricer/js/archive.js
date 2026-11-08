@@ -10,7 +10,9 @@ import { recalc } from './calc.js?v=38';
 import { logActivity } from './firebase.js?v=38';
 import { clearEditingMode } from './products.js?v=38';
 
-let saveQuoteInFlight = false; // double-tap guard
+let lastStampAt = 0; // double-tap guard: taps within STAMP_DEBOUNCE_MS of the last stamp are ignored
+let lastEntryId = 0; // keeps archive ids unique even within one millisecond
+const STAMP_DEBOUNCE_MS = 700;
 const FILTER_THRESHOLD = 10;
 const filter = { search: '', month: '', sort: 'date-desc' };
 
@@ -197,6 +199,7 @@ function deleteFromHistory(id) {
 }
 
 export function initArchive() {
+  lastStampAt = 0;
   document.getElementById('save-quote').addEventListener('click', stampAndArchive);
   document.getElementById('reset-quote').addEventListener('click', () => {
     document.getElementById('print-name').value = '';
@@ -247,8 +250,9 @@ export function initArchive() {
 }
 
 async function stampAndArchive() {
-  if (saveQuoteInFlight) return;
-  saveQuoteInFlight = true;
+  const nowMs = Date.now();
+  if (nowMs - lastStampAt < STAMP_DEBOUNCE_MS) return;
+  lastStampAt = nowMs;
   const btn = document.getElementById('save-quote');
   btn.disabled = true;
   btn.classList.add('busy');
@@ -271,8 +275,11 @@ async function stampAndArchive() {
     }
     const name = document.getElementById('print-name').value.trim() || 'Untitled print';
     const totalGrams = filaments.reduce((s, f) => s + Math.max(0, num(f.grams)), 0);
+    const existing = loadHistory();
+    const id = Math.max(Date.now(), lastEntryId + 1, ...existing.map(x => Number(x.id) || 0).map(n => n + 1));
+    lastEntryId = id;
     const entry = {
-      id: Date.now(),
+      id,
       name,
       date: new Date().toISOString(),
       hours: result.hours,
@@ -375,7 +382,6 @@ async function stampAndArchive() {
     // Exit edit mode so subsequent edits don't accidentally hit Update product.
     clearEditingMode();
   } finally {
-    saveQuoteInFlight = false;
     btn.disabled = false;
     btn.classList.remove('busy');
   }

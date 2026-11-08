@@ -282,3 +282,27 @@ describe('parse3mf: bad input', () => {
     }
   });
 });
+
+describe('parser-12', () => {
+  it('parser-12: reads "; total filament weight [g] =" headers', () => {
+    const r = parseGcode(['; estimated printing time (normal mode) = 1h 0m 0s', '; total filament weight [g] = 7.5', ''].join('\n'));
+    assert.deepEqual(rows(r.filaments), [{ name: '', grams: '7.50' }]);
+    const r2 = parseGcode('; filament_used[g] = 3.0'.concat('\n'));
+    assert.deepEqual(rows(r2.filaments), [{ name: '', grams: '3.00' }]);
+  });
+
+  it('parser-12: Prusa config is not read when an earlier strategy found the time', async () => {
+    const saved = globalThis.JSZip;
+    const reads = [];
+    const files = {
+      'Metadata/plate_1.json': { dir: false, async: async () => JSON.stringify({ prediction: 7200, filament_use_g: [5] }) },
+      'Metadata/Slic3r_PE.config': { dir: false, async: async () => { reads.push('cfg'); return '<config><metadata type="project" key="estimated_printing_time" value="9h"/></config>'; } },
+    };
+    globalThis.JSZip = { loadAsync: async () => ({ files, file: (p) => files[p] || null }) };
+    try {
+      const r = await parse3mf(new Uint8Array(1));
+      assert.equal(r.hours, 2);
+      assert.deepEqual(reads, []);
+    } finally { globalThis.JSZip = saved; }
+  });
+});

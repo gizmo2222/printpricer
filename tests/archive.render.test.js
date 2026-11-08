@@ -508,13 +508,29 @@ describe('stampAndArchive', () => {
     assert.equal(toastEl().textContent, 'Stamp undone');
   });
 
-  it('ignores a second tap while a stamp is in flight', { todo: 'bug: saveQuoteInFlight guard is dead code (no await in stampAndArchive), so a double tap archives twice' }, async () => {
+  it('archive-double-tap: ignores a second tap while a stamp is in flight', async () => {
     wire();
     seedSheet();
     const p1 = fire('save-quote', 'click');
     const p2 = fire('save-quote', 'click');
     await Promise.all([p1, p2]);
     assert.equal(history().length, 1);
+  });
+
+  it('archive-double-tap: ids stay unique when entries share a millisecond', async () => {
+    const realNow = Date.now;
+    Date.now = () => 1700000000000;
+    try {
+      wire();
+      seedSheet();
+      await fire('save-quote', 'click');
+      wire();
+      seedSheet();
+      await fire('save-quote', 'click');
+    } finally { Date.now = realNow; }
+    const ids = history().map(h => h.id);
+    assert.equal(ids.length, 2);
+    assert.notEqual(ids[0], ids[1]);
   });
 
   it('leaves product edit mode after stamping', async () => {

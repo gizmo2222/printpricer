@@ -270,6 +270,22 @@ describe('pushDiff failures', () => {
     assert.equal(state.pending.spools, 0);
   });
 
+  for (const [label, reason] of [['undefined', undefined], ['null', null], ['zero', 0], ['empty string', '']]) {
+    it(`pushDiff-falsy: a push rejected with ${label} still toasts and is retried`, async () => {
+      enterCloudMode();
+      setImpl = () => Promise.reject(reason);
+      saveSpools([{ id: 31 }]);
+      await tick();
+      assert.equal(el('toast').textContent, 'Saved in this browser, but could not sync spools to your group.');
+      assert.equal(state.pending.spools, 0);
+      sets.length = 0;
+      setImpl = async () => {};
+      saveSpools([{ id: 31 }]);
+      await tick();
+      assert.deepEqual(sets.map(s => s.path), ['groups/g1/spools/31']);
+    });
+  }
+
   it('sums pending counts across kinds for the sync indicator', async () => {
     enterCloudMode();
     let release;

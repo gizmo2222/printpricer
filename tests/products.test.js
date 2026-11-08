@@ -224,3 +224,25 @@ describe('saveEstimateAsProduct', () => {
     assert.equal(JSON.parse(localStorage.getItem(PRODUCTS_KEY))[0].sellPrice, '12.5');
   });
 });
+
+describe('core-15 / products-8: negative stored values clamp like recalc', () => {
+  it('core-15: breakdown matches recalc for negative inputs', () => {
+    setPrinters([{ id: 3, name: 'X1C', watts: '150', hourlyRate: '1.2' }]);
+    Object.assign(settings, { kwh: '0.3', laborRate: '30', failurePct: '10', marginPct: '40', marketplacePreset: 'none' });
+    const product = {
+      printerId: 3, hours: -2,
+      filaments: [{ grams: '-100', costPerKg: '25' }, { grams: '50', costPerKg: '-20' }],
+      laborMinutes: -30, packagingCost: '-1', shippingCost: '-4',
+      bom: [{ qty: '-3', unitCost: '2' }, { qty: '2', unitCost: '-1' }],
+    };
+    const b = computeProductBreakdown(product);
+    assert.equal(b.filCost, 0);
+    assert.equal(b.filGrams, 50);
+    assert.equal(b.bomCost, 0);
+    assert.equal(b.hours, 0);
+    assert.equal(b.laborCost, 0);
+    assert.equal(b.packagingCost, 0);
+    assert.equal(b.shippingCost, 0);
+    assert.equal(b.total, 0);
+  });
+});

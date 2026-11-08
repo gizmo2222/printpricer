@@ -397,6 +397,7 @@ describe('leaveGroup', () => {
     state.user = { uid: 'u2', email: 'm@x.io' };
     await subscribeToGroup('g1');
     state.groupDoc = { ownerUid: 'u1' }; state.members = [{ uid: 'u2' }];
+    fb.doc = (_db, ...p) => p.length ? p.join('/') : 'groups/g1/activity/new';
     const ops = []; let committed = 0;
     fb.writeBatch = () => ({
       update: (r, d) => ops.push(['update', r, d]),
@@ -407,11 +408,13 @@ describe('leaveGroup', () => {
     fb.deleteField = () => 'DEL';
     fb.addDoc = async (c, d) => writes.push([c, d.action]);
     await leaveGroup();
-    assert.deepEqual(writes, [['groups/g1/activity', 'left the group']]);
-    assert.deepEqual(ops, [
+    assert.deepEqual(writes, []);
+    assert.equal(ops.length, 3);
+    assert.deepEqual(ops.slice(0, 2), [
       ['update', 'groups/g1', { members: { remove: 'u2' }, 'memberEmails.u2': 'DEL' }],
       ['set', 'users/u2', { currentGroupId: null, joinCode: 'DEL' }, { merge: true }],
     ]);
+    assert.equal(ops[2][2].action, 'left the group');
     assert.equal(committed, 1);
     assert.ok(unsubs.every(u => u.calls === 1));
     assert.equal(state.groupId, null);
@@ -423,9 +426,43 @@ describe('leaveGroup', () => {
     state.user = { uid: 'u2' }; state.groupId = 'g1'; state.groupDoc = { ownerUid: 'u1' };
     fb.writeBatch = () => ({ update() {}, set() {}, commit: async () => { throw new Error('offline'); } });
     fb.arrayRemove = x => x; fb.deleteField = () => 'DEL';
-    fb.addDoc = async () => {};
+    fb.addDoc = async () => { writes.push('addDoc'); };
     await assert.rejects(leaveGroup(), /offline/);
     assert.equal(state.groupId, 'g1');
+  });
+
+  it('cloud-15: a refused activity entry retries the leave without it', async () => {
+    state.user = { uid: 'u2', email: 'm@x.io' };
+    await subscribeToGroup('g1');
+    state.groupDoc = { ownerUid: 'u1' }; state.members = [{ uid: 'u2' }];
+    fb.doc = (_db, ...p) => p.length ? p.join('/') : 'groups/g1/activity/new';
+    const batches = [];
+    fb.writeBatch = () => {
+      const ops = []; batches.push(ops);
+      return {
+        update: (r, d) => ops.push(['update', r]),
+        set: (r, d) => ops.push(['set', r, d.action]),
+        commit: async () => {
+          if (ops.some(o => o[2] === 'left the group')) throw { code: 'permission-denied' };
+        },
+      };
+    };
+    fb.arrayRemove = x => x; fb.deleteField = () => 'DEL';
+    await leaveGroup();
+    assert.equal(batches.length, 2);
+    assert.equal(batches[0].length, 3);
+    assert.equal(batches[1].length, 2);
+    assert.equal(state.groupId, null);
+  });
+
+  it('cloud-15: a failed leave does not log an activity entry', async () => {
+    state.user = { uid: 'u2' }; state.groupId = 'g1'; state.groupDoc = { ownerUid: 'u1' };
+    fb.doc = (_db, ...p) => p.join('/');
+    fb.writeBatch = () => ({ update() {}, set() {}, commit: async () => { throw new Error('offline'); } });
+    fb.arrayRemove = x => x; fb.deleteField = () => 'DEL';
+    fb.addDoc = async () => { writes.push('addDoc'); };
+    await assert.rejects(leaveGroup(), /offline/);
+    assert.deepEqual(writes, []);
   });
 });
 
@@ -530,6 +567,20 @@ describe('mutation pass: stale snapshot after enqueue', () => {
     last('groups/g1')(docSnap({ name: 'Late', members: ['u1'] }));
     state.syncGen++; // group changed after the snapshot was queued, before it ran
     await tick();
+    assert.equal(el('account-who').textContent, 'untouched');
+  });
+});
+
+describe('cloud-13: generation re-checked when the debounced render runs', () => {
+  it('a snapshot queued before a group switch is dropped at the rAF', async () => {
+    state.user = { uid: 'u1', email: 'me@x.io' };
+    await subscribeToGroup('g1');
+    const queued = [];
+    globalThis.requestAnimationFrame = cb => queued.push(cb);
+    el('account-who').textContent = 'untouched';
+    last('groups/g1')(docSnap({ name: 'Late', members: ['u1'] }));
+    state.syncGen++;
+    queued.forEach(cb => cb());
     assert.equal(el('account-who').textContent, 'untouched');
   });
 });
