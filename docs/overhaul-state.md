@@ -12,7 +12,7 @@ Nothing is pushed or merged until phase 10 (`/land`).
 | 4 | Security | done | overhaul/phase-4 |
 | 5 | Clean-up | done | overhaul/phase-5 |
 | 6 | UI | done | overhaul/phase-6 |
-| 7 | Simulation or game balance | todo | |
+| 7 | Simulation or game balance | skipped | (not applicable) |
 | 8 | Research | todo | |
 | 9 | Wrap-up | todo | |
 | 10 | Land | todo | |
@@ -60,3 +60,7 @@ Nothing is pushed or merged until phase 10 (`/land`).
   - No files were added, so `deploy.yml` is unchanged.
   - Cache-bust bumped to `?v=38`. CLAUDE.md still says 36, so phase 9 must refresh it.
 - For phase 7+: phase 7 is skipped (not a simulation). Deferred UI items (inline styles, lazy SDK load, modulepreload, photo decode) are in the findings file. The CLAUDE.md line ranges for `index.html`, `styles.css`, `ui.js`, `auth-ui.js` and `firebase.js` have shifted again.
+
+### Phase 7 — Simulation or game balance
+- Skipped by the orchestrator, as phase 1 recorded: printpricer is a pricing calculator with no simulation, game loop or balance to tune.
+- Marked on `overhaul/phase-6`; phase 8 cuts `overhaul/phase-8` from `overhaul/phase-6`.
