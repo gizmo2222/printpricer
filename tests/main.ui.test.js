@@ -188,7 +188,7 @@ describe('notes, target price and add-ons', () => {
 });
 
 describe('photos', () => {
-  const photos3 = () => { addons.photos = ['data:a', 'data:b', 'data:c']; };
+  const photos3 = () => { addons.photos = ['data:image/png;base64,a', 'data:image/png;base64,b', 'data:image/png;base64,c']; };
   async function render() { await Promise.all(docHandlers('photo:render').map(h => h())); }
 
   it('renders thumbnails, primary badge, aria labels and add cell', async () => {
@@ -200,7 +200,7 @@ describe('photos', () => {
     assert.match(h, /Primary photo \(catalog thumbnail\) .{1,3} photo 1 of 3/);
     assert.match(h, /Photo 3 of 3/);
     assert.match(h, /id="photo-add-btn"/);
-    assert.match(h, /src="data:b"/);
+    assert.match(h, /src="data:image\/png;base64,b"/);
     assert.equal(photoRow.getAttribute('role'), 'list');
   });
   it('first cell has move-left disabled, last has move-right disabled', async () => {
@@ -241,21 +241,21 @@ describe('photos', () => {
   it('remove button deletes that photo and re-renders', async () => {
     photos3();
     await fire('photo-row', 'click', { target: target({ '[data-photo-remove]': { dataset: { photoRemove: '1' } } }) });
-    assert.deepEqual(addons.photos, ['data:a', 'data:c']);
+    assert.deepEqual(addons.photos, ['data:image/png;base64,a', 'data:image/png;base64,c']);
     assert.equal((photoRow.innerHTML.match(/class="photo-cell/g) || []).length, 2);
   });
   it('move-right and move-left buttons reorder', async () => {
     photos3();
     await fire('photo-row', 'click', { target: target({ '[data-photo-move-right]': { dataset: { photoMoveRight: '0' }, getAttribute: () => null } }) });
-    assert.deepEqual(addons.photos, ['data:b', 'data:a', 'data:c']);
+    assert.deepEqual(addons.photos, ['data:image/png;base64,b', 'data:image/png;base64,a', 'data:image/png;base64,c']);
     await fire('photo-row', 'click', { target: target({ '[data-photo-move-left]': { dataset: { photoMoveLeft: '2' }, getAttribute: () => null } }) });
-    assert.deepEqual(addons.photos, ['data:b', 'data:c', 'data:a']);
+    assert.deepEqual(addons.photos, ['data:image/png;base64,b', 'data:image/png;base64,c', 'data:image/png;base64,a']);
   });
   it('disabled move buttons and out-of-range moves leave order alone', async () => {
     photos3();
     await fire('photo-row', 'click', { target: target({ '[data-photo-move-left]': { dataset: { photoMoveLeft: '0' }, getAttribute: () => 'true' } }) });
     await fire('photo-row', 'click', { target: target({ '[data-photo-move-right]': { dataset: { photoMoveRight: '2' }, getAttribute: () => null } }) });
-    assert.deepEqual(addons.photos, ['data:a', 'data:b', 'data:c']);
+    assert.deepEqual(addons.photos, ['data:image/png;base64,a', 'data:image/png;base64,b', 'data:image/png;base64,c']);
   });
   it('the add cell opens the file picker', async () => {
     let clicked = 0;
@@ -295,7 +295,7 @@ describe('photos', () => {
     await fire('photo-row', 'dragleave', { target: target({ '.photo-cell': c2 }) });
     assert.equal(c2.classList.has('drag-over'), false);
     await fire('photo-row', 'drop', { target: target({ '.photo-cell': c2 }) });
-    assert.deepEqual(addons.photos, ['data:b', 'data:c', 'data:a']);
+    assert.deepEqual(addons.photos, ['data:image/png;base64,b', 'data:image/png;base64,c', 'data:image/png;base64,a']);
   });
   it('dragover on the dragged cell itself adds no highlight', async () => {
     photos3();
@@ -310,9 +310,9 @@ describe('photos', () => {
     photos3();
     await fire('photo-row', 'dragstart', { target: target({ '.photo-cell': cell(0) }), dataTransfer: { setData() {} } });
     await fire('photo-row', 'drop', { target: target({ '.photo-cell': cell(2) }) });
-    assert.deepEqual(addons.photos, ['data:b', 'data:c', 'data:a']);
+    assert.deepEqual(addons.photos, ['data:image/png;base64,b', 'data:image/png;base64,c', 'data:image/png;base64,a']);
     await fire('photo-row', 'drop', { target: target({ '.photo-cell': cell(2) }) });
-    assert.deepEqual(addons.photos, ['data:b', 'data:c', 'data:a']);
+    assert.deepEqual(addons.photos, ['data:image/png;base64,b', 'data:image/png;base64,c', 'data:image/png;base64,a']);
   });
   it('dragend clears the dragging class and a later drop is a no-op', async () => {
     photos3();
@@ -322,7 +322,7 @@ describe('photos', () => {
     await fire('photo-row', 'dragend', { target: target({ '.photo-cell': c0 }) });
     assert.equal(c0.classList.has('dragging'), false);
     await fire('photo-row', 'drop', { target: target({ '.photo-cell': cell(2) }) });
-    assert.deepEqual(addons.photos, ['data:a', 'data:b', 'data:c']);
+    assert.deepEqual(addons.photos, ['data:image/png;base64,a', 'data:image/png;base64,b', 'data:image/png;base64,c']);
   });
   it('dragstart on an overlay button is cancelled', async () => {
     let prevented = false;
@@ -335,10 +335,10 @@ describe('photos', () => {
     photos3();
     await fire('photo-row', 'dragstart', { target: target({ '.photo-cell': cell(1) }), dataTransfer: { setData() {} } });
     await fire('photo-row', 'drop', { target: target({ '.photo-cell': cell(1) }) });
-    assert.deepEqual(addons.photos, ['data:a', 'data:b', 'data:c']);
+    assert.deepEqual(addons.photos, ['data:image/png;base64,a', 'data:image/png;base64,b', 'data:image/png;base64,c']);
     // the drag is still live after a same-cell drop, so a drop elsewhere moves it
     await fire('photo-row', 'drop', { target: target({ '.photo-cell': cell(2) }) });
-    assert.deepEqual(addons.photos, ['data:a', 'data:c', 'data:b']);
+    assert.deepEqual(addons.photos, ['data:image/png;base64,a', 'data:image/png;base64,c', 'data:image/png;base64,b']);
     await fire('photo-row', 'dragend', { target: target({}) });
   });
 });

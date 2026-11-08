@@ -215,3 +215,17 @@ Then, in the real app after publishing:
 - A group made before this change still accepts its 6-char code.
 
 Those real-app checks still need doing; they need two or three real accounts. The emulator suite already covers the multi-doc batches end to end.
+
+## Phase 4 (overhaul) changes
+
+Rule changes in `firestore.rules`, each with emulator tests in `rules-tests/rules.test.js` (describe `phase 4 hardening`):
+
+- rules-leaving-1: `leaving()` also requires `members.size() == old size - 1`, so a departing member cannot write `[owner, owner, ...]`. `joining()` and `ownerUpdate()` cap `members` at 50.
+- xss-docid-1: new docs in `spools`, `printers`, `products`, `archive` need an id matching `^[A-Za-z0-9_-]{1,64}$` (the client writes `Date.now()` digits). Updates of existing docs are not id-checked. In `validArchive`, an `id` key, when present, must be a number (legacy docs only; the client strips it).
+- css-inject-color-8: spool `color` must be empty or `#` plus 3-8 hex digits. The colour picker only writes `#rrggbb`. A legacy non-hex colour already stored can be kept unchanged on update (so deducting grams from a legacy spool still works), but cannot be set or changed to non-hex.
+- dos-activity-1: activity `timestamp` must be within 5 minutes of server time (no backdating).
+- rules-photos-1: product legacy `photo` must be empty or start with `data:image/`. Not fixed in the rules: `products.photos` and `archive.addons.photos` list items (the rules language cannot cheaply check each item); the client filters them with `safeImageSrc`.
+
+Deploy order: deploy these rules after the client from this branch is live. They are not strictly unsafe to deploy first for ordinary use (the old client writes Date.now() ids, hex colours and current timestamps), but the old client was not verified against a legacy non-hex colour change or a product `photo` that is not a data URL, and those writes would now be rejected.
+
+Not fixed (owner decision): joincode-legacy-1. Legacy 3-3 join codes stay valid until the owner rotates the code. Dropping them needs an owner prompt or an auto-rotate.

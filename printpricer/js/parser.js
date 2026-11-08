@@ -12,12 +12,51 @@ import { parseTimeStr } from './utils.js?v=37';
 
 // ---------- regex literals (module-scope so they aren't re-compiled) ----------
 
-const RE_OBJECT       = /<object\b[^>]*\bid\s*=\s*"([^"]+)"[^>]*>([\s\S]*?)<\/object>/gi;
-const RE_VERTEX       = /<vertex\b[^>]*\bx\s*=\s*"([^"]+)"[^>]*\by\s*=\s*"([^"]+)"[^>]*\bz\s*=\s*"([^"]+)"/gi;
+// Attribute-bearing tags are matched as a whole tag first, then each attribute is
+// pulled from the captured string with its own simple regex (no overlapping runs).
+const RE_OBJECT       = /<object\b([^>]*)>([\s\S]*?)<\/object>/gi;
+const RE_VERTEX       = /<vertex\b([^>]*)>/gi;
+const RE_METADATA     = /<metadata\b([^>]*)>/gi;
 const RE_TRIANGLE_FULL = /<triangle\b([^>]*?)\/?>/gi;
 const RE_FILAMENT_TAG = /<filament\b[^>]*?>/gi;
 const RE_PLATE        = /<plate\b[^>]*>([\s\S]*?)<\/plate>/gi;
-const RE_PART_BLOCK   = /<(part|object)\b[^>]*\bid\s*=\s*"([^"]+)"[^>]*>([\s\S]*?)<\/\1>/gi;
+const RE_PART_BLOCK   = /<(part|object)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
+
+// Limits against hostile 3MFs. Zip sizes are the declared uncompressed size;
+// an unknown size is allowed.
+const MAX_GCODE_BYTES = 256 * 1024 * 1024;
+const MAX_XML_BYTES   = 64 * 1024 * 1024;
+const MAX_PLACEMENTS  = 20000;
+
+const ATTR_RE = new Map(); // one compiled regex per attribute name
+const attrOf = (attrs, name) => {
+  let re = ATTR_RE.get(name);
+  if (!re) ATTR_RE.set(name, re = new RegExp('\\b' + name + '\\s*=\\s*"([^"]+)"', 'i'));
+  return attrs.match(re)?.[1];
+};
+
+// Value of the first <metadata> tag whose key matches keyRe and that has a value.
+function metadataValue(body, keyRe) {
+  let m, out;
+  RE_METADATA.lastIndex = 0;
+  while ((m = RE_METADATA.exec(body))) {
+    const k = attrOf(m[1], 'key');
+    if (k === undefined || !keyRe.test(k)) continue;
+    const v = attrOf(m[1], 'value');
+    if (v !== undefined) { out = v; break; }
+  }
+  RE_METADATA.lastIndex = 0;
+  return out;
+}
+
+async function readEntry(zip, path, cap) {
+  const f = zip.file(path);
+  const size = f && f._data && f._data.uncompressedSize;
+  if (typeof size === 'number' && size > cap) {
+    throw new Error('3MF entry ' + path + ' is too large to read.');
+  }
+  return f.async('string');
+}
 const RE_COMPONENT    = /<component\b([^>]*?)\/?>/gi;
 const RE_ITEM         = /<item\b([^>]*?)\/?>/gi;
 
@@ -133,7 +172,7 @@ export async function parse3mf(file) {
 
   async function readByRegex(re) {
     const path = paths.find(p => re.test(p));
-    return path ? { path, text: await zip.file(path).async('string') } : null;
+    return path ? { path, text: await readEntry(zip, path, /\.gcode$/i.test(path) ? MAX_GCODE_BYTES : MAX_XML_BYTES) } : null;
   }
 
   // Strategy 1 — slice_info.config (Bambu / Orca sliced 3MFs)
@@ -194,7 +233,7 @@ export async function parse3mf(file) {
   if (result.filaments.length === 0 || !result.hours) {
     const gcodePath = paths.find(p => /\.gcode$/i.test(p));
     if (gcodePath) {
-      const text = await zip.file(gcodePath).async('string');
+      const text = await readEntry(zip, gcodePath, MAX_GCODE_BYTES);
       const g = parseGcode(text);
       if (!result.hours && g.hours) result.hours = g.hours;
       if (result.filaments.length === 0 && g.filaments.length) result.filaments = g.filaments;
@@ -246,10 +285,9 @@ export async function parse3mf(file) {
 
 function parsePlateBody(body) {
   const plate = { hours: 0, filaments: [] };
-  const pred = body.match(/<metadata\b[^>]*\bkey\s*=\s*"prediction"[^>]*\bvalue\s*=\s*"([^"]+)"/i)
-            || body.match(/<metadata\b[^>]*\bvalue\s*=\s*"([^"]+)"[^>]*\bkey\s*=\s*"prediction"/i);
-  if (pred) {
-    const v = parseFloat(pred[1]);
+  const pred = metadataValue(body, /^prediction$/i);
+  if (pred !== undefined) {
+    const v = parseFloat(pred);
     if (isFinite(v)) plate.hours = v / 3600;
   }
   const filTags = body.match(RE_FILAMENT_TAG) || [];
@@ -317,23 +355,25 @@ async function readPartExtruderMap(zip) {
   const cfgPath = paths.find(p => /model_settings\.config$/i.test(p));
   if (!cfgPath) return map;
   let xml;
-  try { xml = await zip.file(cfgPath).async('string'); }
+  try { xml = await readEntry(zip, cfgPath, MAX_XML_BYTES); }
   catch { return map; }
   // Bambu nests <part> blocks inside <object>. Read the parts first so they
   // win, then each object with its parts cut out, so an object's own
   // extruder never comes from its first part.
   const extruderOf = (body) =>
-    body.match(/<metadata\b[^>]*\bkey\s*=\s*"(?:extruder|filament)"[^>]*\bvalue\s*=\s*"([^"]+)"/i)?.[1].trim();
+    metadataValue(body, /^(?:extruder|filament)$/i)?.trim();
   let bm;
-  const partRe = /<part\b[^>]*\bid\s*=\s*"([^"]+)"[^>]*>([\s\S]*?)<\/part>/gi;
+  const partRe = /<part\b([^>]*)>([\s\S]*?)<\/part>/gi;
   while ((bm = partRe.exec(xml))) {
-    const ex = extruderOf(bm[2]);
-    if (ex) map.set(bm[1], ex);
+    const id = attrOf(bm[1], 'id');
+    const ex = id && extruderOf(bm[2]);
+    if (ex) map.set(id, ex);
   }
   const objectsOnly = xml.replace(/<part\b[^>]*>[\s\S]*?<\/part>/gi, '');
   while ((bm = RE_PART_BLOCK.exec(objectsOnly))) {
-    const ex = extruderOf(bm[3]);
-    if (ex && !map.has(bm[2])) map.set(bm[2], ex);
+    const id = attrOf(bm[2], 'id');
+    const ex = id && extruderOf(bm[3]);
+    if (ex && !map.has(id)) map.set(id, ex);
   }
   RE_PART_BLOCK.lastIndex = 0;
   return map;
@@ -345,7 +385,7 @@ async function readFilamentLabelsFromZip(zip) {
   for (const path of paths) {
     if (!/(model_settings|project_settings|slice_info)\.config$/i.test(path)) continue;
     let xml;
-    try { xml = await zip.file(path).async('string'); }
+    try { xml = await readEntry(zip, path, MAX_XML_BYTES); }
     catch { continue; }
     const tags = xml.match(RE_FILAMENT_TAG) || [];
     tags.forEach(tag => {
@@ -376,11 +416,16 @@ async function estimateFromGeometry(zip) {
   function readObjects(xml, path) {
     let om;
     while ((om = RE_OBJECT.exec(xml))) {
-      const objId = om[1];
+      const objId = attrOf(om[1], 'id');
+      if (!objId) continue;
       const body = om[2];
       const verts = [];
       let vm;
-      while ((vm = RE_VERTEX.exec(body))) verts.push({ x: +vm[1], y: +vm[2], z: +vm[3] });
+      while ((vm = RE_VERTEX.exec(body))) {
+        const x = attrOf(vm[1], 'x'), y = attrOf(vm[1], 'y'), z = attrOf(vm[1], 'z');
+        if (x === undefined || y === undefined || z === undefined) continue;
+        verts.push({ x: +x, y: +y, z: +z });
+      }
       RE_VERTEX.lastIndex = 0;
       const tris = [];
       let tm;
@@ -425,13 +470,13 @@ async function estimateFromGeometry(zip) {
   const rels = paths.find(p => /^_rels\/\.rels$/i.test(p));
   if (rels) {
     try {
-      const t = (await zip.file(rels).async('string')).match(/\bTarget\s*=\s*"([^"]+\.model)"/i);
+      const t = (await readEntry(zip, rels, MAX_XML_BYTES)).match(/\bTarget\s*=\s*"([^"]+\.model)"/i);
       if (t) rootPath = normPath(t[1]);
     } catch { /* fall through */ }
   }
   for (const mp of modelPaths) {
     let xml;
-    try { xml = await zip.file(mp).async('string'); }
+    try { xml = await readEntry(zip, mp, MAX_XML_BYTES); }
     catch { continue; }
     readObjects(xml, normPath(mp));
     if (normPath(mp) === rootPath || (!rootPath && /(^|\/)3dmodel\.model$/i.test(mp))) {
@@ -468,9 +513,13 @@ async function estimateFromGeometry(zip) {
 
   // Count what the <build> places: once per item, through nested components,
   // with the transforms' scales multiplied together.
+  let placements = 0;
   function addInstance(key, scale, stack) {
     const o = objects.get(key);
     if (!o || stack.has(key)) return; // missing, or a component cycle
+    if (++placements > MAX_PLACEMENTS) {
+      throw new Error('This 3MF model is too complex to estimate.');
+    }
     stack.add(key);
     if (hasMesh(o)) addMesh(o, scale);
     for (const c of o.comps) addInstance(c.key, scale * c.scale, stack);

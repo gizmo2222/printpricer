@@ -48,7 +48,7 @@ One file:
 node --import ./tests/setup.js --test tests/parser.test.js
 ```
 
-Expected: 613 tests, 133 suites, 612 pass and 1 todo (a known bug, see `docs/overhaul-findings.md`), in about 12 s. `tests/setup.js` is preloaded via
+Expected: 662 tests, 144 suites, 661 pass and 1 todo (a known bug, see `docs/overhaul-findings.md`), in about 12 s. `tests/setup.js` is preloaded via
 `--import`: it maps Firebase CDN imports to `tests/stubs/firebase.js`, strips the `?v=N` cache-bust from
 app imports so every test shares one module instance, installs a stub `JSZip`, and loads
 `tests/helpers/env.js` (fake `document`, `localStorage`, `requestAnimationFrame`).

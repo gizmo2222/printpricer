@@ -27,6 +27,22 @@ export function escapeHtml(s) {
   }[c]));
 }
 
+// Group-synced values are untrusted: any member can write any string the
+// Firestore rules allow. These two helpers gate values that go into a CSS
+// declaration or an <img src>, where escapeHtml alone is not enough.
+
+// A hex colour (#rgb, #rgba, #rrggbb, #rrggbbaa), else the fallback.
+export function safeColor(c, fallback = '') {
+  return typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c.trim()) ? c.trim() : fallback;
+}
+
+// An inline raster image data URL, else ''. Blocks remote URLs (tracking
+// beacons) and non-image schemes in synced photo lists.
+export function safeImageSrc(src) {
+  return typeof src === 'string' &&
+    /^data:image\/(?:jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=\s]*$/i.test(src) ? src : '';
+}
+
 export function formatHours(h) {
   const total = Math.round(h * 60);
   return `${Math.floor(total / 60)}h ${total % 60}m`;
@@ -97,7 +113,10 @@ export function toCsv(rows, columns) {
   }, new Set())];
   const escape = v => {
     if (v == null) return '';
-    const s = String(v);
+    let s = String(v);
+    // Neutralise spreadsheet formulas (CSV injection): a text cell starting
+    // with = + - @ tab or CR gets a leading apostrophe. Plain numbers pass.
+    if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s) && !/^[+-]?\d+(\.\d+)?$/.test(s)) s = "'" + s;
     if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
     return s;
   };

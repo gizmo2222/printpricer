@@ -12,7 +12,7 @@ import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, c
 import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=37';
 import { startAuthListener } from './firebase.js?v=37';
 import { parseGcode, parse3mf } from './parser.js?v=37';
-import { formatHours, escapeHtml, resizeImageToDataUrl, splitHours } from './utils.js?v=37';
+import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours } from './utils.js?v=37';
 import { initOnboarding, maybeShowOnboarding } from './onboarding.js?v=37';
 import { initHelp } from './help.js?v=37';
 
@@ -47,12 +47,16 @@ const fileInput = document.getElementById('file-input');
 
 // A newer file supersedes one still parsing; only the latest may write.
 let fileGen = 0;
+const MAX_FILE_BYTES = 200 * 1024 * 1024;
 export async function handleFile(file) {
   if (!file) return;
   const gen = ++fileGen;
   const name = file.name.toLowerCase();
   try {
     let parsed;
+    if (file.size > MAX_FILE_BYTES) {
+      throw new Error(`File is too large (${Math.round(file.size / 1048576)} MB); the limit is 200 MB.`);
+    }
     if (/\.(gcode|gco|g)$/.test(name)) {
       parsed = parseGcode(await file.text());
     } else if (name.endsWith('.3mf')) {
@@ -184,7 +188,7 @@ function renderPhotos() {
          aria-label="${ariaLabel}"
          ${i === 0 ? 'aria-current="true"' : ''}
          title="Drag to reorder, or use ←/→ buttons${i === 0 ? ' · this is the primary photo (catalog thumbnail)' : ''}">
-      <img src="${escapeHtml(src)}" alt="">
+      ${safeImageSrc(src) ? `<img src="${escapeHtml(safeImageSrc(src))}" alt="">` : ''}
       ${i === 0 ? '<span class="photo-primary-badge" aria-hidden="true">primary</span>' : ''}
       <span class="photo-remove-btn" data-photo-remove="${i}" role="button" tabindex="0" aria-label="Remove photo">×</span>
       <span class="photo-move-btn photo-move-left"  data-photo-move-left="${i}"  role="button" tabindex="0" aria-label="Move photo left"  ${i === 0         ? 'aria-disabled="true"' : ''}>←</span>
@@ -390,8 +394,8 @@ function renderBomRows() {
   wrap.innerHTML = addons.bom.map((b, i) => `
     <div class="bom-row" data-i="${i}">
       <input type="text"   placeholder="M3 screw"  value="${escapeHtml(b.name || '')}" data-bom-k="name">
-      <input type="number" placeholder="qty"       min="0" step="1"    value="${b.qty || ''}"      data-bom-k="qty">
-      <input type="number" placeholder="unit $"    min="0" step="0.01" value="${b.unitCost || ''}" data-bom-k="unitCost">
+      <input type="number" placeholder="qty"       min="0" step="1"    value="${escapeHtml(b.qty || '')}"      data-bom-k="qty">
+      <input type="number" placeholder="unit $"    min="0" step="0.01" value="${escapeHtml(b.unitCost || '')}" data-bom-k="unitCost">
       <button type="button" class="icon-btn" data-bom-remove="${i}" aria-label="Remove">×</button>
     </div>
   `).join('');

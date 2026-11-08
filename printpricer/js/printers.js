@@ -141,10 +141,10 @@ export function renderPrinters() {
         <div class="spool-name"></div>
         <div class="spool-meta">
           ${p.preset ? '<span class="material-badge"></span>' : ''}
-          ${p.watts ? `<span>${p.watts} W</span>` : ''}
+          ${p.watts ? `<span>${escapeHtml(p.watts)} W</span>` : ''}
           ${p.hourlyRate ? `<span>· $${(+p.hourlyRate).toFixed(2)}/hr</span>` : ''}
-          ${p.gramsPerHour ? `<span>· ${p.gramsPerHour} g/hr</span>` : ''}
-          ${p.swapPct ? `<span>· ${p.swapPct}%/color</span>` : ''}
+          ${p.gramsPerHour ? `<span>· ${escapeHtml(p.gramsPerHour)} g/hr</span>` : ''}
+          ${p.swapPct ? `<span>· ${escapeHtml(p.swapPct)}%/color</span>` : ''}
         </div>
       </div>
       <div class="spool-actions">
@@ -232,21 +232,21 @@ function buildPrinterForm(editing) {
       <div class="field">
         <label>Wattage</label>
         <div class="suffix-wrap">
-          <input type="number" id="pf-watts" min="0" step="1" value="${p.watts}">
+          <input type="number" id="pf-watts" min="0" step="1" value="${escapeHtml(p.watts)}">
           <span class="suffix">W</span>
         </div>
       </div>
       <div class="field">
         <label>Hourly rate</label>
         <div class="suffix-wrap">
-          <input type="number" id="pf-rate" min="0" step="0.01" value="${p.hourlyRate}">
+          <input type="number" id="pf-rate" min="0" step="0.01" value="${escapeHtml(p.hourlyRate)}">
           <span class="suffix">$ / hr</span>
         </div>
       </div>
       <div class="field">
         <label>Throughput</label>
         <div class="suffix-wrap">
-          <input type="number" id="pf-gph" min="1" step="1" value="${p.gramsPerHour}" placeholder="18">
+          <input type="number" id="pf-gph" min="1" step="1" value="${escapeHtml(p.gramsPerHour)}" placeholder="18">
           <span class="suffix">g / hr</span>
         </div>
       </div>
@@ -254,7 +254,7 @@ function buildPrinterForm(editing) {
     <div class="field">
       <label>Multi-color overhead — added per extra filament beyond the first</label>
       <div class="suffix-wrap">
-        <input type="number" id="pf-swap" min="0" max="200" step="1" value="${p.swapPct}" placeholder="25">
+        <input type="number" id="pf-swap" min="0" max="200" step="1" value="${escapeHtml(p.swapPct)}" placeholder="25">
         <span class="suffix">% / color</span>
       </div>
     </div>

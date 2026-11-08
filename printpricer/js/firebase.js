@@ -61,7 +61,7 @@ function clearListeners() {
 // only let each user read their own users/{uid} record.
 function membersFromGroup(groupDoc) {
   const emails = groupDoc?.memberEmails || {};
-  return (groupDoc?.members || []).map(uid => ({
+  return [...new Set(groupDoc?.members || [])].map(uid => ({
     uid,
     email: emails[uid] || (uid === state.user?.uid && state.user.email) || uid,
   }));
@@ -104,6 +104,22 @@ export async function subscribeToGroup(gid) {
   state.groupId = gid;
   const myGen = state.syncGen;
 
+  // One shared error handler for every listener of this subscription.
+  let toasted = false;
+  const onErr = err => {
+    if (state.syncGen !== myGen) return; // stale subscription
+    console.warn('Firestore listener error', err);
+    const denied = err?.code === 'permission-denied';
+    const status = document.getElementById('sync-status');
+    if (status) status.textContent = 'Sync stopped · reload';
+    if (!toasted) {
+      toasted = true;
+      toast(denied ? 'Sync stopped. You no longer have access to this group.'
+        : 'Sync stopped. Reload the page to reconnect.', true);
+    }
+    if (denied) clearListeners();
+  };
+
   const groupRef = fb.doc(fb.db, 'groups', gid);
   state.unsubs.push(fb.onSnapshot(groupRef, withGen(async snap => {
     if (!snap.exists()) {
@@ -120,21 +136,21 @@ export async function subscribeToGroup(gid) {
     if (state.syncGen !== myGen) return;
     updateAccountUI();
     renderGroupSection();
-  })));
+  }), onErr));
 
   // ---- subcollection listeners ----
   function makeListener(name, key, onAfterMirror) {
     const ref = fb.collection(fb.db, 'groups', gid, name);
     return fb.onSnapshot(ref, withGen(snap => {
       const arr = [];
-      snap.forEach(d => { arr.push({ id: parseInt(d.id) || d.id, ...d.data() }); });
+      snap.forEach(d => { arr.push({ ...d.data(), id: parseInt(d.id) || d.id }); });
       if (name === 'archive') arr.sort((a, b) => (b.id || 0) - (a.id || 0));
       state.isApplyingRemote = true;
       try {
         localStorage.setItem(key, JSON.stringify(arr));
         onAfterMirror();
       } finally { state.isApplyingRemote = false; }
-    }));
+    }), onErr);
   }
 
   state.unsubs.push(makeListener('spools', SPOOLS_KEY, () => {
@@ -172,11 +188,12 @@ export async function subscribeToGroup(gid) {
       loadSettingsToForm();
       recalc();
     } finally { state.isApplyingRemote = false; }
-  })));
+  }), onErr));
 
   // activity feed (group events)
   const activityRef = fb.collection(fb.db, 'groups', gid, 'activity');
-  state.unsubs.push(fb.onSnapshot(activityRef, withGen(snap => {
+  const activityQuery = fb.query(activityRef, fb.orderBy('timestamp', 'desc'), fb.limit(50));
+  state.unsubs.push(fb.onSnapshot(activityQuery, withGen(snap => {
     const arr = [];
     snap.forEach(d => arr.push({ id: d.id, ...d.data() }));
     arr.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
@@ -184,7 +201,7 @@ export async function subscribeToGroup(gid) {
       // activity surfaces inside the relevant pane via a sidebar; safe no-op here
     }
     renderActivity(arr);
-  })));
+  }), onErr));
 
   const status = document.getElementById('sync-status');
   if (status) status.textContent = 'Live · synced';

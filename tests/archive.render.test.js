@@ -276,7 +276,7 @@ describe('load, clone, delete', () => {
     filaments: [{ name: 'PETG', grams: 40, costPerKg: '30', spoolId: null }],
     addons: {
       laborMinutes: 15, packagingCost: 1.5, shippingCost: 4, notes: 'n', sellPrice: '25',
-      photo: 'data:legacy', bom: [{ name: 'Bolt', qty: 4, unitCost: 0.25 }],
+      photo: 'data:image/png;base64,legacy', bom: [{ name: 'Bolt', qty: 4, unitCost: 0.25 }],
     },
   });
 
@@ -292,7 +292,7 @@ describe('load, clone, delete', () => {
     assert.equal(el('addon-shipping').value, '4');
     assert.equal(el('print-notes').value, 'n');
     assert.equal(el('print-target-price').value, '25');
-    assert.deepEqual(addons.photos, ['data:legacy']);
+    assert.deepEqual(addons.photos, ['data:image/png;base64,legacy']);
     assert.deepEqual(addons.bom, [{ name: 'Bolt', qty: '4', unitCost: '0.25' }]);
     assert.equal(filaments[0].name, 'PETG');
     assert.equal(getEditingProductId(), null);

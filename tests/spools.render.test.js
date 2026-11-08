@@ -137,7 +137,7 @@ describe('renderSpools cards', () => {
     put([S({ color: '"><script>x</script>' })]);
     renderSpools();
     assert.doesNotMatch(card(0).innerHTML, /<script>/);
-    assert.match(card(0).innerHTML, /&quot;&gt;&lt;script&gt;/);
+    assert.match(card(0).innerHTML, /background: #e7decd/);
   });
 
   it('adds the forecast text from the last 30 days of archive use', () => {

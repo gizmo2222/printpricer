@@ -9,7 +9,7 @@ Nothing is pushed or merged until phase 10 (`/land`).
 | 1 | Map | done | overhaul/phase-1 |
 | 2 | Bug hunt | done | overhaul/phase-2 |
 | 3 | Tests | done | overhaul/phase-3 |
-| 4 | Security | todo | |
+| 4 | Security | done | overhaul/phase-4 |
 | 5 | Clean-up | todo | |
 | 6 | UI | todo | |
 | 7 | Simulation or game balance | todo | |
@@ -39,3 +39,8 @@ Nothing is pushed or merged until phase 10 (`/land`).
 - Coverage measured with Node's `--experimental-test-coverage`: lines went from 75.1% to 98.9% and branches from 73.5% to 90.0%. `npm test` now runs 613 tests in 133 suites: 612 pass and 1 is `todo`. A Sonnet workflow (8 writers, then 8 mutators) added ten test files, one or two per module. The mutation pass ran 193 mutants on scratch copies. 179 were killed at once and 33 survivors were killed after the tests were strengthened. 7 are left as equivalent or not applied (listed in the workflow results). Most of the 33 were found by the mutation pass itself.
 - Harness change: `tests/helpers/env.js` element `addEventListener` now records handlers, with `fire(id, type, ev)`, `elHandlers` and `resetElListeners`. Handlers survive `resetApp`. Each test file runs in its own process (the Node default), so import-time wiring stays fresh per file. `firebase.sync.test.js` builds a fake `onSnapshot` registry inline, which is the listener harness phase 2 asked for. App code: calc-filaments-5 is fixed (`firebase.js` spools listener, `updateSpoolDatalist` exported from `filaments.js`). The cache-bust stays at `?v=37` because phase 2's bump is still unreleased. There are no new app files, so `deploy.yml` is unchanged.
 - For phase 4+: the new bug archive-double-tap (dead `saveQuoteInFlight` guard) has a `todo` test, and the pushDiff falsy-rejection bug is minor. Both are in `docs/overhaul-findings.md`. Decisions made without asking: real bugs were recorded as `todo` tests instead of fixed, and the CLAUDE.md test count and test-notes line were updated now, while the full doc-map refresh waits for phase 9.
+
+### Phase 4 — Security
+- 6 finders, then a refuter per finding: 34 findings, 30 confirmed (about 22 distinct issues), 4 refuted. Fixed: stored XSS from group data in inventory, sheet and archive sinks; CSS and photo-URL injection (new `safeColor` and `safeImageSrc` in `utils.js`); 3MF ReDoS, component-DAG blow-up and zip-bomb caps; CSV formula injection; JSZip SRI; listener error callbacks and a 50-doc activity limit; hardened `firestore.rules`. Details in `docs/overhaul-findings.md`, "Phase 4 (security)". `npm test`: 662 tests, 144 suites, 661 pass, 1 todo. Rules emulator suite: 173 of 173 pass.
+- Decisions made without asking: the helpers live in `utils.js`, and `ui.js` keeps a local swatch check so it still imports nothing. The cache-bust stays at `?v=37` (still unreleased) and no app files were added, so `deploy.yml` is unchanged. No CSP was added, because it risks the print popups and auth popup. CI hardening, the dev-only grpc audit and legacy 6-character join codes are logged for the owner. Regression tests were written against the fixed code; they were not all checked to fail by reverting.
+- For phase 5 and landing: `firestore.rules` must be deployed by hand after this client is live (order in `docs/RULES-REVIEW.md`). `parser.js` now reads attributes through `attrOf` and `metadataValue`. `calc.js` `escapeText` still duplicates `escapeHtml`, which is a clean-up candidate. `archive-double-tap` is still a todo test.

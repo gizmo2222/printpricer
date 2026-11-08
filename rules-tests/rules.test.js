@@ -308,7 +308,7 @@ crud('products', 'products/p', PRODUCT, [
   ['oversize notes', { notes: 'x'.repeat(20001) }], ['photo not string', { photo: 5 }], ['hours a list', { hours: [1] }],
 ]);
 describe('products legacy photo', () => {
-  it('member can save legacy photo string', () => ok(updateDoc(gref(who.member(), 'products/p'), { ...PRODUCT, photo: 'data:x' })));
+  it('member can save legacy photo string', () => ok(updateDoc(gref(who.member(), 'products/p'), { ...PRODUCT, photo: 'data:image/png;base64,x' })));
 });
 
 describe('groups/{gid}/archive', () => {
@@ -568,5 +568,86 @@ describe('hole 7 regression: join code format', () => {
   it('8-char and legacy 6-char codes are both accepted', async () => {
     await ok(rotateBatch(who.owner(), CODE, 'WXYZ-2345'));
     await ok(rotateBatch(who.owner(), 'WXYZ-2345', 'XYZ-234'));
+  });
+});
+
+// ---------------------------------------------------------------- phase 4 hardening
+describe('phase 4 hardening', () => {
+  const idOf = () => String(Date.now());
+  const bigGroup = n => ({ members: [OWNER, MEMBER, ...Array.from({ length: n - 2 }, (_, i) => 'u' + i)] });
+  it('rules-leaving-1: member leaving with real client write (remove self) still works', async () => {
+    const db = who.member(); const b = writeBatch(db);
+    b.update(gref(db), { members: arrayRemove(MEMBER), [`memberEmails.${MEMBER}`]: deleteField() });
+    await ok(b.commit());
+  });
+  it('rules-leaving-1: departing member cannot pad members with duplicates', async () => {
+    await no(upd(who.member(), { members: [OWNER, OWNER, OWNER], [`memberEmails.${MEMBER}`]: deleteField() }));
+    await no(upd(who.member(), { members: [OWNER, OWNER], [`memberEmails.${MEMBER}`]: deleteField() }));
+  });
+  it('rules-leaving-1: owner can shrink an oversized group to 50 members (cap holds, owner never adds)', async () => {
+    await env.withSecurityRulesDisabled(ctx => setDoc(gref(ctx.firestore()), { ...GROUP, ...bigGroup(51) }));
+    await ok(upd(who.owner(), { members: bigGroup(50).members }));
+    await no(upd(who.owner(), { members: [...bigGroup(50).members, 'extra'] }));
+  });
+  it('rules-leaving-1: joining a group that already has 50 members is refused', async () => {
+    await env.withSecurityRulesDisabled(ctx => setDoc(gref(ctx.firestore()), { ...GROUP, ...bigGroup(50) }));
+    await no(joinBatch(who.outsider(), OUT, CODE));
+  });
+  it('rules-leaving-1: joining a group with 49 members works', async () => {
+    await env.withSecurityRulesDisabled(ctx => setDoc(gref(ctx.firestore()), { ...GROUP, ...bigGroup(49) }));
+    await ok(joinBatch(who.outsider(), OUT, CODE));
+  });
+
+  it('xss-docid-1: client Date.now() ids are accepted on all four collections', async () => {
+    const db = who.member(), id = idOf();
+    await ok(setDoc(gref(db, 'spools/' + id), SPOOL)); await ok(setDoc(gref(db, 'printers/' + id), PRINTER));
+    await ok(setDoc(gref(db, 'products/' + id), PRODUCT)); await ok(setDoc(gref(db, 'archive/' + id), ARCH));
+    await ok(setDoc(gref(db, 'spools/legacy_id-1'), SPOOL));
+  });
+  it('xss-docid-1: markup-looking and over-long ids are refused on create', async () => {
+    const db = who.member();
+    for (const c of ['spools', 'printers', 'products', 'archive']) {
+      const data = { spools: SPOOL, printers: PRINTER, products: PRODUCT, archive: ARCH }[c];
+      await no(setDoc(gref(db, `${c}/x"onfocus=alert(1)`), data));
+      await no(setDoc(gref(db, `${c}/<img>`), data));
+      await no(setDoc(gref(db, `${c}/${'1'.repeat(65)}`), data));
+    }
+  });
+  it('xss-docid-1: archive id key must be a number (legacy docs keep working)', async () => {
+    await ok(setDoc(gref(who.member(), 'archive/' + idOf()), LEGACY_ARCH));
+    await no(setDoc(gref(who.member(), 'archive/' + idOf()), { ...LEGACY_ARCH, id: '<img src=x onerror=alert(1)>' }));
+    await no(setDoc(gref(who.member(), 'archive/' + idOf()), { ...LEGACY_ARCH, id: { a: 1 } }));
+  });
+
+  it('css-inject-color-8: hex colours and empty colour accepted', async () => {
+    const db = who.member();
+    for (const color of ['#222222', '#abc', '#AABBCCDD', '']) await ok(updateDoc(gref(db, 'spools/s'), { ...SPOOL, color }));
+  });
+  it('css-inject-color-8: css injection colours refused on create and update', async () => {
+    const db = who.member();
+    for (const color of ['red', 'red;background:url(//evil)', '#222;x', 'url(//evil)', '#12']) {
+      await no(setDoc(gref(db, 'spools/n' + idOf()), { ...SPOOL, color }));
+      await no(updateDoc(gref(db, 'spools/s'), { ...SPOOL, color }));
+    }
+  });
+  it('css-inject-color-8: a legacy non-hex colour can stay while grams are deducted, but not be changed', async () => {
+    await env.withSecurityRulesDisabled(ctx => setDoc(gref(ctx.firestore(), 'spools/s'), { ...SPOOL, color: 'teal' }));
+    await ok(updateDoc(gref(who.member(), 'spools/s'), { ...SPOOL, color: 'teal', remainingGrams: 700 }));
+    await no(updateDoc(gref(who.member(), 'spools/s'), { ...SPOOL, color: 'teal;x' }));
+  });
+
+  it('dos-activity-1: current timestamp ok, backdated or far-future refused', async () => {
+    const db = who.member(), now = Date.now(), c = (t, id) => setDoc(gref(db, 'activity/' + id), { ...ACT, timestamp: t });
+    await ok(c(now, 'a1')); await ok(c(now - 240000, 'a2'));
+    await no(c(now - 3600000, 'a3')); await no(c(1, 'a4')); await no(c(now + 3600000, 'a5'));
+  });
+
+  it('rules-photos-1: legacy photo must be a data:image URL (or empty/absent)', async () => {
+    const db = who.member();
+    await ok(setDoc(gref(db, 'products/n1'), { ...PRODUCT, photo: 'data:image/jpeg;base64,/9j/4AAQ' }));
+    await ok(setDoc(gref(db, 'products/n2'), { ...PRODUCT, photo: '' }));
+    await ok(setDoc(gref(db, 'products/n3'), PRODUCT));
+    await no(setDoc(gref(db, 'products/n4'), { ...PRODUCT, photo: 'javascript:alert(1)' }));
+    await no(setDoc(gref(db, 'products/n5'), { ...PRODUCT, photo: 'https://evil.example/x.png' }));
   });
 });

@@ -257,3 +257,29 @@ describe('resizeImageToDataUrl background', () => {
     assert.ok(calls.includes('fillStyle=#ffffff'));
   });
 });
+
+import { safeColor, safeImageSrc, toCsv as _toCsv } from '../printpricer/js/utils.js';
+
+describe('security helpers (phase 4)', () => {
+  it('sec-css-color: safeColor accepts hex colours only', () => {
+    assert.equal(safeColor('#a1B2c3'), '#a1B2c3');
+    assert.equal(safeColor(' #fff '), '#fff');
+    assert.equal(safeColor('red;background:url(//evil/x)', '#ccc'), '#ccc');
+    assert.equal(safeColor('red"><img src=x onerror=alert(1)>'), '');
+    assert.equal(safeColor(42, 'x'), 'x');
+  });
+  it('sec-photo-src: safeImageSrc keeps inline raster data URLs only', () => {
+    assert.equal(safeImageSrc('data:image/jpeg;base64,/9j/AA=='), 'data:image/jpeg;base64,/9j/AA==');
+    assert.equal(safeImageSrc('data:image/png;base64,iVBO'), 'data:image/png;base64,iVBO');
+    assert.equal(safeImageSrc('https://evil.example/t.gif'), '');
+    assert.equal(safeImageSrc('data:image/svg+xml;base64,PHN2Zz4='), '');
+    assert.equal(safeImageSrc('javascript:alert(1)'), '');
+    assert.equal(safeImageSrc('data:image/png;base64,"><x'), '');
+    assert.equal(safeImageSrc(null), '');
+  });
+  it('sec-csv-formula: toCsv neutralises formula prefixes but not numbers', () => {
+    const out = _toCsv([{ a: '=HYPERLINK("x")', b: '+1+2', c: '@SUM(A1)', d: -5, e: '-3.5', f: 'ok' }]);
+    const row = out.split('\n')[1];
+    assert.equal(row, `"'=HYPERLINK(""x"")",'+1+2,'@SUM(A1),-5,-3.5,ok`);
+  });
+});

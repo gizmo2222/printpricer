@@ -5,7 +5,7 @@
 
 import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=37';
 import { loadSpools, saveSpools, loadHistory } from './storage.js?v=37';
-import { escapeHtml, num } from './utils.js?v=37';
+import { escapeHtml, num, safeColor } from './utils.js?v=37';
 import { toast } from './ui.js?v=37';
 import { renderFilaments } from './filaments.js?v=37';
 import { logActivity } from './firebase.js?v=37';
@@ -52,14 +52,14 @@ export function renderSpools() {
   }
 
   // A record deleted (here or remotely) while being edited leaves no form to show.
-  if (editingSpoolId !== null && !spools.some(s => s.id === editingSpoolId)) editingSpoolId = null;
+  if (editingSpoolId !== null && !spools.some(s => String(s.id) === String(editingSpoolId))) editingSpoolId = null;
   // Keep the open form (and what the user typed) across re-renders.
-  const key = isAddingSpool ? 'add' : editingSpoolId;
+  const key = isAddingSpool ? 'add' : (editingSpoolId === null ? null : String(editingSpoolId));
   if (key === null || key !== formKey || !formContainer.firstChild) {
     formContainer.innerHTML = '';
     formKey = null;
     if (key !== null) {
-      const editing = editingSpoolId !== null ? spools.find(s => s.id === editingSpoolId) : null;
+      const editing = editingSpoolId !== null ? spools.find(s => String(s.id) === String(editingSpoolId)) : null;
       formContainer.appendChild(buildSpoolForm(editing));
       formKey = key;
     }
@@ -74,12 +74,12 @@ export function renderSpools() {
   spools.forEach(s => {
     const pct = s.spoolGrams > 0 ? Math.max(0, Math.min(100, (s.remainingGrams / s.spoolGrams) * 100)) : 0;
     const isLow = s.remainingGrams < LOW_STOCK_THRESHOLD;
-    const isEditing = s.id === editingSpoolId;
+    const isEditing = editingSpoolId !== null && String(s.id) === String(editingSpoolId);
     const forecast = forecastSpoolDays(s);
     const item = document.createElement('div');
     item.className = 'spool-item' + (isEditing ? ' editing' : '');
     item.innerHTML = `
-      <div class="spool-swatch" style="background: ${escapeHtml(s.color || '#e7decd')}"></div>
+      <div class="spool-swatch" style="background: ${safeColor(s.color, '#e7decd')}"></div>
       <div class="spool-info">
         <div class="spool-name"></div>
         <div class="spool-meta">
@@ -90,8 +90,8 @@ export function renderSpools() {
         <div class="spool-stock">
           <div class="stock-bar ${isLow ? 'low' : ''}"><div class="fill" style="width: ${pct.toFixed(1)}%"></div></div>
           <div class="stock-amount">
-            <strong style="color:var(--ink);font-weight:600">${s.remainingGrams}g</strong>
-            <span>remaining${s.remainingGrams < s.spoolGrams ? ` of ${s.spoolGrams}g` : ''}</span>
+            <strong style="color:var(--ink);font-weight:600">${num(s.remainingGrams)}g</strong>
+            <span>remaining${s.remainingGrams < s.spoolGrams ? ` of ${num(s.spoolGrams)}g` : ''}</span>
             ${isLow ? '<span class="low-tag">· low</span>' : ''}
             ${forecast ? `<span class="forecast">${forecast}</span>` : ''}
           </div>
@@ -100,8 +100,8 @@ export function renderSpools() {
       <div class="spool-actions">
         <div class="spool-cost">$${(+s.costPerKg).toFixed(2)}<span class="unit">/ kg</span></div>
         <div class="actions-row">
-          <button class="link-btn" data-edit="${s.id}">Edit</button>
-          <button class="link-btn danger" data-del-spool="${s.id}">Delete</button>
+          <button class="link-btn" data-edit="${escapeHtml(String(s.id))}">Edit</button>
+          <button class="link-btn danger" data-del-spool="${escapeHtml(String(s.id))}">Delete</button>
         </div>
       </div>
     `;
@@ -114,18 +114,19 @@ export function renderSpools() {
 
   container.querySelectorAll('[data-edit]').forEach(btn => {
     btn.addEventListener('click', e => {
-      editingSpoolId = +e.target.dataset.edit;
+      const hit = loadSpools().find(s => String(s.id) === String(e.target.dataset.edit));
+      editingSpoolId = hit ? hit.id : e.target.dataset.edit;
       isAddingSpool = false;
       renderSpools();
     });
   });
   container.querySelectorAll('[data-del-spool]').forEach(btn => {
     btn.addEventListener('click', e => {
-      const id = +e.target.dataset.delSpool;
-      const sp = loadSpools().find(s => s.id === id);
+      const id = e.target.dataset.delSpool;
+      const sp = loadSpools().find(s => String(s.id) === String(id));
       if (!confirm(`Delete spool "${sp?.name || ''}"?`)) return;
       if (String(editingSpoolId) === String(id)) editingSpoolId = null;
-      saveSpools(loadSpools().filter(s => s.id !== id));
+      saveSpools(loadSpools().filter(s => String(s.id) !== String(id)));
       renderSpools();
       renderFilaments();
       logActivity(`deleted spool "${sp?.name || ''}"`);
@@ -175,13 +176,13 @@ function buildSpoolForm(editing) {
       <div class="field">
         <label>Material</label>
         <select class="input" id="sf-material">
-          ${MATERIALS.map(m => `<option ${m === s.material ? 'selected' : ''}>${m}</option>`).join('')}
+          ${MATERIALS.map(m => `<option ${m === s.material ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
         </select>
       </div>
       <div class="field">
         <label>Color</label>
         <div class="color-input-wrap">
-          <input type="color" id="sf-color" value="${escapeHtml(s.color || '#222222')}">
+          <input type="color" id="sf-color" value="${safeColor(s.color, '#222222')}">
         </div>
       </div>
     </div>
@@ -189,21 +190,21 @@ function buildSpoolForm(editing) {
       <div class="field">
         <label>Cost</label>
         <div class="suffix-wrap">
-          <input type="number" id="sf-cost" min="0" step="0.01" value="${s.costPerKg}">
+          <input type="number" id="sf-cost" min="0" step="0.01" value="${escapeHtml(s.costPerKg)}">
           <span class="suffix">$ / kg</span>
         </div>
       </div>
       <div class="field">
         <label>Spool weight</label>
         <div class="suffix-wrap">
-          <input type="number" id="sf-spool-grams" min="0" step="1" value="${s.spoolGrams}">
+          <input type="number" id="sf-spool-grams" min="0" step="1" value="${escapeHtml(s.spoolGrams)}">
           <span class="suffix">g</span>
         </div>
       </div>
       <div class="field">
         <label>Remaining</label>
         <div class="suffix-wrap">
-          <input type="number" id="sf-remaining" min="0" step="0.1" value="${s.remainingGrams}">
+          <input type="number" id="sf-remaining" min="0" step="0.1" value="${escapeHtml(s.remainingGrams)}">
           <span class="suffix">g</span>
         </div>
       </div>
@@ -215,7 +216,7 @@ function buildSpoolForm(editing) {
     <div class="btn-row" style="margin-top: 12px;">
       <button class="btn" id="sf-save">${editing ? 'Save changes' : 'Add spool'}</button>
       <button class="btn btn-ghost" id="sf-cancel">Cancel</button>
-      ${editing ? `<button class="btn btn-add" id="sf-refill" type="button" style="margin-left:auto">Refill to ${s.spoolGrams}g</button>` : ''}
+      ${editing ? `<button class="btn btn-add" id="sf-refill" type="button" style="margin-left:auto">Refill to ${escapeHtml(s.spoolGrams)}g</button>` : ''}
       ${editing && refillCount ? `<button class="link-btn" id="sf-history" type="button">${refillCount} refill${refillCount !== 1 ? 's' : ''}</button>` : ''}
     </div>
     <div id="sf-history-panel" style="display:none; margin-top: 10px; padding-top: 10px; border-top: 1px dotted var(--ink-faint);">

@@ -297,7 +297,7 @@ describe('mutation-pass additions', () => {
     renderFilaments();
     const html = row().innerHTML;
     assert.ok(!html.includes('"><i>'), 'raw color must not appear');
-    assert.match(html, /background:&quot;&gt;&lt;i&gt;/);
+    assert.ok(!html.includes('filament-swatch'), 'invalid colour gives no swatch');
   });
 
   it('escapes the spool material in the datalist option text', () => {

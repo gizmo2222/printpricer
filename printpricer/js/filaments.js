@@ -4,7 +4,7 @@
 
 import { settings, filaments } from './state.js?v=37';
 import { loadSpools } from './storage.js?v=37';
-import { escapeHtml } from './utils.js?v=37';
+import { escapeHtml, num, safeColor } from './utils.js?v=37';
 import { recalc } from './calc.js?v=37';
 import { toast, toastWithUndo, openPicker } from './ui.js?v=37';
 import { LOW_STOCK_THRESHOLD } from './state.js?v=37';
@@ -40,7 +40,7 @@ export function updateSpoolDatalist() {
   if (!dl) return;
   const spools = loadSpools();
   dl.innerHTML = spools.map(s =>
-    `<option value="${escapeHtml(s.name)}">${escapeHtml(s.material || '')} · $${(+s.costPerKg).toFixed(2)}/kg · ${s.remainingGrams}g left</option>`
+    `<option value="${escapeHtml(s.name)}">${escapeHtml(s.material || '')} · $${(+s.costPerKg).toFixed(2)}/kg · ${num(s.remainingGrams)}g left</option>`
   ).join('');
 }
 
@@ -51,8 +51,9 @@ export function renderFilaments() {
   container.innerHTML = '';
   filaments.forEach((f, i) => {
     const linkedSpool = f.spoolId ? loadSpools().find(s => s.id === f.spoolId) : null;
-    const swatch = linkedSpool && linkedSpool.color
-      ? `<span class="filament-swatch" style="background:${escapeHtml(linkedSpool.color)}"></span>`
+    const swatchColor = linkedSpool ? safeColor(linkedSpool.color) : '';
+    const swatch = swatchColor
+      ? `<span class="filament-swatch" style="background:${swatchColor}"></span>`
       : '';
     const linkTag = linkedSpool
       ? `<span class="spool-link-tag">linked: ${escapeHtml(linkedSpool.name)}</span>`
@@ -71,11 +72,11 @@ export function renderFilaments() {
       </div>
       <div class="field">
         ${i === 0 ? '<label>Grams</label>' : ''}
-        <input type="number" min="0" step="0.1" placeholder="0" value="${f.grams}" data-i="${i}" data-k="grams">
+        <input type="number" min="0" step="0.1" placeholder="0" value="${escapeHtml(f.grams)}" data-i="${i}" data-k="grams">
       </div>
       <div class="field">
         ${i === 0 ? '<label>$/kg</label>' : ''}
-        <input type="number" min="0" step="0.01" placeholder="${settings.filamentCost || '25'}" value="${f.costPerKg}" data-i="${i}" data-k="costPerKg">
+        <input type="number" min="0" step="0.01" placeholder="${escapeHtml(settings.filamentCost || '25')}" value="${escapeHtml(f.costPerKg)}" data-i="${i}" data-k="costPerKg">
       </div>
       <button class="icon-btn" data-remove="${i}" title="Remove" ${filaments.length === 1 ? 'style="visibility:hidden"' : ''}>×</button>
     `;
@@ -151,9 +152,9 @@ function openSpoolPicker(filamentIndex) {
   const items = spools.map(s => {
     const isLow = s.remainingGrams < LOW_STOCK_THRESHOLD;
     return {
-      swatchColor: s.color || 'var(--paper-dim)',
+      swatchColor: safeColor(s.color, 'var(--paper-dim)'),
       name: s.name,
-      meta: `${s.material || 'Other'} · ${s.remainingGrams}g left${isLow ? ' · low' : ''}`,
+      meta: `${s.material || 'Other'} · ${num(s.remainingGrams)}g left${isLow ? ' · low' : ''}`,
       costLabel: `$${(+s.costPerKg).toFixed(2)}/kg`,
       onPick: () => {
         const f = filaments[filamentIndex];

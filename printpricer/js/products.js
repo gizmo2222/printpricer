@@ -16,7 +16,7 @@
 
 import { settings, filaments, addons, MARKETPLACE_PRESETS, isInCloudMode } from './state.js?v=37';
 import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=37';
-import { num, fmt, escapeHtml, formatHours, toCsv, downloadFile } from './utils.js?v=37';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile } from './utils.js?v=37';
 import { toast, switchToPane } from './ui.js?v=37';
 import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=37';
 import { recalc } from './calc.js?v=37';
@@ -113,7 +113,7 @@ export function renderProducts() {
     // Catalog thumbnail uses the first photo (or legacy single photo).
     // The wrap carries the aria-label so screen readers announce
     // "Product photo (3 photos)" rather than naked count digit.
-    const firstPhoto = (Array.isArray(p.photos) && p.photos[0]) || p.photo || '';
+    const firstPhoto = safeImageSrc((Array.isArray(p.photos) && p.photos[0]) || p.photo || '');
     const photoCount = Array.isArray(p.photos) ? p.photos.length : (p.photo ? 1 : 0);
     const photoAria  = photoCount > 1 ? `${photoCount} photos` : '1 photo';
     const thumbHtml = firstPhoto
@@ -187,9 +187,9 @@ export function loadProductIntoEstimate(id) {
   addons.notes     = p.notes     || '';
   addons.sellPrice = p.sellPrice || '';
   // Photos: normalize to an array. Legacy products may carry single `photo`.
-  addons.photos = Array.isArray(p.photos) ? p.photos.slice()
+  addons.photos = (Array.isArray(p.photos) ? p.photos
                 : p.photo ? [p.photo]
-                : [];
+                : []).filter(x => safeImageSrc(x));
   document.dispatchEvent(new CustomEvent('photo:render'));
 
   // Time
@@ -670,7 +670,7 @@ function printSpecSheet(p) {
 </div>
 
 ${(() => {
-  const photos = Array.isArray(p.photos) ? p.photos : (p.photo ? [p.photo] : []);
+  const photos = (Array.isArray(p.photos) ? p.photos : (p.photo ? [p.photo] : [])).map(safeImageSrc).filter(Boolean);
   if (!photos.length) return '';
   return `<div class="product-photos">${photos.map(src => `<img src="${escapeHtml(src)}" alt="">`).join('')}</div>`;
 })()}

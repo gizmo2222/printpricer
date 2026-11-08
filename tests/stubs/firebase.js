@@ -7,3 +7,6 @@ export function getAuth() { return {}; }
 export function getFirestore() { return {}; }
 export async function enableIndexedDbPersistence() {}
 export function onAuthStateChanged() { return () => {}; }
+export function query(ref) { return ref; }
+export function orderBy(field, dir) { return { orderBy: [field, dir] }; }
+export function limit(n) { return { limit: n }; }

@@ -58,6 +58,13 @@ export function toastWithUndo(msg, undoFn, windowMs = 5000) {
   toastTimer = setTimeout(close, windowMs);
 }
 
+// Picker swatch: hex colours or the app's own CSS variables only (items can
+// carry synced data).
+function pickerSwatch(c) {
+  const v = typeof c === 'string' ? c.trim() : '';
+  return /^#[0-9a-f]{3,8}$/i.test(v) || /^var\(--[a-z-]+\)$/i.test(v) ? v : 'var(--paper-dim)';
+}
+
 // Generic picker overlay — used by spool picker (filaments.js) and the
 // active-printer picker (printers.js). Caller supplies a title and a list
 // of items. Each item has { swatchColor, name, meta, accent, onPick }.
@@ -79,7 +86,7 @@ export function openPicker({ title, items, emptyMessage }) {
       btn.type = 'button';
       const accentMark = item.accent ? '✓' : '';
       btn.innerHTML = `
-        <div class="picker-swatch" style="background:${item.swatchColor || 'var(--paper-dim)'}"></div>
+        <div class="picker-swatch" style="background:${pickerSwatch(item.swatchColor)}"></div>
         <div>
           <div class="picker-name"></div>
           <div class="picker-meta"></div>

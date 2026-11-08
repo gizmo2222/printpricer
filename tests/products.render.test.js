@@ -149,15 +149,15 @@ describe('renderProducts', () => {
   it('thumbnails: first photo with a count for several, legacy single photo, swatch for none', () => {
     setupGrid();
     putProducts([
-      { id: 1, name: 'A', photos: ['data:a', 'data:b', 'data:c'] },
-      { id: 2, name: 'B', photo: 'data:legacy' },
+      { id: 1, name: 'A', photos: ['data:image/png;base64,a', 'data:image/png;base64,b', 'data:image/png;base64,c'] },
+      { id: 2, name: 'B', photo: 'data:image/png;base64,legacy' },
       { id: 3, name: 'C', photos: [] },
     ]);
     renderProducts();
-    assert.match(items[0].innerHTML, /src="data:a"/);
+    assert.match(items[0].innerHTML, /src="data:image\/png;base64,a"/);
     assert.match(items[0].innerHTML, /Product photo \(3 photos\)/);
     assert.match(items[0].innerHTML, /<span class="photo-count" aria-hidden="true">3<\/span>/);
-    assert.match(items[1].innerHTML, /src="data:legacy"/);
+    assert.match(items[1].innerHTML, /src="data:image\/png;base64,legacy"/);
     assert.match(items[1].innerHTML, /\(1 photo\)/);
     assert.doesNotMatch(items[1].innerHTML, /photo-count/);
     assert.match(items[2].innerHTML, /spool-swatch/);
@@ -342,7 +342,7 @@ describe('saveEstimateAsProduct edge paths', () => {
   });
 
   it('update overwrites the edited product, renames the banner, strips the legacy photo', () => {
-    putProducts([{ id: 4, name: 'Old', photo: 'data:old', extra: 'kept' }]);
+    putProducts([{ id: 4, name: 'Old', photo: 'data:image/png;base64,old', extra: 'kept' }]);
     setEditingMode(4, 'Old');
     sheet('New name');
     saveEstimateAsProduct();
@@ -521,7 +521,7 @@ describe('spec sheet (printProduct / printEstimate)', () => {
     assert.match(h, /&lt;bom&gt;/);
     assert.match(h, /&lt;p&gt;x&lt;\/p&gt;/);
     assert.match(h, /&lt;u&gt;Biz&lt;\/u&gt;/);
-    assert.match(h, /<img src="a&quot;b"/);
+    assert.doesNotMatch(h, /<img src=/); // non-data-URL photo is dropped (img-src-remote-url-1)
   });
 
   it('emits exactly one real script tag (the print trigger), closed properly', async () => {
@@ -691,7 +691,7 @@ describe('exportProductsCsv', () => {
 describe('mutation-pass additions', () => {
   it('two photos are announced as "2 photos" with a count badge', () => {
     setupGrid();
-    putProducts([{ id: 1, name: 'A', photos: ['data:a', 'data:b'] }]);
+    putProducts([{ id: 1, name: 'A', photos: ['data:image/png;base64,a', 'data:image/png;base64,b'] }]);
     renderProducts();
     assert.match(items[0].innerHTML, /Product photo \(2 photos\)/);
     assert.match(items[0].innerHTML, /photo-count" aria-hidden="true">2</);

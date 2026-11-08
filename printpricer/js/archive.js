@@ -3,7 +3,7 @@
 import { settings, filaments, addons } from './state.js?v=37';
 import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=37';
 import { LOW_STOCK_THRESHOLD } from './state.js?v=37';
-import { num, fmt, escapeHtml, formatHours, toCsv, downloadFile } from './utils.js?v=37';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile } from './utils.js?v=37';
 import { toast, toastWithUndo, switchToPane } from './ui.js?v=37';
 import { markOnboardingComplete } from './onboarding.js?v=37';
 import { renderFilaments, setFilaments, newFilament } from './filaments.js?v=37';
@@ -124,10 +124,10 @@ export function renderHistory() {
         <div class="history-name"></div>
         <div class="history-meta"></div>
         <div class="history-actions">
-          <button class="link-btn" data-load="${e.id}">Load</button>
-          <button class="link-btn" data-clone="${e.id}">Clone</button>
-          <button class="link-btn" data-print="${e.id}">Print</button>
-          <button class="link-btn danger" data-del="${e.id}">Delete</button>
+          <button class="link-btn" data-load="${escapeHtml(String(e.id))}">Load</button>
+          <button class="link-btn" data-clone="${escapeHtml(String(e.id))}">Clone</button>
+          <button class="link-btn" data-print="${escapeHtml(String(e.id))}">Print</button>
+          <button class="link-btn danger" data-del="${escapeHtml(String(e.id))}">Delete</button>
         </div>
       </div>
       <div class="history-price">${fmt(num(e.breakdown?.total))}</div>
@@ -161,9 +161,9 @@ export function applyEntryToSheet(e) {
   addons.sellPrice     = a.sellPrice != null ? String(a.sellPrice) : '';
   // Photos: normalize to an array. Legacy entries may carry a single
   // `photo` string instead — promote it to a one-element array.
-  addons.photos = Array.isArray(a.photos) ? a.photos.slice()
+  addons.photos = (Array.isArray(a.photos) ? a.photos
                 : a.photo ? [a.photo]
-                : [];
+                : []).filter(x => safeImageSrc(x));
   addons.bom = (a.bom || []).map(b => ({
     name: b.name || '',
     qty:  b.qty != null ? String(b.qty) : '',
@@ -504,7 +504,7 @@ export function printQuote(id) {
 ${bizHeader}
 
 <h1>Quote · ${escapeHtml(e.name)}</h1>
-<div class="sub">${d.toLocaleDateString()} · Quote #${String(e.id).slice(-6)}${e.printerName ? ' · ' + escapeHtml(e.printerName) : ''}</div>
+<div class="sub">${d.toLocaleDateString()} · Quote #${escapeHtml(String(e.id).slice(-6))}${e.printerName ? ' · ' + escapeHtml(e.printerName) : ''}</div>
 
 ${fil ? `<table>
   <thead><tr><th>Filament</th><th style="text-align:right">Used</th></tr></thead>
