@@ -14,12 +14,12 @@
 // This module owns the editingProductId state and the catalog list. The
 // Estimate sheet's input wiring + smart save buttons live in main.js.
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS, isInCloudMode } from './state.js?v=39';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=39';
 import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=39';
 import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours } from './utils.js?v=39';
 import { toast, switchToPane } from './ui.js?v=39';
 import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=39';
-import { recalc } from './calc.js?v=39';
+import { recalc, computeCost } from './calc.js?v=39';
 import { updateActivePrinterDisplay } from './printers.js?v=39';
 import { logActivity } from './firebase.js?v=39';
 
@@ -338,85 +338,35 @@ export function saveEstimateAsProduct({ asNew = false } = {}) {
 // ---------- shared totals helper ----------
 //
 // Light-weight totals for a product: filament grams + cost, BOM total/count.
-// Used by the print catalog, the spec sheet (via computeProductBreakdown), and CSV export.
+// Used by the print catalog and CSV export. Taken from computeCost so the
+// clamping matches the spec sheet and the Estimate sheet.
 export function computeProductTotals(p) {
-  const filGrams = (p.filaments || []).reduce((s, f) => s + num(f.grams), 0);
-  const filCost  = (p.filaments || []).reduce((s, f) => s + (num(f.grams) / 1000) * num(f.costPerKg), 0);
-  const bom = p.bom || [];
-  const bomCost  = bom.reduce((s, b) => s + (num(b.qty) * num(b.unitCost)), 0);
-  return { filGrams, filCost, bomCost, bomCount: bom.length };
+  const { filGrams, filCost, bomCost, bomCount } = computeCost({ filaments: p.filaments, bom: p.bom });
+  return { filGrams, filCost, bomCost, bomCount };
 }
 
 // ---------- full breakdown for a product ----------
 //
-// Mirrors the recalc() math in calc.js. Used by the per-product print so
-// the spec sheet shows the complete cost reasoning (electricity, machine
-// time, labor, subtotal, failure markup, margin, marketplace fees, net) —
-// not just what to build but what to charge.
+// Runs the product through computeCost (calc.js), the same pipeline as the
+// Estimate sheet's recalc(), so the spec sheet and catalog show the complete
+// cost reasoning (electricity, machine time, labor, subtotal, failure markup,
+// margin, marketplace fees, net) and cannot drift from the sheet price.
 //
 // Inputs are the workspace `settings` and the product's `printerId` (which
 // supplies wattage and hourly rate). Falls back to zero on missing printer
 // so the breakdown still renders something sensible.
-// Same clamp as calc.js: user-entered magnitudes can never be negative.
-const pos = v => Math.max(0, num(v));
-
 export function computeProductBreakdown(p) {
   const printer = loadPrinters().find(x => String(x.id) === String(p.printerId));
-  const watts        = printer ? num(printer.watts)       : 0;
-  const hourlyRate   = printer ? num(printer.hourlyRate)  : 0;
-  const hours        = pos(p.hours);
-  const kwh          = num(settings.kwh);
-  const laborRate    = num(settings.laborRate);
-  const failurePct   = num(settings.failurePct);
-  const marginPct    = num(settings.marginPct);
-
-  const filGrams = (p.filaments || []).reduce((s, f) => s + pos(f.grams), 0);
-  const filCost  = (p.filaments || []).reduce((s, f) => s + (pos(f.grams) / 1000) * pos(f.costPerKg), 0);
-  const bomItems = p.bom || [];
-  const bomCost  = bomItems.reduce((s, b) => s + pos(b.qty) * pos(b.unitCost), 0);
-  const t = { filGrams, filCost, bomCost, bomCount: bomItems.length };
-  const electricity   = (watts / 1000) * hours * kwh;
-  const timeCost      = hours * hourlyRate;
-  const laborCost     = (pos(p.laborMinutes) / 60) * laborRate;
-  const packagingCost = pos(p.packagingCost);
-  const shippingCost  = pos(p.shippingCost);
-
-  const subtotal      = t.filCost + electricity + timeCost + laborCost + packagingCost + t.bomCost;
-  const failureAmt    = subtotal * (failurePct / 100);
-  const afterFailure  = subtotal + failureAmt;
-  const marginAmt     = afterFailure * (marginPct / 100);
-  const beforeShip    = afterFailure + marginAmt;
-  const total         = beforeShip + shippingCost;
-
-  // Marketplace fees (parallel to calc.js computeFees)
-  const presetKey = settings.marketplacePreset || 'none';
-  let preset = MARKETPLACE_PRESETS[presetKey] || MARKETPLACE_PRESETS.none;
-  if (presetKey === 'custom') {
-    preset = {
-      label: 'Custom',
-      listingFee:  num(settings.marketplaceCustomListing),
-      txnPct:      num(settings.marketplaceCustomTxnPct),
-      paymentPct:  num(settings.marketplaceCustomPaymentPct),
-      paymentFlat: num(settings.marketplaceCustomPaymentFlat),
-    };
-  }
-  const feeAmt = preset.listingFee
-              + total * (preset.txnPct / 100)
-              + total * (preset.paymentPct / 100)
-              + preset.paymentFlat;
-  const net = total - feeAmt;
+  const c = computeCost({
+    hours: p.hours, filaments: p.filaments, printer,
+    laborMinutes: p.laborMinutes, packagingCost: p.packagingCost,
+    shippingCost: p.shippingCost, bom: p.bom,
+  });
 
   const target = num(p.sellPrice);
-  const targetDelta = target > 0 && total > 0 ? (target - total) : null;
+  const targetDelta = target > 0 && c.total > 0 ? (target - c.total) : null;
 
-  return {
-    printer, hours, watts, kwh, hourlyRate,
-    filGrams: t.filGrams, filCost: t.filCost, bomCost: t.bomCost, bomCount: t.bomCount,
-    electricity, timeCost, laborCost, packagingCost, shippingCost,
-    subtotal, failurePct, failureAmt, marginPct, marginAmt, total,
-    presetKey, preset, feeAmt, net,
-    target, targetDelta,
-  };
+  return { printer, ...c, target, targetDelta };
 }
 
 // ---------- per-product print: clean spec sheet ----------
