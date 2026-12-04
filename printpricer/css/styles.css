@@ -790,6 +790,89 @@ select.input {
 .link-btn:hover { color: var(--blueprint); }
 .link-btn.danger:hover { color: var(--rust); }
 
+/* ---------- archive dashboard ---------- */
+.dash-chart { display: block; width: 100%; height: auto; }
+.dash-slot  { fill: transparent; }
+.dash-month:hover .dash-slot { fill: var(--paper-dim); }
+.dash-rev   { fill: var(--paper-deep); stroke: var(--blueprint); stroke-width: 1; }
+.dash-net   { fill: var(--blueprint); }
+.dash-base  { stroke: var(--ink); stroke-width: 1; }
+.dash-label {
+  font-family: var(--condensed);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  fill: var(--ink-faint);
+}
+/* The chart scales with its width; keep month labels readable on phones. */
+@media (max-width: 600px) { .dash-label { font-size: 17px; letter-spacing: 0; } }
+.dash-legend {
+  display: flex; align-items: center; gap: var(--space-2);
+  margin-top: var(--space-2);
+  font-family: var(--condensed);
+  font-size: var(--text-xxs);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.dash-key {
+  display: inline-block; width: 10px; height: 10px;
+  border: 1px solid var(--blueprint);
+}
+.dash-key-rev { background: var(--paper-deep); }
+.dash-key-net { background: var(--blueprint); margin-left: var(--space-3); }
+.dash-totals {
+  display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5);
+  margin: var(--space-4) 0;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+}
+.dash-stat { display: flex; flex-direction: column; gap: 2px; }
+.dash-k {
+  font-family: var(--condensed);
+  font-size: var(--text-xxs);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  font-weight: var(--w-semibold);
+}
+.dash-v {
+  font-family: var(--mono);
+  font-size: var(--text-md);
+  font-weight: var(--w-semibold);
+  color: var(--blueprint);
+  font-variant-numeric: tabular-nums;
+}
+.dash-printers {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.dash-printers th, .dash-printers td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--paper-shadow);
+  text-align: right;
+}
+.dash-printers th:first-child { text-align: left; }
+.dash-printers thead th {
+  font-family: var(--condensed);
+  font-size: var(--text-xxs);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  font-weight: var(--w-semibold);
+  border-bottom-color: var(--ink);
+}
+.dash-printers tbody th {
+  font-family: var(--sans);
+  font-weight: var(--w-medium);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
 /* ---------- toast ---------- */
 .toast {
   position: fixed;

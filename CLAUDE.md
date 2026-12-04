@@ -52,7 +52,7 @@ One file:
 node --import ./tests/setup.js --test tests/parser.test.js
 ```
 
-Expected: 740 tests, 162 suites, all pass, in about 5 s.
+Expected: 760 tests, 168 suites, all pass, in about 5 s.
 `tests/setup.js` is preloaded via `--import`: it maps Firebase CDN imports to `tests/stubs/firebase.js`,
 strips the `?v=N` cache-bust from app imports so every test shares one module instance, installs a stub
 `JSZip`, and loads `tests/helpers/env.js` (fake `document`, `localStorage`, `requestAnimationFrame`).
@@ -78,8 +78,8 @@ CI: deploy it by hand, after the matching client is live (order in `docs/RULES-R
 
 ## Conventions
 
-- Cache-bust: every relative import in `js/*.js` and both entry references in `index.html` (`styles.css?v=44`
-  line 14, `main.js?v=44` line 841) carry `?v=44` (81 references). Bump the number everywhere at once when JS
+- Cache-bust: every relative import in `js/*.js` and both entry references in `index.html` (`styles.css?v=45`
+  line 14, `main.js?v=45` line 841) carry `?v=45` (87 references). Bump the number everywhere at once when JS
   or CSS changes; mismatched queries load a module twice with separate state. `help.js`, `state.js`, `ui.js`,
   `utils.js` import nothing, so they have no `?v=` of their own. Keep it that way (`ui.js` has its own swatch
   check rather than importing `safeColor`). Bump with `tools/bump-cachebust.ps1`.
@@ -121,7 +121,7 @@ rows below 155 sit about 58 lines lower than listed.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 3-17 | imports | all `?v=44` |
+| 3-17 | imports | all `?v=45` |
 | 19-27 | title-block date | sets `#title-date` |
 | 28-36 | tabs | `initTabs`, `onPaneShow`, `hideStickyTotal` 30 |
 | 39-42 | `initPickerOverlay`, `migrateLegacySinglePrinter` | before printer UI |
@@ -268,18 +268,19 @@ rows below 155 sit about 58 lines lower than listed.
 | 794-830 | `localYmd` 794, `exportProductsCsv` 798 | |
 | 832-842 | `initProductsUI` | |
 
-**archive.js** (522 lines) — quote history, stamp and archive, CSV, print.
+**archive.js** (623 lines) — quote history, B18 dashboard, stamp and archive, CSV, print.
 
 | Lines | Symbol | Note |
 |---|---|---|
 | 13-47 | `lastStampAt` 13 (double-tap debounce), `applyFilter` 19, `rebuildMonthDropdown` 35 | |
-| 49-137 | `renderHistory` | |
-| 139-199 | `applyEntryToSheet`, `loadFromHistory` 175, `cloneFromHistory` 184, `deleteFromHistory` 193 | |
-| 201-250 | `initArchive` | save-quote, reset, filters, CSV |
-| 252-390 | `stampAndArchive` | deducts spools, undo toast, low-stock and short-stock warning |
-| 392-398 | `localYm`, `localYmd` | local-time month and day keys |
-| 400-438 | `exportArchiveCsv` | |
-| 440-522 | `printQuote` | |
+| 49-164 | dashboard: `entryKwh` 50, `entryNet` 56, `summarizeArchive` 66, `monthLabel` 108, `dashboardChart` 114, `renderDashboard` 136 | last 12 local months, kWh = electricity / snapshot $/kWh |
+| 166-256 | `renderHistory` | calls `renderDashboard` before its early returns |
+| 258-318 | `applyEntryToSheet`, `loadFromHistory` 294, `cloneFromHistory` 303, `deleteFromHistory` 312 | |
+| 320-369 | `initArchive` | save-quote, reset, filters, CSV |
+| 371-509 | `stampAndArchive` | deducts spools, undo toast, low-stock and short-stock warning |
+| 511-517 | `localYm`, `localYmd` | local-time month and day keys |
+| 519-557 | `exportArchiveCsv` | |
+| 559-623 | `printQuote` | |
 
 **activity.js** (30 lines): `renderActivity` 6-30. **onboarding.js** (63 lines): `onboardingComplete` 17,
 `markOnboardingComplete` 21, `maybeShowOnboarding` 26, `hideOnboarding` 38, `initOnboarding` 43-63.
@@ -355,6 +356,7 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 |---|---|---|---|
 | `archive.test.js` | 252 | 15 | stamp, CSV, apply entry, short-stock toast |
 | `archive.render.test.js` | 600 | 41 | history list, filters, print quote, archive-double-tap |
+| `archive.dashboard.test.js` | 154 | 11 | `summarizeArchive` months, kWh, net, printers; `renderDashboard` |
 | `auth-ui.test.js` | 682 | 57 | account modal, group section, busy states |
 | `calc.test.js` | 386 | 41 | `computeCost`, `recalc`, fees, target price, callouts |
 | `filaments.test.js` | 102 | 3 | rows |
@@ -391,16 +393,16 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
 | Lines | Section | Key ids |
 |---|---|---|
-| 3-16 | head | fonts 10, `styles.css?v=44` (14), JSZip 3.10.1 with SRI, deferred (15) |
+| 3-16 | head | fonts 10, `styles.css?v=45` (14), JSZip 3.10.1 with SRI, deferred (15) |
 | 24-48 | title block, tab bar | `title-date` 31, `account-pill` 32; `.layers` tablist 40, `button.layer[data-pane]` |
 | 51-246 | `pane-calc` (01 Estimate) | `editing-banner` 52, `onboard-card` 57, dropzone 80, Print 89, Filaments 140, Add-ons 150, BOM 181, Breakdown 200, `reset-quote` 237 |
 | 248-335 | `pane-spools` 248, `pane-printers` 277, `pane-products` 306 | `*-count`, `*-form-container`, `*-grid` |
 | 338-598 | `pane-settings` (05 Defaults) | group block 339, defaults 416, marketplace 497 (`marketplace-custom` 517), business 553, formula 576 |
-| 600-626 | `pane-history` (06 Archive) | `archive-filter` 608, `history-list` 620 |
+| 600-626 | `pane-history` (06 Archive) | B18 `archive-dashboard` block 627-634 (`archive-dashboard-body` 633), then `archive-filter` 643, `history-list` 655 |
 | 628 | footer | |
 | 635-710 | account modal, sticky total | `auth-signin` 649, `auth-signedin` 688, `sticky-total` 707 |
 | 712-804 | help modal | static text, formula 759 |
-| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=44` 841 | |
+| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=45` 841 | |
 
 **styles.css** (2419 lines; `.backup-note` 669, rows below 668 sit 10 lower; B9 `.spool-short-tag` 449-461, B10 `.spool-toolbar-actions` 971, rows below 448 sit 13 lower)
 
@@ -411,7 +413,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 157-305 | title block, layer tabs 228 (help slot 274) |
 | 306-524 | drawing block 306, fields 371, filament rows 418, buttons 463 (`btn-quiet` 494) |
 | 525-704 | breakdown, dropsheet 602, select 659, formula 668, empty state 682 |
-| 705-932 | history items, toast 768, picker overlay 834 |
+| 705-932 | history items, B18 archive dashboard 793-875 (rows below sit 83 lower), toast 768, picker overlay 834 |
 | 933-1135 | spool/printer cards, spool picker 1108 |
 | 1136-1346 | print link, add-details disclosure 1165, photos 1195 |
 | 1347-1541 | BOM 1347 (700 px media 1420), editing banner 1427, target compare 1486, edit hint 1516 |
