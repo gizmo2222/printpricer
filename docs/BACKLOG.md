@@ -44,7 +44,7 @@ the phase 4 hardening that is still not live (B3). Rows marked "blocked: B3" bec
 | B22 | Spool location, vendor, purchase and dried dates; stock value total | research 15 | M | 2 | blocked: B3 |
 | B23 | Lazy Firebase SDK load (no top-level await) and Firebase 10.13 to 13.x, both rules suites rerun | perf-1, perf-first-load-blink, dep-1, summary top 9 | L | 2 | done 2026-12-04. Step 1 (95d465b, merge 5825fc4): memoized `loadFirebase()` after first paint, "Connecting…" pill. Step 2 (dde0c86, merge 279ce84): CDN 13.4.0 via `FIREBASE_SDK`; `initializeFirestore` + multi-tab `persistentLocalCache` replaces the deprecated `enableIndexedDbPersistence` (memory-cache fallback); rules harness on firebase 13.4.0. Emulator suite 177 pass; Rules API suite not run (no `$env:TOKEN`); browser smoke test on localhost loads 13.4.0 with no console warnings. Not done: the signed-in two-browser sync check (needs Nick's Firebase sign-in) |
 | B24 | "Files are read on this device and never uploaded" line on the dropzone | research 12 | S | 1 | done 2026-12-04 (f82b8d6, merge de5e779). `span.privacy` under the dropzone hint in `index.html`, `.dropsheet .privacy` (Plex Sans 12 px, `--ink-faint`) in `styles.css`; `tests/dropzone.test.js`. Cache-bust v50 |
-| B25 | JSZip 3.10.1 to 3.10.2 with a new SRI hash (`index.html` line 15) | dep-2 | S | 1 | todo |
+| B25 | JSZip 3.10.1 to 3.10.2 with a new SRI hash (`index.html` line 15) | dep-2 | S | 1 | done 2026-12-04 (c820c52, merge 396e5a6). cdnjs 3.10.2 tag with sha512 SRI, checked against cdnjs's API and the npm tarball; browser load and zip round-trip on localhost pass. `tests/jszip.cdn.test.js`. No JS/CSS change, cache-bust stays v50 |
 | B26 | `<link rel=modulepreload>` for the 16 modules, each with the right `?v=` | perf-modulepreload | S | 1 | todo |
 | B27 | Decode photos off the main thread and at reduced size before the resize | perf-photo-decode | S | 1 | todo |
 | B28 | Layout: corner marks on short panes (layout-6); two filled buttons in product edit mode (hierarchy-1) | layout-6, hierarchy-1 | S | 1 | todo |
@@ -66,6 +66,10 @@ New `tools/bump-cachebust.ps1` bumps every `?v=N` at once (`-WhatIf` to preview)
 **Batch 2026-12-04 (B16, B17, B18).** Cache-bust is now `?v=45`; `npm test` runs 760 tests in 168 suites.
 `tests/deploy.test.js` fails when a new app file has no `put` line in `deploy.yml`. If a `describe`
 callback throws, the node runner summary can still say `fail 0`: check the exit code and the `✖` count.
+
+**Batch 2026-12-04 (B23 step 2, B24, B25).** Cache-bust is now `?v=50`; `npm test` runs 809 tests in 182
+suites; emulator rules suite 177 pass. Firebase is 13.4.0 (`FIREBASE_SDK` in `firebase.js`); the Rules API
+suite and the signed-in two-browser sync check still need Nick (token, sign-in). B26 must preload 13.4.0 too.
 
 **Batch 2026-12-04 (B19, B20, B23 step 1).** Cache-bust is now `?v=48`; `npm test` runs 802 tests in 178
 suites. `.gitattributes` keeps the `.gcode`/`.3mf`/`.stl` fixtures byte-exact, so worktrees pass now.
