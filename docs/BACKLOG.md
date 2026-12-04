@@ -42,7 +42,7 @@ the phase 4 hardening that is still not live (B3). Rows marked "blocked: B3" bec
 | B20 | Shareable read-only quote link in the URL fragment, no customer name by default | research 17 | M | 2 | done 2026-12-04 (ea1e430, merge 8e388d1). New `share.js`: `#quote=` base64url payload (no customer fields), validated `decodeQuote`, `quoteBodyHtml` shared with `printQuote`; Archive "Share link" button; `#shared-quote` view checked in a browser. `$` is hardcoded in `quoteBodyHtml`, so B4 must touch it |
 | B21 | Maintenance reminders by print hours per printer, hours summed from the archive | research 14 | M | 2 | blocked: B3 |
 | B22 | Spool location, vendor, purchase and dried dates; stock value total | research 15 | M | 2 | blocked: B3 |
-| B23 | Lazy Firebase SDK load (no top-level await) and Firebase 10.13 to 13.x, both rules suites rerun | perf-1, perf-first-load-blink, dep-1, summary top 9 | L | 2 | step 1 done 2026-12-04 (branch backlog/B23): memoized `loadFirebase()`, no top-level await, "Connecting…" pill; step 2 (13.x) todo |
+| B23 | Lazy Firebase SDK load (no top-level await) and Firebase 10.13 to 13.x, both rules suites rerun | perf-1, perf-first-load-blink, dep-1, summary top 9 | L | 2 | todo: step 2 (13.x, both rules suites, two-browser sync check). Step 1 done 2026-12-04 (95d465b, merge 5825fc4): memoized `loadFirebase()` started after first paint, no top-level await; every sign-in and group call awaits it; "Connecting…" pill with sign-in buttons disabled until it settles |
 | B24 | "Files are read on this device and never uploaded" line on the dropzone | research 12 | S | 1 | todo |
 | B25 | JSZip 3.10.1 to 3.10.2 with a new SRI hash (`index.html` line 15) | dep-2 | S | 1 | todo |
 | B26 | `<link rel=modulepreload>` for the 16 modules, each with the right `?v=` | perf-modulepreload | S | 1 | todo |
@@ -66,6 +66,10 @@ New `tools/bump-cachebust.ps1` bumps every `?v=N` at once (`-WhatIf` to preview)
 **Batch 2026-12-04 (B16, B17, B18).** Cache-bust is now `?v=45`; `npm test` runs 760 tests in 168 suites.
 `tests/deploy.test.js` fails when a new app file has no `put` line in `deploy.yml`. If a `describe`
 callback throws, the node runner summary can still say `fail 0`: check the exit code and the `✖` count.
+
+**Batch 2026-12-04 (B19, B20, B23 step 1).** Cache-bust is now `?v=48`; `npm test` runs 802 tests in 178
+suites. `.gitattributes` keeps the `.gcode`/`.3mf`/`.stl` fixtures byte-exact, so worktrees pass now.
+Tests that read `fb` must `await loadFirebase()` first; the stub has a `__firebaseStubFail` flag.
 
 ## B1 field list (approved 2026-12-04)
 
