@@ -51,7 +51,7 @@ One file:
 node --import ./tests/setup.js --test tests/parser.test.js
 ```
 
-Expected: 693 tests, 151 suites, all pass, in about 5 s.
+Expected: 727 tests, 159 suites, all pass, in about 5 s.
 `tests/setup.js` is preloaded via `--import`: it maps Firebase CDN imports to `tests/stubs/firebase.js`,
 strips the `?v=N` cache-bust from app imports so every test shares one module instance, installs a stub
 `JSZip`, and loads `tests/helpers/env.js` (fake `document`, `localStorage`, `requestAnimationFrame`).
@@ -77,8 +77,8 @@ CI: deploy it by hand, after the matching client is live (order in `docs/RULES-R
 
 ## Conventions
 
-- Cache-bust: every relative import in `js/*.js` and both entry references in `index.html` (`styles.css?v=39`
-  line 14, `main.js?v=39` line 837) carry `?v=39` (81 references). Bump the number everywhere at once when JS
+- Cache-bust: every relative import in `js/*.js` and both entry references in `index.html` (`styles.css?v=40`
+  line 14, `main.js?v=40` line 841) carry `?v=40` (81 references). Bump the number everywhere at once when JS
   or CSS changes; mismatched queries load a module twice with separate state. `help.js`, `state.js`, `ui.js`,
   `utils.js` import nothing, so they have no `?v=` of their own. Keep it that way (`ui.js` has its own swatch
   check rather than importing `safeColor`).
@@ -120,7 +120,7 @@ rows below 155 sit about 58 lines lower than listed.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 3-17 | imports | all `?v=39` |
+| 3-17 | imports | all `?v=40` |
 | 19-27 | title-block date | sets `#title-date` |
 | 28-36 | tabs | `initTabs`, `onPaneShow`, `hideStickyTotal` 30 |
 | 39-42 | `initPickerOverlay`, `migrateLegacySinglePrinter` | before printer UI |
@@ -200,38 +200,42 @@ rows below 155 sit about 58 lines lower than listed.
 | 108-138 | `toCsv`, `downloadFile` 129 | formula-escaped cells |
 | 148-199 | `resizeImageToDataUrl` | JPEG, 800 px default |
 
-**calc.js** (249 lines) — cost pipeline and breakdown.
+**calc.js** (275 lines) — cost pipeline and breakdown.
 
 | Lines | Symbol | Note |
 |---|---|---|
 | 12-29 | `lastValues`, `setValue` | flashes changed `bd-*` cells |
-| 33-50 | `computeFees` | marketplace fee |
-| 53-155 | `pos`, `recalc` 55 | reads DOM, filaments, addons, active printer |
-| 158-204 | `updateBlockCallouts` | block header callouts |
-| 208-228 | `updateStickyTotal` 209, `initStickyTotal` 217 | IntersectionObserver on `.total-stamp` |
-| 230-249 | `loadSettingsToForm` | fills `s-*` inputs |
+| 33-50 | `computeFees` | exported; marketplace fee |
+| 53-107 | `pos` 53, `computeCost` 60 | pure cost chain from plain inputs and `settings`; shared with products |
+| 109-181 | `recalc` | reads DOM, filaments, addons, active printer; calls `computeCost` |
+| 184-230 | `updateBlockCallouts` | block header callouts |
+| 234-254 | `updateStickyTotal` 235, `initStickyTotal` 243 | IntersectionObserver on `.total-stamp` |
+| 256-275 | `loadSettingsToForm` | fills `s-*` inputs |
 
-**filaments.js** (182 lines) — filament rows on the Estimate sheet.
+**filaments.js** (223 lines) — filament rows on the Estimate sheet.
 
 | Lines | Symbol | Note |
 |---|---|---|
 | 11-35 | `newFilament`, `resetFilaments` 20, `setFilaments` 25, `findSpoolByName` 30 | |
-| 37-44 | `updateSpoolDatalist` | exported, used by the spools listener |
-| 46-129 | `renderFilaments` | |
-| 131-148 | `removeFilamentWithUndo` | |
-| 150-182 | `openSpoolPicker` 150, `initFilamentsUI` 176 | low-stock aware |
+| 39-68 | `spoolShortfalls` 39, `shortText` 55, `updateShortages` 58 | grams needed vs left per spool; also used by archive |
+| 70-77 | `updateSpoolDatalist` | exported, used by the spools listener |
+| 79-170 | `renderFilaments` | `.is-short` row, `.spool-short-tag` |
+| 172-189 | `removeFilamentWithUndo` | |
+| 191-223 | `openSpoolPicker` 191, `initFilamentsUI` 217 | low-stock aware |
 
 ### Layers (tabs): `printpricer/js/`
 
-**spools.js** (322 lines) — spool inventory, refills, forecast.
+**spools.js** (441 lines) — spool inventory, refills, forecast, CSV import.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 14-27 | `normalizeSpoolInput`, edit state, `getEditingSpoolId` 26 | |
-| 28-135 | `renderSpools` | |
-| 139-164 | `DAY_MS`, `forecastSpoolDays` 140 | 30-day burn rate from archive |
-| 166-313 | `buildSpoolForm` | add/edit form |
-| 315-322 | `initSpoolsUI` | |
+| 14-22 | `normalizeSpoolInput` | |
+| 23-132 | CSV import: `MAX_CSV_BYTES` 23, `MAX_CSV_ROWS` 24, `parseCsv` 27, `CSV_ALIASES` 49, `parseSpoolCsv` 70, `importSpoolsFromFile` 111 | names cut to 200 for the rules |
+| 134-138 | edit state, `getEditingSpoolId` 138 | |
+| 140-249 | `renderSpools` | |
+| 251-276 | `DAY_MS`, `forecastSpoolDays` 252 | 30-day burn rate from archive |
+| 278-425 | `buildSpoolForm` | add/edit form |
+| 427-441 | `initSpoolsUI` | import button and hidden file input |
 
 **printers.js** (348 lines) — printer CRUD, legacy migration, active printer.
 
@@ -245,7 +249,7 @@ rows below 155 sit about 58 lines lower than listed.
 | 213-313 | `buildPrinterForm` | uses `PRINTER_PRESETS` |
 | 315-348 | `initPrintersUI` | |
 
-**products.js** (881 lines) — product catalog, edit mode, print sheets, CSV.
+**products.js** (842 lines) — product catalog, edit mode, print sheets, CSV.
 
 | Lines | Symbol | Note |
 |---|---|---|
@@ -255,26 +259,26 @@ rows below 155 sit about 58 lines lower than listed.
 | 182-254 | `spoolIdByName`, `loadProductIntoEstimate` 190 | |
 | 263-278 | `checkProductSize` | 700 KB warn, 950 KB cloud limit |
 | 283-336 | `saveEstimateAsProduct` | update or create |
-| 342-348 | `computeProductTotals` | |
-| 360-413 | `computeProductBreakdown` | full cost chain (duplicates `recalc` maths) |
-| 437-476 | `printProduct` 437, `printEstimate` 451 | |
-| 481-736 | `printSpecSheet` | popup at 482, `<style>` 552, print CSS 618 |
-| 740-833 | `printProductCatalog` | |
-| 837-869 | `exportProductsCsv` | |
-| 871-881 | `initProductsUI` | |
+| 343-346 | `computeProductTotals` | via `computeCost` |
+| 358-370 | `computeProductBreakdown` | `computeCost` plus printer and target delta |
+| 394-437 | `printProduct` 394, `printEstimate` 408 | |
+| 438-693 | `printSpecSheet` | |
+| 697-790 | `printProductCatalog` | |
+| 794-830 | `localYmd` 794, `exportProductsCsv` 798 | |
+| 832-842 | `initProductsUI` | |
 
-**archive.js** (514 lines) — quote history, stamp and archive, CSV, print.
+**archive.js** (522 lines) — quote history, stamp and archive, CSV, print.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 13-45 | `lastStampAt` 13 (double-tap debounce), `applyFilter` 17, `rebuildMonthDropdown` 33 | |
-| 47-135 | `renderHistory` | |
-| 137-197 | `applyEntryToSheet`, `loadFromHistory` 173, `cloneFromHistory` 182, `deleteFromHistory` 191 | |
-| 199-247 | `initArchive` | save-quote, reset, filters, CSV |
-| 249-382 | `stampAndArchive` | deducts spools, undo toast, low-stock warning |
-| 384-390 | `localYm`, `localYmd` | local-time month and day keys |
-| 392-430 | `exportArchiveCsv` | |
-| 432-514 | `printQuote` | popup at 435, `<style>` 477 |
+| 13-47 | `lastStampAt` 13 (double-tap debounce), `applyFilter` 19, `rebuildMonthDropdown` 35 | |
+| 49-137 | `renderHistory` | |
+| 139-199 | `applyEntryToSheet`, `loadFromHistory` 175, `cloneFromHistory` 184, `deleteFromHistory` 193 | |
+| 201-250 | `initArchive` | save-quote, reset, filters, CSV |
+| 252-390 | `stampAndArchive` | deducts spools, undo toast, low-stock and short-stock warning |
+| 392-398 | `localYm`, `localYmd` | local-time month and day keys |
+| 400-438 | `exportArchiveCsv` | |
+| 440-522 | `printQuote` | |
 
 **activity.js** (30 lines): `renderActivity` 6-30. **onboarding.js** (63 lines): `onboardingComplete` 17,
 `markOnboardingComplete` 21, `maybeShowOnboarding` 26, `hideOnboarding` 38, `initOnboarding` 43-63.
@@ -348,12 +352,12 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 
 | Test file | Lines | Tests | Covers |
 |---|---|---|---|
-| `archive.test.js` | 217 | 13 | stamp, CSV, apply entry |
+| `archive.test.js` | 252 | 15 | stamp, CSV, apply entry, short-stock toast |
 | `archive.render.test.js` | 600 | 41 | history list, filters, print quote, archive-double-tap |
 | `auth-ui.test.js` | 682 | 57 | account modal, group section, busy states |
-| `calc.test.js` | 289 | 33 | `recalc`, fees, target price, callouts |
+| `calc.test.js` | 386 | 41 | `computeCost`, `recalc`, fees, target price, callouts |
 | `filaments.test.js` | 102 | 3 | rows |
-| `filaments.more.test.js` | 321 | 22 | render, picker, undo |
+| `filaments.more.test.js` | 369 | 26 | render, picker, undo, spool shortfalls |
 | `firebase.test.js` | 68 | 3 | cloud off |
 | `firebase.sync.test.js` | 654 | 46 | fake `onSnapshot` registry, groups, join, rotate, leave |
 | `main.test.js` | 96 | 8 | `handleFile` |
@@ -362,7 +366,7 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `parser.test.js` | 284 | 41 | gcode, sliced 3mf, geometry, bad input |
 | `printers.test.js` | 157 | 13 | migration, normalise, active display |
 | `printers.render.test.js` | 411 | 29 | list and form |
-| `products.test.js` | 226 | 24 | totals, breakdown, size check |
+| `products.test.js` | 298 | 27 | totals, breakdown, parity with `recalc`, size check |
 | `products.render.test.js` | 725 | 53 | catalog, edit mode, print sheets, CSV |
 | `security.cloud.test.js` | 101 | 7 | listener errors, activity limit |
 | `security.inventory.test.js` | 234 | 19 | XSS in spool/printer/product cards |
@@ -370,6 +374,7 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `security.sheet.test.js` | 126 | 12 | print popups, CSV injection |
 | `spools.test.js` | 148 | 15 | `forecastSpoolDays`, normalise |
 | `spools.render.test.js` | 454 | 33 | list and form |
+| `spools.import.test.js` | 165 | 16 | CSV parse, header aliases, import, undo, cloud push |
 | `state.test.js` | 104 | 9 | defaults, `loadSettings`, `isInCloudMode` |
 | `storage.test.js` | 52 | 2 | savers |
 | `storage.more.test.js` | 358 | 30 | `pushDiff`, failures, quota |
@@ -381,11 +386,11 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
 ### Front end
 
-**index.html** (839 lines; B2 Backup block 578-591 in Defaults, rows below 576 sit 17 lower)
+**index.html** (843 lines; B2 Backup block 578-591 in Defaults, rows below 576 sit 17 lower; B10 Spools toolbar 255-262, rows below 262 sit 4 more lower)
 
 | Lines | Section | Key ids |
 |---|---|---|
-| 3-16 | head | fonts 10, `styles.css?v=39` (14), JSZip 3.10.1 with SRI, deferred (15) |
+| 3-16 | head | fonts 10, `styles.css?v=40` (14), JSZip 3.10.1 with SRI, deferred (15) |
 | 24-48 | title block, tab bar | `title-date` 31, `account-pill` 32; `.layers` tablist 40, `button.layer[data-pane]` |
 | 51-246 | `pane-calc` (01 Estimate) | `editing-banner` 52, `onboard-card` 57, dropzone 80, Print 89, Filaments 140, Add-ons 150, BOM 181, Breakdown 200, `reset-quote` 237 |
 | 248-335 | `pane-spools` 248, `pane-printers` 277, `pane-products` 306 | `*-count`, `*-form-container`, `*-grid` |
@@ -394,9 +399,9 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 628 | footer | |
 | 635-710 | account modal, sticky total | `auth-signin` 649, `auth-signedin` 688, `sticky-total` 707 |
 | 712-804 | help modal | static text, formula 759 |
-| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=39` 837 | |
+| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=40` 841 | |
 
-**styles.css** (2406 lines; `.backup-note` 669, rows below 668 sit 10 lower)
+**styles.css** (2419 lines; `.backup-note` 669, rows below 668 sit 10 lower; B9 `.spool-short-tag` 449-461, B10 `.spool-toolbar-actions` 971, rows below 448 sit 13 lower)
 
 | Lines | Section |
 |---|---|

@@ -25,11 +25,11 @@ the phase 4 hardening that is still not live (B3). Rows marked "blocked: B3" bec
 | B3 | Deploy `firestore.rules` by hand: `firebase login --reauth`, then `firebase deploy --only firestore:rules --project printpricer`. Live ruleset is still `777fe7c2` (no phase 4 hardening); no record of a deploy since the 2026-11-08 failure | overhaul-state Deferred, summary top 2 | S | 3 | needs-decision: orchestrator deploys it once Nick finishes `firebase login --reauth` (started 2026-12-04). Do not merge B3-blocked rows before |
 | B4 | VAT/sales tax % and currency symbol: `bd-vat` row, net and gross, fees on gross, symbol in `fmt`, sheets, quote and CSV headers | research 1, summary top 4 | S | 3 | blocked: B3 |
 | B5 | Fuller printed quote: quote number (short archive id), valid-until date, payment terms, customer name and contact on `printQuote` | research 4, summary top 6 | S | 3 | blocked: B3 |
-| B6 | One cost pipeline: `computeProductBreakdown` calls the same maths as `recalc` and `computeFees` so catalog and sheet prices cannot drift | core-4, products-5, summary top 3 | M | 3 | todo |
-| B7 | Quantity pricing: quantity on the Estimate sheet, per-unit price, setup items counted once, 1/5/10/25 break table on the quote built from B6's function | research 2, summary top 8 | M | 3 | blocked: B3 and B6 |
+| B6 | One cost pipeline: `computeProductBreakdown` calls the same maths as `recalc` and `computeFees` so catalog and sheet prices cannot drift | core-4, products-5, summary top 3 | M | 3 | done 2026-12-04 (c4436fd, merge be94c86). New pure `computeCost` in `calc.js` (exported with `computeFees`); `recalc` and `computeProductBreakdown`/`computeProductTotals` both call it, so product values are now clamped like the sheet. Parity tests cover both paths. B7 builds its break table on `computeCost` |
+| B7 | Quantity pricing: quantity on the Estimate sheet, per-unit price, setup items counted once, 1/5/10/25 break table on the quote built from B6's function | research 2, summary top 8 | M | 3 | blocked: B3 (B6 done) |
 | B8 | Quote status (Draft, Sent, Accepted, Printed, Paid) and customer on archive entries, with a filter | research 6 | M | 3 | blocked: B3. Decided 2026-12-04 (recommendation): members may change only `status`, by a rules diff check; owner keeps every other field |
-| B9 | Spool shortage and material-mismatch warning on filament rows, and before `stampAndArchive` deducts | research 5, summary top 7 | S | 2 | todo |
-| B10 | CSV spool import (name, material, colour, cost/kg, grams; SpoolManager columns) | research 3 | S | 2 | todo |
+| B9 | Spool shortage and material-mismatch warning on filament rows, and before `stampAndArchive` deducts | research 5, summary top 7 | S | 2 | done 2026-12-04 (54eed61, merge 8827d2e). `spoolShortfalls` in `filaments.js` sums grams per spool; rows get `.is-short` and a "Only N g left" tag, the archive toast adds "Short on stock". Archiving is never blocked. Material mismatch skipped: it needs a stored material field on the estimate, so a rules change (add to a B3-gated row if wanted) |
+| B10 | CSV spool import (name, material, colour, cost/kg, grams; SpoolManager columns) | research 3 | S | 2 | done 2026-12-04 (2443e42, merge 0c86be2; name cap 9baa6cd). Import CSV button on Spools; `parseSpoolCsv` maps header aliases onto existing fields only (no rules change), 1 MB / 1000 rows, confirm then undo toast. SpoolManager headers are assumed, not checked against a real export: if its price is per spool, cost/kg comes out wrong. Names cut to 200 for the rules |
 | B11 | Profit per print hour and break-even price on the breakdown | research 7 | S | 2 | todo |
 | B12 | Depreciation helper on the printer form: price, lifetime hours, yearly repairs fill `hourlyRate` (stores nothing new) | research 8 | S | 2 | todo |
 | B13 | Etsy offsite ads: add an "Etsy + offsite ads (15%)" marketplace preset (no new stored field) | research 11 | S | 2 | todo |
@@ -54,6 +54,11 @@ the phase 4 hardening that is still not live (B3). Rows marked "blocked: B3" bec
 | B32 | Move the 46 inline `style=` attributes in `index.html` into classes | html-2 | M | 1 | todo |
 | B33 | Cross-check parsed results against the slicer's own cost and weight lines; toast on implausible values | research 18 | M | 1 | todo |
 | B34 | Content-Security-Policy that still allows the print popups and the auth popup | csp-missing-1 | M | 1 | skipped 2026-12-04 (recommendation): a meta CSP risks the popups for defence in depth only |
+
+**Batch 2026-12-04 (B9, B6, B10).** Cache-bust is now `?v=40`; `npm test` runs 727 tests in 159 suites.
+Follow-up: worktrees check the `.gcode`/`.3mf` fixtures out as CRLF under `core.autocrlf=true`, which
+fails `tests/parser.test.js` 107 and 128 inside a worktree only (main passes). A `.gitattributes` with
+`*.gcode eol=lf` (and `binary` for `.3mf`) fixes it.
 
 ## B1 field list (approved 2026-12-04)
 
