@@ -5,7 +5,7 @@ import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } fr
 import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours } from './utils.js?v=39';
 import { toast, toastWithUndo, switchToPane } from './ui.js?v=39';
 import { markOnboardingComplete } from './onboarding.js?v=39';
-import { renderFilaments, setFilaments, newFilament } from './filaments.js?v=39';
+import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=39';
 import { recalc } from './calc.js?v=39';
 import { logActivity } from './firebase.js?v=39';
 import { clearEditingMode } from './products.js?v=39';
@@ -340,6 +340,7 @@ async function stampAndArchive() {
     const touched = []; // [{id, before}] for undo
     let deductedTotal = 0;
     const newlyLow = [];
+    const shortages = spoolShortfalls(spools); // before deducting; never blocks
     filaments.forEach(f => {
       if (!f.spoolId) return;
       const spool = spools.find(s => s.id === f.spoolId);
@@ -374,7 +375,8 @@ async function stampAndArchive() {
     // One undo toast; any low-stock warning rides along in its message.
     toastWithUndo(
       `Stamped & archived · ${fmt(result.total)}` +
-        (newlyLow.length ? ` · Low stock: ${newlyLow.join(', ')}` : ''),
+        (newlyLow.length ? ` · Low stock: ${newlyLow.join(', ')}` : '') +
+        (shortages.length ? ` · Short on stock: ${shortages.map(x => `${x.spool.name} by ${+x.short.toFixed(1)} g`).join(', ')}` : ''),
       undo, 8000);
     logActivity(`archived "${name}" — ${fmt(result.total)}`);
     markOnboardingComplete(); // user has shipped a real estimate; dismiss welcome
