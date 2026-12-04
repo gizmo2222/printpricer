@@ -489,3 +489,79 @@ describe('keyboard shortcuts', () => {
     assert.equal(p(), false);
   });
 });
+
+describe('backup and restore (Defaults pane)', async () => {
+  const { restoreFromFile } = await import('../printpricer/js/main.js');
+  const { loadSpools, saveSpools, BACKUP_FORMAT } = await import('../printpricer/js/storage.js');
+  const SPOOL = { id: 1, name: 'Backup PLA', material: 'PLA', color: '#222222', costPerKg: 25, spoolGrams: 1000, remainingGrams: 800 };
+  const backupFile = obj => {
+    const text = JSON.stringify({ format: BACKUP_FORMAT, version: 1, exportedAt: '2026-11-30T10:00:00.000Z', ...obj });
+    return { size: text.length, text: async () => text };
+  };
+  let realConfirm, asked, realCreate;
+  beforeEach(() => {
+    realConfirm = globalThis.confirm; asked = []; globalThis.confirm = m => { asked.push(m); return true; };
+    // The spool cards fill child nodes the fake DOM does not build; give them a sink.
+    realCreate = document.createElement;
+    document.createElement = tag => { const e = realCreate(tag); const q = e.querySelector; e.querySelector = s => (q && q.call(e, s)) || {}; return e; };
+  });
+  afterEach(() => { globalThis.confirm = realConfirm; document.createElement = realCreate; });
+
+  it('download writes a dated JSON backup of the data', async () => {
+    saveSpools([SPOOL]);
+    let blob, name;
+    const origUrl = URL.createObjectURL, origCreate = document.createElement;
+    URL.createObjectURL = b => { blob = b; return 'blob:x'; };
+    document.createElement = tag => { const e = origCreate(tag); if (tag === 'a') e.click = () => { name = e.download; }; return e; };
+    try { await fire('backup-download', 'click'); } finally { URL.createObjectURL = origUrl; document.createElement = origCreate; }
+    assert.match(name, /^printpricer-backup-\d{4}-\d{2}-\d{2}\.json$/);
+    const b = JSON.parse(await blob.text());
+    assert.equal(b.format, BACKUP_FORMAT);
+    assert.deepEqual(b.spools, [SPOOL]);
+    assert.match(toastEl().textContent, /Backup downloaded/);
+  });
+
+  it('restores after confirming, names the date and contents, and undo puts the old data back', async () => {
+    saveSpools([{ ...SPOOL, id: 2, name: 'Old' }]);
+    await restoreFromFile(backupFile({ spools: [SPOOL], settings: { kwh: '0.33' } }));
+    assert.match(asked[0], /from 2026-11-30\? It holds defaults, 1 spools\./);
+    assert.match(asked[0], /in this browser now/);
+    assert.deepEqual(loadSpools(), [SPOOL]);
+    assert.equal(settings.kwh, '0.33');
+    assert.equal(el('s-kwh').value, '0.33', 'form reloads');
+    assert.ok(toastEl().classList.contains('undo'), 'undo toast shown');
+    const keys = docHandlers('keydown');
+    keys[keys.length - 1]({ altKey: true, key: 'z', preventDefault() {} });
+    assert.equal(loadSpools()[0].name, 'Old');
+    assert.equal(settings.kwh, defaultSettings.kwh);
+    assert.match(toastEl().textContent, /Restore undone/);
+  });
+
+  it('changes nothing when the confirm is declined', async () => {
+    saveSpools([{ ...SPOOL, name: 'Keep' }]);
+    globalThis.confirm = () => false;
+    await restoreFromFile(backupFile({ spools: [] }));
+    assert.equal(loadSpools()[0].name, 'Keep');
+  });
+
+  it('shows the parse error for a file that is not a backup, and a size error', async () => {
+    await restoreFromFile({ size: 10, text: async () => '{"a":1}' });
+    assert.match(toastEl().textContent, /not a Print Pricer backup/);
+    assert.ok(toastEl().classList.contains('error'));
+    await restoreFromFile({ size: 60 * 1024 * 1024, text: async () => '{}' });
+    assert.match(toastEl().textContent, /too large/);
+    assert.equal(asked.length, 0);
+  });
+
+  it('the restore button opens the file picker and a chosen file is restored', async () => {
+    let clicked = false;
+    el('backup-file').click = () => { clicked = true; };
+    await fire('backup-restore', 'click');
+    assert.ok(clicked);
+    el('backup-file').files = [backupFile({ spools: [SPOOL] })];
+    el('backup-file').value = 'C:\fakepath\b.json';
+    await fire('backup-file', 'change');
+    assert.equal(el('backup-file').value, '');
+    assert.deepEqual(loadSpools(), [SPOOL]);
+  });
+});

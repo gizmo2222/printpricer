@@ -8,18 +8,18 @@ import {
   CLOUD_ENABLED, FIREBASE_CONFIG,
   SPOOLS_KEY, HISTORY_KEY, PRINTERS_KEY, PRODUCTS_KEY, SETTINGS_KEY,
   defaultSettings, settings, state, isInCloudMode,
-} from './state.js?v=38';
-import { rafDebounce, generateJoinCode } from './utils.js?v=38';
-import { activePane, toast } from './ui.js?v=38';
-import { renderSpools } from './spools.js?v=38';
-import { renderPrinters, updateActivePrinterDisplay } from './printers.js?v=38';
-import { renderProducts } from './products.js?v=38';
-import { renderHistory } from './archive.js?v=38';
-import { renderActivity } from './activity.js?v=38';
-import { renderFilaments, updateSpoolDatalist } from './filaments.js?v=38';
-import { recalc, loadSettingsToForm } from './calc.js?v=38';
-import { renderGroupSection, updateAccountUI } from './auth-ui.js?v=38';
-import { loadHistory, loadSpools, loadPrinters, loadProducts, seedGroupCollection } from './storage.js?v=38';
+} from './state.js?v=39';
+import { rafDebounce, generateJoinCode } from './utils.js?v=39';
+import { activePane, toast } from './ui.js?v=39';
+import { renderSpools } from './spools.js?v=39';
+import { renderPrinters, updateActivePrinterDisplay } from './printers.js?v=39';
+import { renderProducts } from './products.js?v=39';
+import { renderHistory } from './archive.js?v=39';
+import { renderActivity } from './activity.js?v=39';
+import { renderFilaments, updateSpoolDatalist } from './filaments.js?v=39';
+import { recalc, loadSettingsToForm } from './calc.js?v=39';
+import { renderGroupSection, updateAccountUI } from './auth-ui.js?v=39';
+import { loadHistory, loadSpools, loadPrinters, loadProducts, seedGroupCollection } from './storage.js?v=39';
 
 export let fb = null;
 export let cloudLoadFailed = false;

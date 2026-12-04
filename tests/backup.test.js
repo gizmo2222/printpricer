@@ -1,0 +1,133 @@
+import { describe, it, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { resetApp, enterCloudMode, setPrinters } from './helpers/reset.js';
+import {
+  state, settings, SETTINGS_KEY, SPOOLS_KEY, HISTORY_KEY, PRODUCTS_KEY,
+} from '../printpricer/js/state.js';
+import { fb } from '../printpricer/js/firebase.js';
+import {
+  buildBackup, parseBackup, describeBackup, restoreBackup, BACKUP_FORMAT, BACKUP_VERSION,
+  loadSpools, loadPrinters, loadProducts, loadHistory, loadActivePrinterId, saveSpools,
+} from '../printpricer/js/storage.js';
+
+const tick = () => new Promise(r => setTimeout(r, 10));
+const stored = key => JSON.parse(localStorage.getItem(key));
+const SPOOL = { id: 1, name: 'Black PLA', material: 'PLA', color: '#222222', costPerKg: 25, spoolGrams: 1000, remainingGrams: 800 };
+const PRINTER = { id: 1730000000000, name: 'X1C', watts: '120' };
+const PRODUCT = { id: 1730000000001, name: 'Vase', photos: ['data:image/jpeg;base64,AAA'], filaments: [], bom: [] };
+const ENTRY = { id: 1730000000002, name: 'Vase', date: '2026-11-05T12:00:00.000Z', breakdown: { total: 6.5 } };
+const file = obj => JSON.stringify({ format: BACKUP_FORMAT, version: 1, ...obj });
+
+let saved, sets, deletes, realWarn;
+beforeEach(() => {
+  resetApp();
+  saved = { ...fb };
+  sets = []; deletes = [];
+  fb.db = 'DB';
+  fb.doc = (_db, ...p) => p.join('/');
+  fb.setDoc = async (path, data) => { sets.push({ path, data }); };
+  fb.deleteDoc = async path => { deletes.push(path); };
+  realWarn = console.warn; console.warn = () => {};
+});
+afterEach(() => { Object.assign(fb, saved); console.warn = realWarn; state.isApplyingRemote = false; });
+
+describe('buildBackup', () => {
+  it('holds settings, every collection and the active printer', () => {
+    settings.kwh = '0.15';
+    saveSpools([SPOOL]); setPrinters([PRINTER]);
+    localStorage.setItem(PRODUCTS_KEY, JSON.stringify([PRODUCT]));
+    localStorage.setItem(HISTORY_KEY, JSON.stringify([ENTRY]));
+    const b = buildBackup();
+    assert.equal(b.format, BACKUP_FORMAT);
+    assert.equal(b.version, BACKUP_VERSION);
+    assert.match(b.exportedAt, /^\d{4}-\d{2}-\d{2}T/);
+    assert.equal(b.settings.kwh, '0.15');
+    assert.deepEqual(b.spools, [SPOOL]);
+    assert.deepEqual(b.printers, [PRINTER]);
+    assert.deepEqual(b.products, [PRODUCT]);
+    assert.deepEqual(b.archive, [ENTRY]);
+    assert.equal(b.activePrinterId, String(PRINTER.id));
+  });
+  it('round-trips through JSON and parseBackup', () => {
+    saveSpools([SPOOL]);
+    const b = parseBackup(JSON.stringify(buildBackup()));
+    assert.deepEqual(b.spools, [SPOOL]);
+    assert.deepEqual(b.archive, []);
+    assert.equal(describeBackup(b), 'defaults, 1 spools, 0 printers, 0 products, 0 archive entries');
+  });
+});
+
+describe('parseBackup', () => {
+  const bad = (text, re) => assert.throws(() => parseBackup(text), re);
+  it('refuses non-JSON, other JSON and a missing format', () => {
+    bad('not json', /not a Print Pricer backup/);
+    bad('[]', /not a Print Pricer backup/);
+    bad('null', /not a Print Pricer backup/);
+    bad(JSON.stringify({ spools: [] }), /not a Print Pricer backup/);
+  });
+  it('refuses a newer version or a missing version', () => {
+    bad(file({ version: 2 }), /newer version/);
+    bad(JSON.stringify({ format: BACKUP_FORMAT }), /newer version/);
+  });
+  it('refuses damaged collections', () => {
+    bad(file({ spools: {} }), /spools in this backup are damaged/);
+    bad(file({ printers: [null] }), /printers/);
+    bad(file({ products: [{ name: 'no id' }] }), /products/);
+    bad(file({ archive: [{ id: '<img>' }] }), /archive entries/);
+    bad(file({ archive: [{ id: 1.5 }] }), /archive entries/);
+    bad(file({ spools: [{ id: 1 }, { id: '1' }] }), /spools/);
+    bad(file({ spools: [[1]] }), /spools/);
+    bad(file({ settings: [] }), /defaults/);
+  });
+  it('keeps only known settings keys with string or number values', () => {
+    const b = parseBackup(file({ settings: { kwh: '0.2', marginPct: 30, evil: 'x', businessName: { a: 1 } } }));
+    assert.deepEqual(b.settings, { kwh: '0.2', marginPct: 30 });
+  });
+  it('leaves out parts that are not in the file', () => {
+    const b = parseBackup(file({ spools: [SPOOL] }));
+    assert.equal(b.settings, undefined);
+    assert.equal(b.printers, undefined);
+    assert.equal(describeBackup(b), '1 spools');
+  });
+  it('keeps a valid active printer id and drops a bad one', () => {
+    assert.equal(parseBackup(file({ activePrinterId: 17 })).activePrinterId, '17');
+    assert.equal(parseBackup(file({ activePrinterId: '"x' })).activePrinterId, undefined);
+  });
+});
+
+describe('restoreBackup', () => {
+  it('replaces settings and the collections present, keeps the rest', () => {
+    settings.kwh = '0.5'; settings.businessName = 'Old';
+    saveSpools([{ ...SPOOL, id: 9, name: 'Old spool' }]);
+    localStorage.setItem(PRODUCTS_KEY, JSON.stringify([PRODUCT]));
+    restoreBackup(parseBackup(file({ settings: { kwh: '0.2' }, spools: [SPOOL], printers: [PRINTER], activePrinterId: PRINTER.id })));
+    assert.equal(settings.kwh, '0.2');
+    assert.equal(settings.businessName, '', 'keys missing from the backup fall back to defaults');
+    assert.equal(stored(SETTINGS_KEY).kwh, '0.2');
+    assert.deepEqual(loadSpools(), [SPOOL]);
+    assert.deepEqual(loadPrinters(), [PRINTER]);
+    assert.deepEqual(loadProducts(), [PRODUCT], 'products were not in the file');
+    assert.equal(loadActivePrinterId(), String(PRINTER.id));
+  });
+  it('ignores an active printer id that is not among the printers', () => {
+    setPrinters([PRINTER]);
+    restoreBackup(parseBackup(file({ activePrinterId: 'missing' })));
+    assert.equal(loadActivePrinterId(), String(PRINTER.id));
+  });
+  it('local mode pushes nothing', async () => {
+    restoreBackup(parseBackup(file({ settings: {}, spools: [SPOOL] })));
+    await tick();
+    assert.equal(sets.length, 0);
+  });
+  it('in a group, pushes settings and per-doc diffs through the savers', async () => {
+    enterCloudMode();
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ ...SPOOL, id: 9 }]));
+    restoreBackup(parseBackup(file({ settings: { kwh: '0.2' }, spools: [SPOOL], archive: [ENTRY] })));
+    await tick();
+    const paths = sets.map(s => s.path).sort();
+    assert.deepEqual(paths, ['groups/g1/archive/' + ENTRY.id, 'groups/g1/settings/main', 'groups/g1/spools/1']);
+    assert.deepEqual(deletes, ['groups/g1/spools/9']);
+    assert.equal(sets.find(s => s.path.endsWith('spools/1')).data.id, undefined, 'id is the doc id, not a field');
+    assert.deepEqual(loadHistory(), [ENTRY]);
+  });
+});
