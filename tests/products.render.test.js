@@ -7,7 +7,10 @@ import {
   renderProducts, initProductsUI, saveEstimateAsProduct, loadProductIntoEstimate,
   setEditingMode, clearEditingMode, getEditingProductId, printEstimate, checkProductSize,
 } from '../printpricer/js/products.js';
-import { fb } from '../printpricer/js/firebase.js';
+import { fb, loadFirebase } from '../printpricer/js/firebase.js';
+
+// firebase.js loads the SDK lazily (B23); load it so `fb` is set.
+await loadFirebase();
 
 const realCreate = document.createElement;
 const realOpen = globalThis.window.open;

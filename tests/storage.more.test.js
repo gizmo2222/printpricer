@@ -5,12 +5,15 @@ import { el } from './helpers/env.js';
 import {
   state, settings, SETTINGS_KEY, SPOOLS_KEY, HISTORY_KEY, PRINTERS_KEY, PRODUCTS_KEY,
 } from '../printpricer/js/state.js';
-import { fb } from '../printpricer/js/firebase.js';
+import { fb, loadFirebase } from '../printpricer/js/firebase.js';
 import {
   saveSettings, saveSpools, saveHistory, savePrinters, saveProducts, seedGroupCollection,
   loadSpools, loadHistory, loadPrinters, loadProducts, getActivePrinter,
   loadActivePrinterId, saveActivePrinterId,
 } from '../printpricer/js/storage.js';
+
+// firebase.js loads the SDK lazily (B23); load it so `fb` is set.
+await loadFirebase();
 
 const tick = () => new Promise(r => setTimeout(r, 10));
 const stored = key => JSON.parse(localStorage.getItem(key));

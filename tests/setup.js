@@ -1,8 +1,9 @@
 // Preloaded with `node --import ./tests/setup.js --test ...`.
 //
 // The app is plain browser ES modules, so before any test imports it we:
-//   1. map the Firebase CDN imports to a local stub (firebase.js does a
-//      top-level `await import('https://www.gstatic.com/...')`);
+//   1. map the Firebase CDN imports to a local stub (loadFirebase() in
+//      firebase.js does `import('https://www.gstatic.com/...')`; test files
+//      that use `fb` call `await loadFirebase()` first);
 //   2. strip the `?v=N` cache-busting query from app module URLs, so a test
 //      that imports `state.js` shares the instance that `calc.js?v=N` sees,
 //      and bumping N never breaks the tests;

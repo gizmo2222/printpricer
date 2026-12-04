@@ -4,11 +4,14 @@ import { resetApp, enterCloudMode, setPrinters } from './helpers/reset.js';
 import {
   state, settings, SETTINGS_KEY, SPOOLS_KEY, HISTORY_KEY, PRODUCTS_KEY,
 } from '../printpricer/js/state.js';
-import { fb } from '../printpricer/js/firebase.js';
+import { fb, loadFirebase } from '../printpricer/js/firebase.js';
 import {
   buildBackup, parseBackup, describeBackup, restoreBackup, BACKUP_FORMAT, BACKUP_VERSION,
   loadSpools, loadPrinters, loadProducts, loadHistory, loadActivePrinterId, saveSpools,
 } from '../printpricer/js/storage.js';
+
+// firebase.js loads the SDK lazily (B23); load it so `fb` is set.
+await loadFirebase();
 
 const tick = () => new Promise(r => setTimeout(r, 10));
 const stored = key => JSON.parse(localStorage.getItem(key));

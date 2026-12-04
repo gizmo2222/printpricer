@@ -2,8 +2,11 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { resetApp, enterCloudMode } from './helpers/reset.js';
 import { el } from './helpers/env.js';
-import { fb } from '../printpricer/js/firebase.js';
+import { fb, loadFirebase } from '../printpricer/js/firebase.js';
 import { saveSpools } from '../printpricer/js/storage.js';
+
+// firebase.js loads the SDK lazily (B23); load it so `fb` is set.
+await loadFirebase();
 
 const tick = () => new Promise(r => setTimeout(r, 5));
 let saved;

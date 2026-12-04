@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import { el, fire, resetElListeners } from './helpers/env.js';
 import { resetApp, setPrinters, enterCloudMode } from './helpers/reset.js';
 import { PRINTERS_KEY, ACTIVE_PRINTER_KEY, PRINTER_PRESETS, settings } from '../printpricer/js/state.js';
-import { fb } from '../printpricer/js/firebase.js';
+import { fb, loadFirebase } from '../printpricer/js/firebase.js';
 import { renderPrinters, initPrintersUI, getEditingPrinterId, depreciationRate } from '../printpricer/js/printers.js';
+
+// firebase.js loads the SDK lazily (B23); load it so `fb` is set.
+await loadFirebase();
 
 // ---- tiny element fake that understands the ids/classes/data-attrs in innerHTML ----
 const unesc = s => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');

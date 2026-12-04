@@ -42,7 +42,7 @@ the phase 4 hardening that is still not live (B3). Rows marked "blocked: B3" bec
 | B20 | Shareable read-only quote link in the URL fragment, no customer name by default | research 17 | M | 2 | todo |
 | B21 | Maintenance reminders by print hours per printer, hours summed from the archive | research 14 | M | 2 | blocked: B3 |
 | B22 | Spool location, vendor, purchase and dried dates; stock value total | research 15 | M | 2 | blocked: B3 |
-| B23 | Lazy Firebase SDK load (no top-level await) and Firebase 10.13 to 13.x, both rules suites rerun | perf-1, perf-first-load-blink, dep-1, summary top 9 | L | 2 | todo |
+| B23 | Lazy Firebase SDK load (no top-level await) and Firebase 10.13 to 13.x, both rules suites rerun | perf-1, perf-first-load-blink, dep-1, summary top 9 | L | 2 | step 1 done 2026-12-04 (branch backlog/B23): memoized `loadFirebase()`, no top-level await, "Connecting…" pill; step 2 (13.x) todo |
 | B24 | "Files are read on this device and never uploaded" line on the dropzone | research 12 | S | 1 | todo |
 | B25 | JSZip 3.10.1 to 3.10.2 with a new SRI hash (`index.html` line 15) | dep-2 | S | 1 | todo |
 | B26 | `<link rel=modulepreload>` for the 16 modules, each with the right `?v=` | perf-modulepreload | S | 1 | todo |

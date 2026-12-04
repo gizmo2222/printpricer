@@ -8,7 +8,10 @@ import {
 import { initArchive, renderHistory, printQuote, exportArchiveCsv } from '../printpricer/js/archive.js';
 import { setEditingMode, getEditingProductId } from '../printpricer/js/products.js';
 import { onboardingComplete } from '../printpricer/js/onboarding.js';
-import { fb } from '../printpricer/js/firebase.js';
+import { fb, loadFirebase } from '../printpricer/js/firebase.js';
+
+// firebase.js loads the SDK lazily (B23); load it so `fb` is set.
+await loadFirebase();
 
 const origCreate = document.createElement;
 const origQuery = document.querySelector;
