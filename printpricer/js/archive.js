@@ -1,14 +1,14 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
-import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=44';
-import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=44';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=44';
-import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=44';
-import { markOnboardingComplete } from './onboarding.js?v=44';
-import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=44';
-import { recalc } from './calc.js?v=44';
-import { logActivity } from './firebase.js?v=44';
-import { clearEditingMode } from './products.js?v=44';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=45';
+import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=45';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=45';
+import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=45';
+import { markOnboardingComplete } from './onboarding.js?v=45';
+import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=45';
+import { recalc } from './calc.js?v=45';
+import { logActivity } from './firebase.js?v=45';
+import { clearEditingMode } from './products.js?v=45';
 
 let lastStampAt = 0; // double-tap guard: taps within STAMP_DEBOUNCE_MS of the last stamp are ignored
 let lastEntryId = 0; // keeps archive ids unique even within one millisecond
@@ -46,6 +46,123 @@ function rebuildMonthDropdown(allRows) {
   }).join('');
 }
 
+// kWh an entry used: electricity cost over the $/kWh rate it was priced at.
+function entryKwh(e) {
+  const cost = num(e.breakdown?.electricity);
+  const rate = num(e.settingsSnapshot?.kwh);
+  return cost > 0 && rate > 0 ? cost / rate : 0;
+}
+
+function entryNet(e) {
+  const b = e.breakdown || {};
+  return b.net != null && b.net !== '' ? num(b.net) : num(b.total) - num(b.fees);
+}
+
+/**
+ * Archive totals for the last `months` local calendar months (oldest first),
+ * plus per-printer quotes, hours and kWh over the same window.
+ * Entries with an unparseable date, or outside the window, are skipped.
+ */
+export function summarizeArchive(entries, { months = 12, now = new Date() } = {}) {
+  const count = Math.max(1, Math.floor(num(months)) || 1);
+  const rows = [];
+  const byYm = new Map();
+  for (let i = count - 1; i >= 0; i--) {
+    const ym = localYm(new Date(now.getFullYear(), now.getMonth() - i, 1));
+    const row = { ym, quotes: 0, revenue: 0, net: 0, margin: 0, hours: 0, kwh: 0 };
+    rows.push(row);
+    byYm.set(ym, row);
+  }
+  const byPrinter = new Map();
+  for (const e of entries || []) {
+    if (!e) continue;
+    const d = new Date(e.date);
+    if (isNaN(d.getTime())) continue;
+    const row = byYm.get(localYm(d));
+    if (!row) continue;
+    const hours = num(e.hours);
+    const kwh = entryKwh(e);
+    row.quotes += 1;
+    row.revenue += num(e.breakdown?.total);
+    row.net += entryNet(e);
+    row.margin += num(e.breakdown?.margin);
+    row.hours += hours;
+    row.kwh += kwh;
+    const name = e.printerName || 'No printer';
+    const key = e.printerId != null && e.printerId !== '' ? 'id:' + e.printerId : 'name:' + name;
+    if (!byPrinter.has(key)) byPrinter.set(key, { name, quotes: 0, hours: 0, kwh: 0 });
+    const p = byPrinter.get(key);
+    p.quotes += 1;
+    p.hours += hours;
+    p.kwh += kwh;
+  }
+  const printers = [...byPrinter.values()]
+    .sort((a, b) => b.hours - a.hours || a.name.localeCompare(b.name));
+  const totals = rows.reduce((t, r) => {
+    for (const k of ['quotes', 'revenue', 'net', 'margin', 'hours', 'kwh']) t[k] += r[k];
+    return t;
+  }, { quotes: 0, revenue: 0, net: 0, margin: 0, hours: 0, kwh: 0 });
+  return { months: rows, printers, totals };
+}
+
+function monthLabel(ym, opts) {
+  const [y, m] = ym.split('-');
+  return new Date(+y, +m - 1, 1).toLocaleString([], opts);
+}
+
+// Inline SVG bars: revenue as the outer bar, net as a darker inner bar.
+function dashboardChart(months, totals) {
+  const W = 480, H = 170, TOP = 10, BASE = 140, SLOT = W / months.length;
+  const max = Math.max(0, ...months.map(r => Math.max(r.revenue, r.net)));
+  const scale = v => (max > 0 ? (Math.max(0, v) / max) * (BASE - TOP) : 0);
+  const bars = months.map((r, i) => {
+    const x = i * SLOT;
+    const revH = scale(r.revenue), netH = scale(r.net);
+    const revW = SLOT * 0.64, netW = SLOT * 0.3;
+    const tip = `${monthLabel(r.ym, { month: 'long', year: 'numeric' })}: revenue ${fmt(r.revenue)}, ` +
+      `net ${fmt(r.net)}, ${r.quotes} quote${r.quotes === 1 ? '' : 's'}`;
+    return `<g class="dash-month"><title>${escapeHtml(tip)}</title>` +
+      `<rect class="dash-slot" x="${x.toFixed(1)}" y="${TOP}" width="${SLOT.toFixed(1)}" height="${BASE - TOP}"></rect>` +
+      `<rect class="dash-rev" x="${(x + (SLOT - revW) / 2).toFixed(1)}" y="${(BASE - revH).toFixed(1)}" width="${revW.toFixed(1)}" height="${revH.toFixed(1)}"></rect>` +
+      `<rect class="dash-net" x="${(x + (SLOT - netW) / 2).toFixed(1)}" y="${(BASE - netH).toFixed(1)}" width="${netW.toFixed(1)}" height="${netH.toFixed(1)}"></rect>` +
+      `<text class="dash-label" x="${(x + SLOT / 2).toFixed(1)}" y="${BASE + 18}" text-anchor="middle">${escapeHtml(monthLabel(r.ym, { month: 'short' }))}</text></g>`;
+  }).join('');
+  const label = `Monthly revenue and net for the last ${months.length} months: revenue ${fmt(totals.revenue)}, net ${fmt(totals.net)}`;
+  return `<svg class="dash-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(label)}">` +
+    `${bars}<line class="dash-base" x1="0" y1="${BASE}" x2="${W}" y2="${BASE}"></line></svg>`;
+}
+
+/** Fill #archive-dashboard from the archive; hidden when the window has no entries. */
+export function renderDashboard(entries = loadHistory()) {
+  const block = document.getElementById('archive-dashboard');
+  const body = document.getElementById('archive-dashboard-body');
+  if (!block || !body) return;
+  const { months, printers, totals } = summarizeArchive(entries);
+  if (totals.quotes === 0) {
+    block.toggleAttribute('hidden', true);
+    body.innerHTML = '';
+    return;
+  }
+  block.toggleAttribute('hidden', false);
+  const stat = (k, v) => `<div class="dash-stat"><span class="dash-k">${k}</span><span class="dash-v">${v}</span></div>`;
+  const rows = printers.map(p => `<tr><th scope="row">${escapeHtml(p.name)}</th>` +
+    `<td>${p.quotes}</td><td>${formatHours(p.hours)}</td><td>${p.kwh.toFixed(1)}</td></tr>`).join('');
+  body.innerHTML =
+    dashboardChart(months, totals) +
+    `<div class="dash-legend"><span class="dash-key dash-key-rev"></span>Revenue` +
+    `<span class="dash-key dash-key-net"></span>Net</div>` +
+    `<div class="dash-totals">` +
+      stat('Quotes', totals.quotes) +
+      stat('Revenue', fmt(totals.revenue)) +
+      stat('Net', fmt(totals.net)) +
+      stat('Margin', fmt(totals.margin)) +
+      stat('Hours', formatHours(totals.hours)) +
+      stat('kWh', totals.kwh.toFixed(1)) +
+    `</div>` +
+    `<table class="dash-printers"><thead><tr><th scope="col">Printer</th><th scope="col">Quotes</th>` +
+    `<th scope="col">Hours</th><th scope="col">kWh</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
 export function renderHistory() {
   const h = loadHistory();
   const list = document.getElementById('history-list');
@@ -53,6 +170,8 @@ export function renderHistory() {
   const callout = document.getElementById('block-detail-archive');
   const filterEl = document.getElementById('archive-filter');
   if (!list) return;
+  // Before the early returns below, so every refresh path updates it.
+  renderDashboard(h);
 
   if (callout) {
     if (h.length > 0) {
