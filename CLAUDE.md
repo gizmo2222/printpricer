@@ -19,6 +19,7 @@ only. Tests run under Node's built-in runner against a tiny fake DOM.
 | `firestore.rules` | Firestore security rules for the cloud sync |
 | `firebase.json` | Points at the rules file; emulator on 127.0.0.1:8085 |
 | `tests/` | Node tests, fake-browser setup, stubs, fixtures |
+| `tools/` | Scripts (`bump-cachebust.ps1`), indexed in `tools/README.md` |
 | `rules-tests/` | Emulator suite for `firestore.rules` (own `package.json`) |
 | `docs/RULES-REVIEW.md` | Security review of the rules, nine findings, deploy order |
 | `docs/overhaul-state.md` | Ledger for the multi-session overhaul |
@@ -51,7 +52,7 @@ One file:
 node --import ./tests/setup.js --test tests/parser.test.js
 ```
 
-Expected: 727 tests, 159 suites, all pass, in about 5 s.
+Expected: 740 tests, 162 suites, all pass, in about 5 s.
 `tests/setup.js` is preloaded via `--import`: it maps Firebase CDN imports to `tests/stubs/firebase.js`,
 strips the `?v=N` cache-bust from app imports so every test shares one module instance, installs a stub
 `JSZip`, and loads `tests/helpers/env.js` (fake `document`, `localStorage`, `requestAnimationFrame`).
@@ -81,7 +82,7 @@ CI: deploy it by hand, after the matching client is live (order in `docs/RULES-R
   line 14, `main.js?v=43` line 841) carry `?v=43` (81 references). Bump the number everywhere at once when JS
   or CSS changes; mismatched queries load a module twice with separate state. `help.js`, `state.js`, `ui.js`,
   `utils.js` import nothing, so they have no `?v=` of their own. Keep it that way (`ui.js` has its own swatch
-  check rather than importing `safeColor`).
+  check rather than importing `safeColor`). Bump with `tools/bump-cachebust.ps1`.
 - `state.js` holds singletons (`settings`, `state`, `filaments`, `addons`) that are mutated in place and never
   reassigned. Update `settings` with `Object.assign`.
 - `storage.js` savers write `localStorage` first (`writeLocal`), then push a per-document diff to Firestore

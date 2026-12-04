@@ -30,9 +30,9 @@ the phase 4 hardening that is still not live (B3). Rows marked "blocked: B3" bec
 | B8 | Quote status (Draft, Sent, Accepted, Printed, Paid) and customer on archive entries, with a filter | research 6 | M | 3 | blocked: B3. Decided 2026-12-04 (recommendation): members may change only `status`, by a rules diff check; owner keeps every other field |
 | B9 | Spool shortage and material-mismatch warning on filament rows, and before `stampAndArchive` deducts | research 5, summary top 7 | S | 2 | done 2026-12-04 (54eed61, merge 8827d2e). `spoolShortfalls` in `filaments.js` sums grams per spool; rows get `.is-short` and a "Only N g left" tag, the archive toast adds "Short on stock". Archiving is never blocked. Material mismatch skipped: it needs a stored material field on the estimate, so a rules change (add to a B3-gated row if wanted) |
 | B10 | CSV spool import (name, material, colour, cost/kg, grams; SpoolManager columns) | research 3 | S | 2 | done 2026-12-04 (2443e42, merge 0c86be2; name cap 9baa6cd). Import CSV button on Spools; `parseSpoolCsv` maps header aliases onto existing fields only (no rules change), 1 MB / 1000 rows, confirm then undo toast. SpoolManager headers are assumed, not checked against a real export: if its price is per spool, cost/kg comes out wrong. Names cut to 200 for the rules |
-| B11 | Profit per print hour and break-even price on the breakdown | research 7 | S | 2 | todo |
-| B12 | Depreciation helper on the printer form: price, lifetime hours, yearly repairs fill `hourlyRate` (stores nothing new) | research 8 | S | 2 | todo |
-| B13 | Etsy offsite ads: add an "Etsy + offsite ads (15%)" marketplace preset (no new stored field) | research 11 | S | 2 | todo |
+| B11 | Profit per print hour and break-even price on the breakdown | research 7 | S | 2 | done 2026-12-04 (51fc87e, merge f3238c6). `computeCost` returns `profit`, `profitPerHour`, `breakEven`; new `breakEvenPrice(cost)` in calc.js solves price = cost + fees. Breakdown shows `#bd-profit` (two dotted rows) once there is a total. |
+| B12 | Depreciation helper on the printer form: price, lifetime hours, yearly repairs fill `hourlyRate` (stores nothing new) | research 8 | S | 2 | done 2026-12-04 (f536969, merge abd7334). `depreciationRate()` in printers.js; a `details.rate-helper` on the printer form fills `#pf-rate`. Stores nothing new, no rules change. |
+| B13 | Etsy offsite ads: add an "Etsy + offsite ads (15%)" marketplace preset (no new stored field) | research 11 | S | 2 | done 2026-12-04 (9fb5dad, merge acbe606). Preset `etsyOffsite` (txn 21.5%) in `MARKETPLACE_PRESETS` and the Defaults select. `marketplacePreset` is `strOrNum` in the rules, so no rules change; the $100 ads cap is not modelled. |
 | B14 | Price rounding (to .99 or whole units) and rush surcharge % after margin | research 10 | S | 2 | blocked: B3 |
 | B15 | Monthly fixed costs to an hourly overhead line | research 9 | S | 2 | blocked: B3 |
 | B16 | CI hardening of `deploy.yml`: pin `actions/checkout` to a SHA, `permissions: contents: read`, key-based SFTP | ci-deploy-hardening-1 | S | 2 | todo. Decided 2026-12-04 (recommendation): pin `actions/checkout` to a SHA and add `permissions: contents: read` only; key-based SFTP waits for a secret from Nick |
@@ -59,6 +59,9 @@ the phase 4 hardening that is still not live (B3). Rows marked "blocked: B3" bec
 Follow-up: worktrees check the `.gcode`/`.3mf` fixtures out as CRLF under `core.autocrlf=true`, which
 fails `tests/parser.test.js` 107 and 128 inside a worktree only (main passes). A `.gitattributes` with
 `*.gcode eol=lf` (and `binary` for `.3mf`) fixes it.
+
+**Batch 2026-12-04 (B11, B12, B13).** Cache-bust is now `?v=43`; `npm test` runs 740 tests in 162 suites.
+New `tools/bump-cachebust.ps1` bumps every `?v=N` at once (`-WhatIf` to preview); index in `tools/README.md`.
 
 ## B1 field list (approved 2026-12-04)
 
