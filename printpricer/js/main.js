@@ -1,20 +1,20 @@
 // Entry point: wire everything up after the DOM is ready.
 
-import { settings, filaments, addons } from './state.js?v=38';
-import { saveSettings } from './storage.js?v=38';
-import { initTabs, onPaneShow, initPickerOverlay, toast, activePane } from './ui.js?v=38';
-import { recalc, loadSettingsToForm, initStickyTotal } from './calc.js?v=38';
-import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=38';
-import { renderSpools, initSpoolsUI } from './spools.js?v=38';
-import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=38';
-import { renderHistory, initArchive } from './archive.js?v=38';
-import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode } from './products.js?v=38';
-import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=38';
-import { startAuthListener } from './firebase.js?v=38';
-import { parseGcode, parse3mf } from './parser.js?v=38';
-import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours } from './utils.js?v=38';
-import { initOnboarding } from './onboarding.js?v=38';
-import { initHelp } from './help.js?v=38';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=39';
+import { saveSettings, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=39';
+import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=39';
+import { recalc, loadSettingsToForm, initStickyTotal } from './calc.js?v=39';
+import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=39';
+import { renderSpools, initSpoolsUI } from './spools.js?v=39';
+import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=39';
+import { renderHistory, initArchive } from './archive.js?v=39';
+import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=39';
+import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=39';
+import { startAuthListener, logActivity } from './firebase.js?v=39';
+import { parseGcode, parse3mf } from './parser.js?v=39';
+import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile } from './utils.js?v=39';
+import { initOnboarding } from './onboarding.js?v=39';
+import { initHelp } from './help.js?v=39';
 
 // ---- title-block date ----
 (function setDate() {
@@ -151,6 +151,64 @@ document.getElementById('reset-settings').addEventListener('click', () => {
   loadSettingsToForm();
   recalc();
   toast('Settings reset');
+});
+
+// ---- backup and restore ----
+const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
+
+function todayYmd() {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function refreshAfterRestore() {
+  const editing = getEditingProductId();
+  if (editing != null && !loadProducts().some(p => String(p.id) === String(editing))) clearEditingMode();
+  loadSettingsToForm();
+  renderSpools();
+  renderPrinters();
+  renderProducts();
+  renderHistory();
+  renderFilaments();
+  updateActivePrinterDisplay();
+  recalc();
+}
+
+/** Read a backup file, confirm, replace the data, offer undo. Exported for tests. */
+export async function restoreFromFile(file) {
+  try {
+    if (file.size > MAX_BACKUP_BYTES) throw new Error('This file is too large to be a Print Pricer backup.');
+    const backup = parseBackup(await file.text());
+    const when = backup.exportedAt ? ` from ${backup.exportedAt.slice(0, 10)}` : '';
+    const where = isInCloudMode() ? 'in this browser and in your group, for every member' : 'in this browser';
+    if (!confirm(`Restore the backup${when}? It holds ${describeBackup(backup) || 'nothing'}.
+
+`
+      + `These replace what is ${where} now.`)) return;
+    const before = buildBackup();
+    restoreBackup(backup);
+    refreshAfterRestore();
+    if (isInCloudMode()) logActivity('restored a backup');
+    toastWithUndo('Backup restored', () => {
+      restoreBackup(before);
+      refreshAfterRestore();
+      toast('Restore undone');
+    });
+  } catch (err) {
+    toast(friendlyError(err, 'Could not restore this backup.'), true);
+  }
+}
+
+document.getElementById('backup-download').addEventListener('click', () => {
+  downloadFile(`printpricer-backup-${todayYmd()}.json`, JSON.stringify(buildBackup()), 'application/json');
+  toast('Backup downloaded');
+});
+const backupFile = document.getElementById('backup-file');
+document.getElementById('backup-restore').addEventListener('click', () => backupFile.click());
+backupFile.addEventListener('change', async () => {
+  const file = backupFile.files && backupFile.files[0];
+  backupFile.value = '';
+  if (file) await restoreFromFile(file);
 });
 
 // ---- estimate sheet (time fields → recalc) ----

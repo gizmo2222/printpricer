@@ -51,7 +51,7 @@ One file:
 node --import ./tests/setup.js --test tests/parser.test.js
 ```
 
-Expected: 676 tests, 147 suites, all pass, in about 5 s.
+Expected: 693 tests, 151 suites, all pass, in about 5 s.
 `tests/setup.js` is preloaded via `--import`: it maps Firebase CDN imports to `tests/stubs/firebase.js`,
 strips the `?v=N` cache-bust from app imports so every test shares one module instance, installs a stub
 `JSZip`, and loads `tests/helpers/env.js` (fake `document`, `localStorage`, `requestAnimationFrame`).
@@ -77,8 +77,8 @@ CI: deploy it by hand, after the matching client is live (order in `docs/RULES-R
 
 ## Conventions
 
-- Cache-bust: every relative import in `js/*.js` and both entry references in `index.html` (`styles.css?v=38`
-  line 14, `main.js?v=38` line 820) carry `?v=38` (81 references). Bump the number everywhere at once when JS
+- Cache-bust: every relative import in `js/*.js` and both entry references in `index.html` (`styles.css?v=39`
+  line 14, `main.js?v=39` line 837) carry `?v=39` (81 references). Bump the number everywhere at once when JS
   or CSS changes; mismatched queries load a module twice with separate state. `help.js`, `state.js`, `ui.js`,
   `utils.js` import nothing, so they have no `?v=` of their own. Keep it that way (`ui.js` has its own swatch
   check rather than importing `safeColor`).
@@ -114,11 +114,13 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 
 ### Core: `printpricer/js/`
 
-**main.js** (534 lines) — entry point; imports every module, wires the Estimate sheet, initial render.
+**main.js** (592 lines) — entry point; imports every module, wires the Estimate sheet, initial render.
+B2 inserted the backup section at 156-212 (`refreshAfterRestore` 164, `restoreFromFile` 178, buttons 202);
+rows below 155 sit about 58 lines lower than listed.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 3-17 | imports | all `?v=38` |
+| 3-17 | imports | all `?v=39` |
 | 19-27 | title-block date | sets `#title-date` |
 | 28-36 | tabs | `initTabs`, `onPaneShow`, `hideStickyTotal` 30 |
 | 39-42 | `initPickerOverlay`, `migrateLegacySinglePrinter` | before printer UI |
@@ -157,7 +159,8 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 | 117-134 | `state`, `isInCloudMode` | user, groupId, syncGen, pending, syncError, isApplyingRemote |
 | 137-158 | `filaments`, `addons` | per-estimate rows and add-ons |
 
-**storage.js** (160 lines) — localStorage per collection plus diff push to Firestore.
+**storage.js** (240 lines) — localStorage per collection plus diff push to Firestore, JSON backup (172-240:
+`BACKUP_PARTS` 174, `buildBackup` 184, `parseBackup` 192, `describeBackup` 225, `restoreBackup` 232).
 
 | Lines | Symbol | Note |
 |---|---|---|
@@ -354,7 +357,8 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `firebase.test.js` | 68 | 3 | cloud off |
 | `firebase.sync.test.js` | 654 | 46 | fake `onSnapshot` registry, groups, join, rotate, leave |
 | `main.test.js` | 96 | 8 | `handleFile` |
-| `main.ui.test.js` | 491 | 50 | photos, BOM, shortcuts, defaults form |
+| `backup.test.js` | 133 | 12 | build, parse, restore, cloud push |
+| `main.ui.test.js` | 567 | 55 | photos, BOM, shortcuts, defaults form, backup buttons |
 | `parser.test.js` | 284 | 41 | gcode, sliced 3mf, geometry, bad input |
 | `printers.test.js` | 157 | 13 | migration, normalise, active display |
 | `printers.render.test.js` | 411 | 29 | list and form |
@@ -377,11 +381,11 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
 ### Front end
 
-**index.html** (822 lines)
+**index.html** (839 lines; B2 Backup block 578-591 in Defaults, rows below 576 sit 17 lower)
 
 | Lines | Section | Key ids |
 |---|---|---|
-| 3-16 | head | fonts 10, `styles.css?v=38` (14), JSZip 3.10.1 with SRI, deferred (15) |
+| 3-16 | head | fonts 10, `styles.css?v=39` (14), JSZip 3.10.1 with SRI, deferred (15) |
 | 24-48 | title block, tab bar | `title-date` 31, `account-pill` 32; `.layers` tablist 40, `button.layer[data-pane]` |
 | 51-246 | `pane-calc` (01 Estimate) | `editing-banner` 52, `onboard-card` 57, dropzone 80, Print 89, Filaments 140, Add-ons 150, BOM 181, Breakdown 200, `reset-quote` 237 |
 | 248-335 | `pane-spools` 248, `pane-printers` 277, `pane-products` 306 | `*-count`, `*-form-container`, `*-grid` |
@@ -390,9 +394,9 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 628 | footer | |
 | 635-710 | account modal, sticky total | `auth-signin` 649, `auth-signedin` 688, `sticky-total` 707 |
 | 712-804 | help modal | static text, formula 759 |
-| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=38` 820 | |
+| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=39` 837 | |
 
-**styles.css** (2396 lines)
+**styles.css** (2406 lines; `.backup-note` 669, rows below 668 sit 10 lower)
 
 | Lines | Section |
 |---|---|

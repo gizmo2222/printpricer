@@ -665,6 +665,16 @@ select.input {
   padding-right: 18px;
 }
 
+/* ---------- backup block (Defaults) ---------- */
+.backup-note {
+  font-family: var(--sans);
+  font-size: var(--text-sm);
+  color: var(--ink-mid);
+  line-height: 1.55;
+  margin-bottom: var(--space-4);
+  max-width: 62ch;
+}
+
 /* ---------- formula reference ---------- */
 .formula {
   font-family: var(--mono);

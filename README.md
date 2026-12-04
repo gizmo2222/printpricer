@@ -164,6 +164,13 @@ The app has five numbered layers (tabs):
 
 ---
 
+## Backup and restore
+
+Defaults (tab 05) has a Backup block. **Download backup** saves one JSON file with your defaults, spools,
+printers, products and archive. **Restore from file** reads such a file, asks first, then replaces those
+collections; an Undo toast puts the old data back for five seconds. In a group the restore goes through the
+normal sync, so it changes the data for every member (archive edits by non-owners may be refused).
+
 ## Cloud sync & groups
 
 The app runs in **local mode** by default — everything stays in `localStorage`. To sync across devices and share with family/coworkers using the same printer, set up a Firebase backend (one-time, ~5 min).

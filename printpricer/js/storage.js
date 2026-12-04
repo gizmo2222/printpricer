@@ -6,10 +6,10 @@
 
 import {
   SETTINGS_KEY, HISTORY_KEY, SPOOLS_KEY, PRINTERS_KEY, PRODUCTS_KEY, ACTIVE_PRINTER_KEY,
-  settings, state, isInCloudMode,
-} from './state.js?v=38';
-import { updateSyncIndicator, toast } from './ui.js?v=38';
-import { fb } from './firebase.js?v=38';
+  settings, defaultSettings, state, isInCloudMode,
+} from './state.js?v=39';
+import { updateSyncIndicator, toast } from './ui.js?v=39';
+import { fb } from './firebase.js?v=39';
 
 // ---------- read helpers ----------
 
@@ -162,4 +162,79 @@ export async function seedGroupCollection(collectionName, data, gid = state.grou
     return fb.setDoc(fb.doc(fb.db, 'groups', gid, collectionName, String(id)), rest);
   });
   await Promise.all(writes);
+}
+
+// ---------- backup and restore ----------
+// One JSON file with the settings, every collection and the active printer.
+// Restore goes through the savers, so in a group it pushes per-doc diffs
+// like any other edit (and members' archive edits are refused as usual).
+
+export const BACKUP_FORMAT = 'printpricer-backup';
+export const BACKUP_VERSION = 1;
+const BACKUP_PARTS = [
+  ['spools',   'spools',          loadSpools,   saveSpools],
+  ['printers', 'printers',        loadPrinters, savePrinters],
+  ['products', 'products',        loadProducts, saveProducts],
+  ['archive',  'archive entries', loadHistory,  saveHistory],
+];
+const BACKUP_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const backupIdOk = id => (typeof id === 'number' || typeof id === 'string') && BACKUP_ID.test(String(id));
+
+/** Everything this browser holds, as a backup object. */
+export function buildBackup() {
+  const out = { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), settings: { ...settings } };
+  for (const [name, , load] of BACKUP_PARTS) out[name] = load();
+  out.activePrinterId = loadActivePrinterId();
+  return out;
+}
+
+/** Parse and check a backup file's text. Throws an Error with a user-facing message. */
+export function parseBackup(text) {
+  let data;
+  try { data = JSON.parse(text); } catch { data = null; }
+  if (!data || typeof data !== 'object' || data.format !== BACKUP_FORMAT) {
+    throw new Error('This file is not a Print Pricer backup.');
+  }
+  if (typeof data.version !== 'number' || data.version > BACKUP_VERSION) {
+    throw new Error('This backup was made by a newer version of Print Pricer. Reload the page and try again.');
+  }
+  const out = { exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : '' };
+  if (data.settings != null) {
+    if (typeof data.settings !== 'object' || Array.isArray(data.settings)) throw new Error('The defaults in this backup are damaged.');
+    // Only keys this app knows, so the group's settings schema accepts the push.
+    const known = new Set([...Object.keys(defaultSettings), ...Object.keys(settings)]);
+    out.settings = {};
+    for (const [k, v] of Object.entries(data.settings)) {
+      if (known.has(k) && (typeof v === 'string' || typeof v === 'number')) out.settings[k] = v;
+    }
+  }
+  for (const [name, label] of BACKUP_PARTS) {
+    const arr = data[name];
+    if (arr == null) continue;
+    const ok = Array.isArray(arr)
+      && arr.every(x => x && typeof x === 'object' && !Array.isArray(x) && backupIdOk(x.id))
+      && new Set(arr.map(x => String(x.id))).size === arr.length;
+    if (!ok) throw new Error(`The ${label} in this backup are damaged.`);
+    out[name] = arr;
+  }
+  if (data.activePrinterId != null && backupIdOk(data.activePrinterId)) out.activePrinterId = String(data.activePrinterId);
+  return out;
+}
+
+/** One line per part present, e.g. "3 spools, 2 printers". */
+export function describeBackup(b) {
+  const bits = BACKUP_PARTS.filter(([name]) => b[name]).map(([name, label]) => `${b[name].length} ${label}`);
+  if (b.settings) bits.unshift('defaults');
+  return bits.join(', ');
+}
+
+/** Replace settings and each collection present in a parsed backup. */
+export function restoreBackup(b) {
+  if (b.settings) {
+    Object.assign(settings, defaultSettings, b.settings);
+    saveSettings();
+  }
+  for (const [name, , , save] of BACKUP_PARTS) if (b[name]) save(b[name]);
+  const id = b.activePrinterId;
+  if (id && loadPrinters().some(p => String(p.id) === id)) saveActivePrinterId(id);
 }
