@@ -5,12 +5,12 @@
 // On delete, if the deleted printer was active, the next remaining printer
 // becomes active automatically.
 
-import { settings, PRINTER_PRESETS } from './state.js?v=41';
-import { loadPrinters, savePrinters, loadActivePrinterId, saveActivePrinterId, getActivePrinter, saveSettings } from './storage.js?v=41';
-import { escapeHtml, num } from './utils.js?v=41';
-import { toast, openPicker } from './ui.js?v=41';
-import { recalc } from './calc.js?v=41';
-import { logActivity } from './firebase.js?v=41';
+import { settings, PRINTER_PRESETS } from './state.js?v=42';
+import { loadPrinters, savePrinters, loadActivePrinterId, saveActivePrinterId, getActivePrinter, saveSettings } from './storage.js?v=42';
+import { escapeHtml, num, fmt } from './utils.js?v=42';
+import { toast, openPicker } from './ui.js?v=42';
+import { recalc } from './calc.js?v=42';
+import { logActivity } from './firebase.js?v=42';
 
 let editingPrinterId = null;
 let isAddingPrinter = false;
@@ -210,6 +210,19 @@ export function renderPrinters() {
   });
 }
 
+// Depreciation helper (B12): the machine's share of each print hour is its
+// price spread over its lifetime hours, plus yearly repairs spread over the
+// hours it prints in a year. Returns $/hr to 2 dp, or null when neither part
+// can be worked out. Only fills the hourly-rate input; nothing new is stored.
+export function depreciationRate({ price, lifetimeHours, repairsPerYear, hoursPerYear } = {}) {
+  const life = num(lifetimeHours);
+  const yearly = num(hoursPerYear);
+  const base = life > 0 ? Math.max(0, num(price)) / life : 0;
+  const repairs = yearly > 0 ? Math.max(0, num(repairsPerYear)) / yearly : 0;
+  if (!(life > 0 && num(price) > 0) && !(yearly > 0 && num(repairsPerYear) > 0)) return null;
+  return Math.round((base + repairs) * 100) / 100;
+}
+
 function buildPrinterForm(editing) {
   const wrap = document.createElement('div');
   wrap.className = 'spool-form' + (editing ? '' : ' adding');
@@ -257,6 +270,31 @@ function buildPrinterForm(editing) {
         </div>
       </div>
     </div>
+    <details class="rate-helper" id="pf-dep">
+      <summary>Work out the hourly rate from the printer's cost</summary>
+      <div class="rate-helper-grid">
+        <div class="field">
+          <label for="pf-dep-price">Printer price</label>
+          <div class="suffix-wrap"><input type="number" id="pf-dep-price" min="0" step="1" placeholder="1200"><span class="suffix">$</span></div>
+        </div>
+        <div class="field">
+          <label for="pf-dep-life">Lifetime</label>
+          <div class="suffix-wrap"><input type="number" id="pf-dep-life" min="0" step="100" placeholder="5000"><span class="suffix">hr</span></div>
+        </div>
+        <div class="field">
+          <label for="pf-dep-repairs">Repairs</label>
+          <div class="suffix-wrap"><input type="number" id="pf-dep-repairs" min="0" step="1" placeholder="100"><span class="suffix">$ / yr</span></div>
+        </div>
+        <div class="field">
+          <label for="pf-dep-yearly">Printing</label>
+          <div class="suffix-wrap"><input type="number" id="pf-dep-yearly" min="0" step="50" placeholder="1000"><span class="suffix">hr / yr</span></div>
+        </div>
+      </div>
+      <div class="rate-helper-out">
+        <span id="pf-dep-result" aria-live="polite">Enter the price and lifetime hours</span>
+        <button type="button" class="btn btn-ghost btn-quiet" id="pf-dep-use" disabled>Use this rate</button>
+      </div>
+    </details>
     <div class="field">
       <label>Multi-color overhead — added per extra filament beyond the first</label>
       <div class="suffix-wrap">
@@ -273,6 +311,28 @@ function buildPrinterForm(editing) {
     const opt = e.target.selectedOptions[0];
     const w = +opt.dataset.watts;
     if (w > 0) wrap.querySelector('#pf-watts').value = w;
+  });
+  let depRate = null;
+  const depUpdate = () => {
+    depRate = depreciationRate({
+      price: wrap.querySelector('#pf-dep-price').value,
+      lifetimeHours: wrap.querySelector('#pf-dep-life').value,
+      repairsPerYear: wrap.querySelector('#pf-dep-repairs').value,
+      hoursPerYear: wrap.querySelector('#pf-dep-yearly').value,
+    });
+    wrap.querySelector('#pf-dep-result').textContent = depRate === null
+      ? 'Enter the price and lifetime hours'
+      : `= ${fmt(depRate)} / hr`;
+    wrap.querySelector('#pf-dep-use').disabled = depRate === null;
+  };
+  for (const id of ['#pf-dep-price', '#pf-dep-life', '#pf-dep-repairs', '#pf-dep-yearly']) {
+    wrap.querySelector(id).addEventListener('input', depUpdate);
+  }
+  wrap.querySelector('#pf-dep-use').addEventListener('click', () => {
+    if (depRate === null) return;
+    const rate = wrap.querySelector('#pf-rate');
+    rate.value = depRate.toFixed(2);
+    rate.focus?.();
   });
   wrap.querySelector('#pf-cancel').addEventListener('click', () => {
     editingPrinterId = null;
