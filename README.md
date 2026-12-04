@@ -56,7 +56,7 @@ Everything updates live as you type.
 
 ## Auto-fill from a project file
 
-Drop a `.gcode`, `.gco`, or `.3mf` file onto the upload zone and it pulls out the print time and per-filament weights so you don't have to type them.
+Drop a `.gcode`, `.gco`, `.3mf`, or `.stl` file onto the upload zone and it pulls out the print time and per-filament weights so you don't have to type them.
 
 | Slicer | Format | Notes |
 |---|---|---|
@@ -65,6 +65,7 @@ Drop a `.gcode`, `.gco`, or `.3mf` file onto the upload zone and it pulls out th
 | Bambu Studio / PrusaSlicer | `.gcode.3mf` | Reads the embedded gcode |
 | Cura | `.gcode` | Reads `;TIME:` and `;Filament used: 1.23m` (per extruder), converted to grams. Uses `material_diameter` and the material type if the file states them, else 1.75 mm and the **Density** from Defaults (a known material uses its own density: PLA 1.24, PETG 1.27, ABS 1.04, ASA 1.07, TPU 1.21, PC 1.20, nylon 1.14) |
 | **Any slicer** | `.3mf` (model-only) | Falls back to **geometry-based estimation** — see below |
+| **Any CAD tool** | `.stl` (binary or ASCII, mm) | Same geometry estimate from mesh volume, one filament row |
 
 Multi-material prints split into separate filament rows automatically. Extruders that used 0 g are left out.
 

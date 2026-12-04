@@ -52,7 +52,7 @@ One file:
 node --import ./tests/setup.js --test tests/parser.test.js
 ```
 
-Expected: 760 tests, 168 suites, all pass, in about 5 s.
+Expected: 774 tests, 170 suites, all pass, in about 5 s.
 `tests/setup.js` is preloaded via `--import`: it maps Firebase CDN imports to `tests/stubs/firebase.js`,
 strips the `?v=N` cache-bust from app imports so every test shares one module instance, installs a stub
 `JSZip`, and loads `tests/helpers/env.js` (fake `document`, `localStorage`, `requestAnimationFrame`).
@@ -115,7 +115,7 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 
 ### Core: `printpricer/js/`
 
-**main.js** (592 lines) — entry point; imports every module, wires the Estimate sheet, initial render.
+**main.js** (594 lines) — entry point; imports every module, wires the Estimate sheet, initial render.
 B2 inserted the backup section at 156-212 (`refreshAfterRestore` 164, `restoreFromFile` 178, buttons 202);
 rows below 155 sit about 58 lines lower than listed.
 
@@ -126,7 +126,7 @@ rows below 155 sit about 58 lines lower than listed.
 | 28-36 | tabs | `initTabs`, `onPaneShow`, `hideStickyTotal` 30 |
 | 39-42 | `initPickerOverlay`, `migrateLegacySinglePrinter` | before printer UI |
 | 44-122 | file dropzone | `fileGen` 49, `MAX_FILE_BYTES` 50, window drop guard 115 |
-| 51-98 | `handleFile` | exported; parses gcode/3mf, fills filaments and time |
+| 51-100 | `handleFile` | exported; parses gcode/3mf/stl, fills filaments and time |
 | 124-155 | defaults form | save-settings 125, reset-settings 147 |
 | 156-166 | time fields, notes, target price | write `addons`, recalc |
 | 168-356 | photos | `addons.photos` is source of truth |
@@ -328,7 +328,7 @@ case builder `t()` 28, cases about 35-145, API call 146-171. **docs/RULES-REVIEW
 
 ### Parser
 
-**parser.js** (569 lines) — G-code and 3MF to `{hours, filaments[]}`.
+**parser.js** (623 lines) — G-code, 3MF and STL to `{hours, filaments[]}`.
 
 | Lines | Symbol | Note |
 |---|---|---|
@@ -341,7 +341,9 @@ case builder `t()` 28, cases about 35-145, API call 146-171. **docs/RULES-REVIEW
 | 278-301 | `parsePlateBody`, `plateMassG` 299 | heaviest plate wins |
 | 307-338 | `transformScale`, `meshVolumeMm3` 318, `triArea` 331 | |
 | 340-389 | `readPartExtruderMap`, `readFilamentLabelsFromZip` 369 | |
-| 391-569 | `estimateFromGeometry` | volume x density x fill; needs settings and active printer |
+| 391-405 | `massAndHours` 393 | shared 3MF and STL maths: volume x density x fill, hours from active printer |
+| 407-573 | `estimateFromGeometry` | 3MF volume per colour; calls `massAndHours` |
+| 575-623 | `parseStl` 582 | bare STL, binary or ASCII, mm; caps 10M triangles |
 
 ### Tests: `tests/`
 
@@ -373,7 +375,8 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `products.render.test.js` | 725 | 53 | catalog, edit mode, print sheets, CSV |
 | `security.cloud.test.js` | 101 | 7 | listener errors, activity limit |
 | `security.inventory.test.js` | 234 | 19 | XSS in spool/printer/product cards |
-| `security.parser.test.js` | 89 | 8 | ReDoS, DAG and zip-bomb caps |
+| `security.parser.test.js` | 118 | 10 | ReDoS, DAG, zip-bomb and STL caps |
+| `stl.test.js` | 110 | 12 | `parseStl` binary and ASCII, detection, errors, `handleFile` .stl |
 | `security.sheet.test.js` | 126 | 12 | print popups, CSV injection |
 | `spools.test.js` | 148 | 15 | `forecastSpoolDays`, normalise |
 | `spools.render.test.js` | 454 | 33 | list and form |

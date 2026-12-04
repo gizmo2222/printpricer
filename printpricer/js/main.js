@@ -11,7 +11,7 @@ import { renderHistory, initArchive } from './archive.js?v=45';
 import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=45';
 import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=45';
 import { startAuthListener, logActivity } from './firebase.js?v=45';
-import { parseGcode, parse3mf } from './parser.js?v=45';
+import { parseGcode, parse3mf, parseStl } from './parser.js?v=45';
 import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile } from './utils.js?v=45';
 import { initOnboarding } from './onboarding.js?v=45';
 import { initHelp } from './help.js?v=45';
@@ -61,8 +61,10 @@ export async function handleFile(file) {
       parsed = parseGcode(await file.text());
     } else if (name.endsWith('.3mf')) {
       parsed = await parse3mf(file);
+    } else if (name.endsWith('.stl')) {
+      parsed = parseStl(await file.arrayBuffer());
     } else {
-      throw new Error('Use a .gcode or .3mf file');
+      throw new Error('Use a .gcode, .3mf or .stl file');
     }
     if (gen !== fileGen) return;
     if (!parsed.hours && parsed.filaments.length === 0) {

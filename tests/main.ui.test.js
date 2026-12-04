@@ -54,7 +54,7 @@ describe('file dropzone and input', () => {
   });
   it('rejects an unsupported extension with an error toast', async () => {
     await handleFile(gcodeFile('pic.png', ''));
-    assert.equal(toastEl().textContent, 'Use a .gcode or .3mf file');
+    assert.equal(toastEl().textContent, 'Use a .gcode, .3mf or .stl file');
     assert.ok(toastEl().classList.contains('error'));
   });
   it('rejects a gcode with no time or filament data', async () => {
