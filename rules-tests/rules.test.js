@@ -651,3 +651,53 @@ describe('phase 4 hardening', () => {
     await no(setDoc(gref(db, 'products/n5'), { ...PRODUCT, photo: 'https://evil.example/x.png' }));
   });
 });
+
+// Backlog B1: optional fields planned by B4, B5, B7, B14, B15, B21, B22 (docs/BACKLOG.md "B1 field list").
+describe('backlog B1 optional fields', () => {
+  const X = {
+    settings: { vatPct: '20', currencySymbol: '€', quoteValidDays: '30', paymentTerms: 'Net 14', monthlyOverhead: '40',
+      monthlyPrintHours: 200, roundTo: '0.99', rushPct: '25' },
+    archive: { vatPct: 20, currencySymbol: 'CHF', quantity: 5, customerName: 'Ann', customerContact: 'ann@x.com, 555-0100' },
+    product: { quantity: 10 },
+    printer: { maintIntervalHours: 500, maintLastHours: '120.5' },
+    spool: { location: 'Shelf B', vendor: 'Prusament', purchasedAt: '2026-12-01', driedAt: '' },
+  };
+  it('accepted on create and update in every collection', async () => {
+    const m = who.member();
+    await ok(setDoc(gref(m, 'settings/main'), { ...SETTINGS, ...X.settings }));
+    await ok(setDoc(gref(m, 'archive/n'), { ...ARCH, ...X.archive }));
+    await ok(updateDoc(gref(who.owner(), 'archive/a'), { ...ARCH, ...X.archive }));
+    await ok(setDoc(gref(m, 'products/n'), { ...PRODUCT, ...X.product }));
+    await ok(updateDoc(gref(m, 'products/p'), { ...PRODUCT, ...X.product }));
+    await ok(setDoc(gref(m, 'printers/n'), { ...PRINTER, ...X.printer }));
+    await ok(updateDoc(gref(m, 'printers/p'), { ...PRINTER, ...X.printer }));
+    await ok(setDoc(gref(m, 'spools/n'), { ...SPOOL, ...X.spool }));
+    await ok(updateDoc(gref(m, 'spools/s'), { ...SPOOL, ...X.spool, driedAt: '2026-12-03' }));
+  });
+  it('blank values accepted (cleared form fields)', async () => {
+    const m = who.member(), blank = o => Object.fromEntries(Object.keys(o).map(k => [k, '']));
+    await ok(setDoc(gref(m, 'settings/main'), { ...SETTINGS, ...blank(X.settings) }));
+    await ok(setDoc(gref(m, 'archive/n'), { ...ARCH, ...blank(X.archive) }));
+    await ok(setDoc(gref(m, 'printers/n'), { ...PRINTER, ...blank(X.printer) }));
+    await ok(setDoc(gref(m, 'spools/n'), { ...SPOOL, ...blank(X.spool) }));
+  });
+  it('wrong types and oversize values refused', async () => {
+    const m = who.member();
+    const settings = [{ vatPct: [1] }, { currencySymbol: 'EURO$' }, { currencySymbol: 5 }, { quoteValidDays: { a: 1 } },
+      { paymentTerms: 'x'.repeat(1001) }, { paymentTerms: 5 }, { monthlyOverhead: 'x'.repeat(65) }, { monthlyPrintHours: true },
+      { roundTo: [0.99] }, { rushPct: { a: 1 } }];
+    for (const b of settings) await no(setDoc(gref(m, 'settings/main'), { ...SETTINGS, ...b }));
+    const archive = [{ vatPct: true }, { currencySymbol: 'xxxxx' }, { quantity: [5] }, { quantity: 'x'.repeat(65) },
+      { customerName: 'x'.repeat(201) }, { customerName: 5 }, { customerContact: 'x'.repeat(501) }, { status: 'Paid' }];
+    for (const b of archive) {
+      await no(setDoc(gref(m, 'archive/n'), { ...ARCH, ...b }));
+      await no(updateDoc(gref(who.owner(), 'archive/a'), { ...ARCH, ...b }));
+    }
+    for (const b of [{ quantity: { a: 1 } }, { quantity: true }]) await no(setDoc(gref(m, 'products/n'), { ...PRODUCT, ...b }));
+    for (const b of [{ maintIntervalHours: [1] }, { maintLastHours: 'x'.repeat(65) }]) await no(setDoc(gref(m, 'printers/n'), { ...PRINTER, ...b }));
+    const spool = [{ location: 'x'.repeat(101) }, { vendor: 5 }, { purchasedAt: '2026-1-1' }, { purchasedAt: '01/12/2026' },
+      { driedAt: '2026-12-01T00:00' }, { driedAt: 20261201 }];
+    for (const b of spool) await no(setDoc(gref(m, 'spools/n'), { ...SPOOL, ...b }));
+  });
+  it('archive update stays owner-only with the new fields', () => no(updateDoc(gref(who.member(), 'archive/a'), { ...ARCH, ...X.archive })));
+});

@@ -297,23 +297,23 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 `closeAccountModal` 127-136 (focus return and trap release 125-126), `busy` 139-152, `showAuthError` 153-157,
 `initAuthUI` 159-260.
 
-**firestore.rules** (350 lines)
+**firestore.rules** (380 lines; B1 optional fields added 2026-12-04)
 
 | Lines | Symbol | Note |
 |---|---|---|
 | 3-23 | header comment | data model and join-code mechanism |
-| 28-73 | helpers | `signedIn`, `tokenEmail` 33, `groupPath` 37, `groupData` 41, `isMember` 45, `isGroupOwner` 49, `isCode` 53, `str` 58, `strOrNum` 63, `listMax` 67, `validName` 71 |
-| 79 | `users/{uid}` | owner only, no anonymous |
-| 91 | `joinCodes/{code}` | get only; create via getAfter |
-| 115-196 | `groups/{gid}` | `changed` 129, `emailsChanged` 132, `wasMember` 136, `ownerUpdate` 143, `memberUpdate` 157, `leaving` 168, `joining` 180 |
-| 197-288 | sub-collections | `okId` 204, spools 208 (`validSpool` 212), printers 229 (`validPrinter` 233), products 244 (`validProduct` 249) |
-| 271-298 | `validArchive` 271, `archive/{id}` 289 | owner-only update |
-| 299-332 | `validSettings` 299, `settings/{id}` 325 | only doc `main` |
-| 333-350 | `activity/{id}` | self-authored create, owner delete |
+| 28-78 | helpers | `signedIn`, `tokenEmail` 33, `groupPath` 37, `groupData` 41, `isMember` 45, `isGroupOwner` 49, `isCode` 53, `str` 58, `strOrNum` 63, `ymdOrBlank` 68, `listMax` 72, `validName` 76 |
+| 84 | `users/{uid}` | owner only, no anonymous |
+| 96 | `joinCodes/{code}` | get only; create via getAfter |
+| 120-201 | `groups/{gid}` | `changed` 134, `emailsChanged` 137, `wasMember` 141, `ownerUpdate` 148, `memberUpdate` 162, `leaving` 173, `joining` 185 |
+| 202-309 | sub-collections | `okId` 209, spools 213 (`validSpool` 217), printers 239 (`validPrinter` 243), products 257 (`validProduct` 262) |
+| 286-319 | `validArchive` 286, `archive/{id}` 310 | owner-only update |
+| 320-362 | `validSettings` 320, `settings/{id}` 355 | only doc `main` |
+| 363-380 | `activity/{id}` | self-authored create, owner delete |
 
-**rules-tests/rules.test.js** (653 lines): `seed` 55, `joinBatch` 75, `rotateBatch` 81, describes users 92,
+**rules-tests/rules.test.js** (703 lines): `seed` 55, `joinBatch` 75, `rotateBatch` 81, describes users 92,
 joinCodes 139, groups 195, `crud()` 259, legacy product photo 310, archive 314, settings 349, activity 387,
-hole 1-7 regressions 419-574, phase 4 hardening 575. **tests/rules-api.mjs** (171 lines): fixtures 7-25,
+hole 1-7 regressions 419-574, phase 4 hardening 575, backlog B1 fields 656. **tests/rules-api.mjs** (171 lines): fixtures 7-25,
 case builder `t()` 28, cases about 35-145, API call 146-171. **docs/RULES-REVIEW.md** (231 lines): findings
 1-9 at 26-135, deploy order 136, automated checks 143, manual 179, phase 4 changes 219.
 
