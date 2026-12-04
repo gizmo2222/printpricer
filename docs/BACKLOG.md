@@ -20,7 +20,7 @@ the phase 4 hardening that is still not live (B3). Rows marked "blocked: B3" bec
 
 | Id | Item | Source | Size | Value | Status |
 |---|---|---|---|---|---|
-| B1 | Rules prep: add every optional field in "B1 field list" below to `firestore.rules`, with emulator tests | research 1, 2, 4, 9, 10, 14, 15; rules gate | S | 3 | needs-decision: approve the field list below (it changes the data model) |
+| B1 | Rules prep: add every optional field in "B1 field list" below to `firestore.rules`, with emulator tests | research 1, 2, 4, 9, 10, 14, 15; rules gate | S | 3 | todo (field list approved by Nick 2026-12-04) |
 | B2 | JSON backup and restore of all collections and settings (Defaults pane), restore in a group goes through the savers | research 3 | S | 3 | todo |
 | B3 | Deploy `firestore.rules` by hand: `firebase login --reauth`, then `firebase deploy --only firestore:rules --project printpricer`. Live ruleset is still `777fe7c2` (no phase 4 hardening); no record of a deploy since the 2026-11-08 failure | overhaul-state Deferred, summary top 2 | S | 3 | needs-decision: Nick runs it. Recommend waiting for B1 to merge so one deploy covers both |
 | B4 | VAT/sales tax % and currency symbol: `bd-vat` row, net and gross, fees on gross, symbol in `fmt`, sheets, quote and CSV headers | research 1, summary top 4 | S | 3 | blocked: B3 |
@@ -55,7 +55,10 @@ the phase 4 hardening that is still not live (B3). Rows marked "blocked: B3" bec
 | B33 | Cross-check parsed results against the slicer's own cost and weight lines; toast on implausible values | research 18 | M | 1 | todo |
 | B34 | Content-Security-Policy that still allows the print popups and the auth popup | csp-missing-1 | M | 1 | needs-decision: a meta CSP risks breaking popups for defence in depth only. Recommend skipping |
 
-## B1 field list (proposal, needs approval)
+## B1 field list (approved 2026-12-04)
+
+Nick approved the backlog as built: no rows struck or moved, B23 is split when it is reached, and the
+other needs-decision rows (B3, B8, B16, B29, B30, B34) stay open for him.
 
 All optional, so old documents stay valid. Types use the existing helpers (`strOrNum`, `str(max)`).
 
