@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { el, fire, resetElListeners } from './helpers/env.js';
 import { resetApp } from './helpers/reset.js';
 import { filaments, settings, SPOOLS_KEY } from '../printpricer/js/state.js';
-import { renderFilaments, initFilamentsUI } from '../printpricer/js/filaments.js';
+import { renderFilaments, initFilamentsUI, spoolShortfalls } from '../printpricer/js/filaments.js';
 
 const realCreate = document.createElement;
 const tick = () => new Promise(r => setTimeout(r, 5));
@@ -73,6 +73,54 @@ beforeEach(() => {
   filaments.push({ name: '', grams: '', costPerKg: '', spoolId: null });
 });
 afterEach(() => { document.createElement = realCreate; });
+
+describe('spool shortage warning (B9)', () => {
+  it('warns on one row whose grams exceed the spool stock', () => {
+    seedSpools();
+    filaments[0] = { name: 'Nearly Empty', grams: '120', costPerKg: '30', spoolId: 's2' };
+    renderFilaments();
+    assert.match(row().innerHTML, /data-short-i="0">Only 20 g left on this spool</);
+    assert.ok(row().classList.contains('is-short'));
+  });
+
+  it('sums two rows on one spool', () => {
+    seedSpools();
+    filaments[0] = { name: 'Red PLA', grams: '500', costPerKg: '22.5', spoolId: 's1' };
+    filaments.push({ name: 'Red PLA', grams: '400', costPerKg: '22.5', spoolId: 's1' });
+    renderFilaments();
+    assert.match(row(0).innerHTML, /Only 800 g left/);
+    assert.match(row(1).innerHTML, /Only 800 g left/);
+    assert.ok(row(0).classList.contains('is-short') && row(1).classList.contains('is-short'));
+  });
+
+  it('shows no warning within stock, at exact stock, or when unlinked', () => {
+    seedSpools();
+    filaments[0] = { name: 'Red PLA', grams: '800', costPerKg: '22.5', spoolId: 's1' };
+    filaments.push({ name: 'x', grams: '9999', costPerKg: '1', spoolId: null });
+    renderFilaments();
+    assert.ok(!row(0).innerHTML.includes('Only'));
+    assert.ok(!row(0).classList.contains('is-short'));
+    assert.ok(!row(1).innerHTML.includes('spool-short-tag'));
+    assert.deepEqual(spoolShortfalls(), []);
+  });
+
+  it('re-checks in place when grams change, without re-rendering', () => {
+    seedSpools();
+    filaments[0] = { name: 'Red PLA', grams: '10', costPerKg: '22.5', spoolId: 's1' };
+    renderFilaments();
+    const tag = { dataset: { shortI: '0' }, textContent: '', closest: () => rowEl };
+    const flags = {};
+    const rowEl = { classList: { toggle: (c, on) => { flags[c] = on; } } };
+    const base = el('filaments').querySelectorAll;
+    el('filaments').querySelectorAll = sel => (sel === '[data-short-i]' ? [tag] : base(sel));
+    const made0 = made.length;
+    filaments[0].grams = '900';
+    wired.inputs.find(i => i.dataset.k === 'grams').handlers.input({ target: { dataset: { i: '0', k: 'grams' }, value: '900' } });
+    assert.equal(tag.textContent, 'Only 800 g left on this spool');
+    assert.equal(flags['is-short'], true);
+    assert.equal(made.length, made0);
+  });
+});
 
 describe('renderFilaments markup', () => {
   it('shows swatch and linked tag for a linked spool, escaping the name', () => {

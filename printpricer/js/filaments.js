@@ -34,6 +34,39 @@ function findSpoolByName(name) {
   return loadSpools().find(s => s.name.toLowerCase() === target) || null;
 }
 
+// Rows linked to the same spool count together against its remaining grams.
+// Returns [{spool, need, have, short}] for each spool the rows would overdraw.
+export function spoolShortfalls(spools = loadSpools()) {
+  const need = new Map();
+  filaments.forEach(f => {
+    if (!f.spoolId) return;
+    need.set(f.spoolId, (need.get(f.spoolId) || 0) + Math.max(0, num(f.grams)));
+  });
+  const out = [];
+  need.forEach((n, id) => {
+    const spool = spools.find(s => s.id === id);
+    if (!spool) return;
+    const have = Math.max(0, num(spool.remainingGrams));
+    if (n > have) out.push({ spool, need: n, have, short: +(n - have).toFixed(2) });
+  });
+  return out;
+}
+
+function shortText(have) { return `Only ${+have.toFixed(1)} g left on this spool`; }
+
+// Re-check shortages in place (no re-render, so typing keeps focus).
+function updateShortages(container) {
+  const spools = loadSpools();
+  const short = new Map(spoolShortfalls(spools).map(x => [x.spool.id, x]));
+  container.querySelectorAll('[data-short-i]').forEach(tag => {
+    const f = filaments[+tag.dataset.shortI];
+    const hit = f && f.spoolId ? short.get(f.spoolId) : null;
+    tag.textContent = hit ? shortText(hit.have) : '';
+    const row = tag.closest ? tag.closest('.filament-row') : null;
+    if (row) row.classList.toggle('is-short', !!hit);
+  });
+}
+
 export function updateSpoolDatalist() {
   const dl = document.getElementById('spool-list');
   if (!dl) return;
@@ -49,6 +82,7 @@ export function renderFilaments() {
   if (!container) return;
   container.innerHTML = '';
   const spools = loadSpools();
+  const shortById = new Map(spoolShortfalls(spools).map(x => [x.spool.id, x]));
   filaments.forEach((f, i) => {
     const linkedSpool = f.spoolId ? spools.find(s => s.id === f.spoolId) : null;
     const swatchColor = linkedSpool ? safeColor(linkedSpool.color) : '';
@@ -58,8 +92,13 @@ export function renderFilaments() {
     const linkTag = linkedSpool
       ? `<span class="spool-link-tag">linked: ${escapeHtml(linkedSpool.name)}</span>`
       : '';
+    const hit = linkedSpool ? shortById.get(linkedSpool.id) : null;
+    const shortTag = linkedSpool
+      ? `<span class="spool-short-tag" data-short-i="${i}">${hit ? escapeHtml(shortText(hit.have)) : ''}</span>`
+      : '';
     const row = document.createElement('div');
     row.className = 'filament-row';
+    if (hit) row.classList.add('is-short');
     row.innerHTML = `
       <div class="field field-with-pick">
         ${i === 0 ? '<label>Type / color</label>' : ''}
@@ -69,6 +108,7 @@ export function renderFilaments() {
           <button type="button" class="pick-spool-btn" data-pick="${i}" data-hint="Pick a saved spool to auto-fill cost, link inventory, and show the swatch.">▾ PICK</button>
         </div>
         ${linkTag}
+        ${shortTag}
       </div>
       <div class="field">
         ${i === 0 ? '<label>Grams</label>' : ''}
@@ -100,6 +140,7 @@ export function renderFilaments() {
           filaments[i].spoolId = null;
         }
       }
+      if (k === 'grams') updateShortages(container);
       recalc();
     });
     if (inp.dataset && inp.dataset.k === 'name') {

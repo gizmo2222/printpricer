@@ -148,6 +148,41 @@ describe('stamp and archive', () => {
   });
 });
 
+describe('stamp shortage warning', () => {
+  const capture = () => {
+    const spans = [];
+    const prev = document.createElement;
+    document.createElement = tag => {
+      const e = prev(tag);
+      if (tag === 'span') spans.push(e);
+      return e;
+    };
+    return spans;
+  };
+
+  it('B9: names the spool and shortfall, still archives and clamps to 0', async () => {
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([
+      { id: 's1', name: 'Red <PLA>', remainingGrams: 60 },
+    ]));
+    seedSheet({ grams: '100', spoolId: 's1' });
+    setupStamp();
+    const spans = capture();
+    await clickHandlers.save();
+    assert.equal(history().length, 1);
+    assert.equal(spools()[0].remainingGrams, 0);
+    assert.ok(spans.some(e => e.textContent.includes('Short on stock: Red <PLA> by 40 g')));
+  });
+
+  it('B9: no shortage text when stock covers the print', async () => {
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 's1', name: 'PLA', remainingGrams: 500 }]));
+    seedSheet({ grams: '100', spoolId: 's1' });
+    setupStamp();
+    const spans = capture();
+    await clickHandlers.save();
+    assert.ok(!spans.some(e => (e.textContent || '').includes('Short on stock')));
+  });
+});
+
 describe('history rendering and export', () => {
   beforeEach(() => {
     // The fake DOM's createElement has no working querySelector; give list items one.

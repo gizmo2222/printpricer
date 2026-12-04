@@ -446,6 +446,18 @@ body.first-load .pane.active .block:nth-child(4) { animation-delay: 0.22s; }
   position: relative;
   top: 1px;
 }
+.spool-short-tag {
+  display: block;
+  font-family: var(--condensed);
+  font-size: var(--text-xxs);
+  font-weight: var(--w-semibold);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--rust);
+  margin-top: 2px;
+}
+.spool-short-tag:empty { display: none; }
+.filament-row.is-short [data-k="grams"] { border-bottom-color: var(--rust); }
 .icon-btn {
   background: transparent;
   border: 1px solid var(--ink-faint);
