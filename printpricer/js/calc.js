@@ -4,10 +4,10 @@
 //   - sticky total bar visibility
 //   - earned block-detail callouts on Estimate sheet headers
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=49';
-import { getActivePrinter } from './storage.js?v=49';
-import { num, fmt, formatHours, escapeHtml } from './utils.js?v=49';
-import { activePane } from './ui.js?v=49';
+import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=50';
+import { getActivePrinter } from './storage.js?v=50';
+import { num, fmt, formatHours, escapeHtml } from './utils.js?v=50';
+import { activePane } from './ui.js?v=50';
 
 const lastValues = {};
 
