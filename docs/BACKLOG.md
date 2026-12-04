@@ -1,0 +1,78 @@
+# Backlog
+
+Built 2026-12-04 by `/backlog` from the Deferred list in `docs/overhaul-state.md`, the deferred and
+logged rows of `docs/overhaul-findings.md`, the top ten in `docs/overhaul-summary.md` and the ranked
+features in `docs/research.md` section 4. Items the overhaul already fixed (archive-double-tap, core-15,
+products-8/9/10, cloud-13/14/15, parser-12/13, css-7, html-1, pushDiff falsy rejection) are left out.
+
+Every session reads this file first and writes it last. Work happens on `backlog/<id>` branches cut from
+`main`, merged with `--no-ff`. A push to `main` deploys the app (`deploy.yml`); `firestore.rules` is
+deployed by hand only.
+
+Size: S under an hour, M a session, L several sessions. Value: 3 high, 1 low.
+Status: todo, done, blocked (reason in the row), needs-decision (question and recommendation in the row).
+
+**Rules gate.** Every Firestore schema uses `keys().hasOnly`, so a client that writes a new field is refused
+until the rules that allow it are live, and every push to `main` deploys the client at once. So no row may
+merge a client that writes a new stored field before those rules are deployed. B1 adds all the planned
+fields to the rules in one change (rules only, CI does not deploy it); Nick deploys it once, together with
+the phase 4 hardening that is still not live (B3). Rows marked "blocked: B3" become todo after that.
+
+| Id | Item | Source | Size | Value | Status |
+|---|---|---|---|---|---|
+| B1 | Rules prep: add every optional field in "B1 field list" below to `firestore.rules`, with emulator tests | research 1, 2, 4, 9, 10, 14, 15; rules gate | S | 3 | needs-decision: approve the field list below (it changes the data model) |
+| B2 | JSON backup and restore of all collections and settings (Defaults pane), restore in a group goes through the savers | research 3 | S | 3 | todo |
+| B3 | Deploy `firestore.rules` by hand: `firebase login --reauth`, then `firebase deploy --only firestore:rules --project printpricer`. Live ruleset is still `777fe7c2` (no phase 4 hardening); no record of a deploy since the 2026-11-08 failure | overhaul-state Deferred, summary top 2 | S | 3 | needs-decision: Nick runs it. Recommend waiting for B1 to merge so one deploy covers both |
+| B4 | VAT/sales tax % and currency symbol: `bd-vat` row, net and gross, fees on gross, symbol in `fmt`, sheets, quote and CSV headers | research 1, summary top 4 | S | 3 | blocked: B3 |
+| B5 | Fuller printed quote: quote number (short archive id), valid-until date, payment terms, customer name and contact on `printQuote` | research 4, summary top 6 | S | 3 | blocked: B3 |
+| B6 | One cost pipeline: `computeProductBreakdown` calls the same maths as `recalc` and `computeFees` so catalog and sheet prices cannot drift | core-4, products-5, summary top 3 | M | 3 | todo |
+| B7 | Quantity pricing: quantity on the Estimate sheet, per-unit price, setup items counted once, 1/5/10/25 break table on the quote built from B6's function | research 2, summary top 8 | M | 3 | blocked: B3 and B6 |
+| B8 | Quote status (Draft, Sent, Accepted, Printed, Paid) and customer on archive entries, with a filter | research 6 | M | 3 | needs-decision: archive update is owner-only in the rules. May any group member change a quote's status? Recommend yes, members may change only `status` (rules diff check), owner keeps everything else |
+| B9 | Spool shortage and material-mismatch warning on filament rows, and before `stampAndArchive` deducts | research 5, summary top 7 | S | 2 | todo |
+| B10 | CSV spool import (name, material, colour, cost/kg, grams; SpoolManager columns) | research 3 | S | 2 | todo |
+| B11 | Profit per print hour and break-even price on the breakdown | research 7 | S | 2 | todo |
+| B12 | Depreciation helper on the printer form: price, lifetime hours, yearly repairs fill `hourlyRate` (stores nothing new) | research 8 | S | 2 | todo |
+| B13 | Etsy offsite ads: add an "Etsy + offsite ads (15%)" marketplace preset (no new stored field) | research 11 | S | 2 | todo |
+| B14 | Price rounding (to .99 or whole units) and rush surcharge % after margin | research 10 | S | 2 | blocked: B3 |
+| B15 | Monthly fixed costs to an hourly overhead line | research 9 | S | 2 | blocked: B3 |
+| B16 | CI hardening of `deploy.yml`: pin `actions/checkout` to a SHA, `permissions: contents: read`, key-based SFTP | ci-deploy-hardening-1 | S | 2 | needs-decision: CI is Nick's. Recommend the SHA pin and permissions now; key-based SFTP needs a new secret from Nick |
+| B17 | One print-popup shell for `printSpecSheet`, `printProductCatalog` and `printQuote` (keep `<\/script>` escaped) | products-6, products-7 | M | 2 | todo |
+| B18 | Archive dashboard: monthly revenue, net, margin, hours and kWh per printer, inline SVG bars | research 13 | M | 2 | todo |
+| B19 | Geometry estimate from bare STL (binary and ASCII), reusing `meshVolumeMm3` | research 16 | M | 2 | todo |
+| B20 | Shareable read-only quote link in the URL fragment, no customer name by default | research 17 | M | 2 | todo |
+| B21 | Maintenance reminders by print hours per printer, hours summed from the archive | research 14 | M | 2 | blocked: B3 |
+| B22 | Spool location, vendor, purchase and dried dates; stock value total | research 15 | M | 2 | blocked: B3 |
+| B23 | Lazy Firebase SDK load (no top-level await) and Firebase 10.13 to 13.x, both rules suites rerun | perf-1, perf-first-load-blink, dep-1, summary top 9 | L | 2 | todo |
+| B24 | "Files are read on this device and never uploaded" line on the dropzone | research 12 | S | 1 | todo |
+| B25 | JSZip 3.10.1 to 3.10.2 with a new SRI hash (`index.html` line 15) | dep-2 | S | 1 | todo |
+| B26 | `<link rel=modulepreload>` for the 16 modules, each with the right `?v=` | perf-modulepreload | S | 1 | todo |
+| B27 | Decode photos off the main thread and at reduced size before the resize | perf-photo-decode | S | 1 | todo |
+| B28 | Layout: corner marks on short panes (layout-6); two filled buttons in product edit mode (hierarchy-1) | layout-6, hierarchy-1 | S | 1 | todo |
+| B29 | Legacy 6-character join codes stay valid until rotated | joincode-legacy-1 | S | 1 | needs-decision: expiring them locks members out. Recommend leaving them and showing the owner a "rotate your code" hint on a 6-character code |
+| B30 | Parser checks against real files: Bambu `paint_color` offset; `estimated` set when a sliced file also reaches strategy 5 | findings "outside scope", overhaul-state Deferred | S | 1 | needs-decision: needs a real Bambu painted `.3mf` and a sliced `.3mf` with geometry from Nick. Recommend skipping until a user reports it |
+| B31 | Small refactors: core-11 to core-14, layers-8 to layers-11, cloud-12 | findings phase 5 | M | 1 | todo |
+| B32 | Move the 46 inline `style=` attributes in `index.html` into classes | html-2 | M | 1 | todo |
+| B33 | Cross-check parsed results against the slicer's own cost and weight lines; toast on implausible values | research 18 | M | 1 | todo |
+| B34 | Content-Security-Policy that still allows the print popups and the auth popup | csp-missing-1 | M | 1 | needs-decision: a meta CSP risks breaking popups for defence in depth only. Recommend skipping |
+
+## B1 field list (proposal, needs approval)
+
+All optional, so old documents stay valid. Types use the existing helpers (`strOrNum`, `str(max)`).
+
+- Settings (`validSettings`): `vatPct`, `currencySymbol` (str 4), `quoteValidDays`, `paymentTerms`
+  (str 1000), `monthlyOverhead`, `monthlyPrintHours`, `roundTo`, `rushPct`.
+- Archive (`validArchive`): `vatPct`, `currencySymbol`, `quantity` (number), `customerName` (str 200),
+  `customerContact` (str 500). `status` is added only if B8 is approved, with its own update rule.
+- Product (`validProduct`): `quantity` (number).
+- Printer (`validPrinter`): `maintIntervalHours`, `maintLastHours` (numbers).
+- Spool (`validSpool`): `location`, `vendor` (str 100), `purchasedAt`, `driedAt` (str 10, `YYYY-MM-DD`).
+
+Quote numbers come from the archive id, so there is no counter field and no counter race.
+
+## How the L item splits
+
+**B23 Firebase.** Step 1 (M): remove the top-level await in `firebase.js`; load the SDK on first use or
+after first paint, and make every module that reads `fb` tolerate "not loaded yet" (sign-in button disabled
+until ready). Local-only users stop waiting on the SDK. Step 2 (M): move the CDN imports from 10.13.0 to
+13.x, fix any API changes in `firebase.js` and `tests/stubs/firebase.js`, rerun `npm test`, `npm run
+test:rules` and a manual two-browser sync check (sign in, create group, join, edit, leave).
