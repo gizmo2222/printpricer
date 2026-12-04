@@ -11,7 +11,7 @@
   <!-- Cache-buster query string is bumped on each meaningful release so
        browsers fetch the new module set instead of stale ES-module copies.
        Bump this when you ship CSS or JS changes. -->
-  <link rel="stylesheet" href="css/styles.css?v=40">
+  <link rel="stylesheet" href="css/styles.css?v=41">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer integrity="sha512-XMVd28F1oH/O71fzwBnV7HucLxVwtxf26XV8P4wPk26EDxuGZ91N8bsOttmnomcCD3CS5ZMRL50H0GgOHvegtg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
@@ -226,6 +226,10 @@
         <div class="breakdown" id="net-after-fees" style="display:none; margin-top: var(--space-3);">
           <div class="breakdown-row"><span class="label" id="bd-fees-label">Marketplace fees</span><span class="leader"></span><span class="value" id="bd-fees" style="color: var(--rust)">−$0.00</span></div>
           <div class="breakdown-row subtotal" style="border-color: var(--moss); margin-top: 0; padding-top: var(--space-3);"><span class="label" style="color: var(--moss)">Net to you</span><span class="leader"></span><span class="value" id="bd-net" style="color: var(--moss); font-size: var(--text-md);">$0.00</span></div>
+        </div>
+        <div class="breakdown profit-lines" id="bd-profit" hidden>
+          <div class="breakdown-row" id="bd-profit-hour-row" data-hint="Profit after every cost, the failure markup and marketplace fees, divided by print hours."><span class="label">Profit per print hour</span><span class="leader"></span><span class="value" id="bd-profit-hour">—</span></div>
+          <div class="breakdown-row" data-hint="The lowest price that covers every cost, the failure markup and marketplace fees, with no profit."><span class="label">Break-even price</span><span class="leader"></span><span class="value" id="bd-breakeven">—</span></div>
         </div>
         <div class="print-link-row" id="print-link-row" style="display:none">
           <button type="button" class="btn-print-link" id="print-estimate" data-hint="Open a printable spec sheet of the current Estimate — description, photos, filaments, add-ons, BOM, full breakdown, total. Doesn't save anything.">Print this estimate →</button>
@@ -838,6 +842,6 @@
 
   <datalist id="spool-list"></datalist>
 
-  <script type="module" src="js/main.js?v=40"></script>
+  <script type="module" src="js/main.js?v=41"></script>
 </body>
 </html>

@@ -574,6 +574,9 @@ body.first-load .pane.active .block:nth-child(4) { animation-delay: 0.22s; }
 }
 .breakdown-row.subtotal .label,
 .breakdown-row.subtotal .value { color: var(--ink); font-weight: var(--w-semibold); }
+/* Profit per print hour and break-even (B11): quiet reference lines under the total */
+.profit-lines { margin-top: var(--space-3); border-top: 1px dotted var(--ink-mid); }
+.profit-lines .breakdown-row .value { color: var(--ink-mid); }
 
 .total-stamp {
   margin-top: var(--space-4); /* a deliberate beat after the breakdown rows */
