@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import { el, fire, docHandlers, resetElListeners } from './helpers/env.js';
 import { resetApp, enterCloudMode } from './helpers/reset.js';
 import { SPOOLS_KEY } from '../printpricer/js/state.js';
-import { fb } from '../printpricer/js/firebase.js';
+import { fb, loadFirebase } from '../printpricer/js/firebase.js';
 import { loadSpools, saveSpools } from '../printpricer/js/storage.js';
 import {
   parseCsv, parseSpoolCsv, importSpoolsFromFile, initSpoolsUI, MAX_CSV_BYTES, MAX_CSV_ROWS,
 } from '../printpricer/js/spools.js';
+
+// firebase.js loads the SDK lazily (B23); load it so `fb` is set.
+await loadFirebase();
 
 const csvFile = text => ({ size: text.length, text: async () => text });
 const toastEl = () => el('toast');

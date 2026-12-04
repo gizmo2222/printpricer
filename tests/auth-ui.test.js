@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import { resetApp } from './helpers/reset.js';
 import { el, fire } from './helpers/env.js';
 import { state, SPOOLS_KEY, PRINTERS_KEY, PRODUCTS_KEY, HISTORY_KEY } from '../printpricer/js/state.js';
-import { fb } from '../printpricer/js/firebase.js';
+import { fb, loadFirebase } from '../printpricer/js/firebase.js';
 import { updateAccountUI, renderGroupSection, initAuthUI } from '../printpricer/js/auth-ui.js';
+
+// firebase.js loads the SDK lazily (B23); load it so `fb` is set.
+await loadFirebase();
 
 const cls = (id, c) => el(id).classList.contains(c);
 const OWNER = { uid: 'u1', isAnonymous: false, email: 'owner@x.io' };

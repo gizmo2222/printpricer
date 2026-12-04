@@ -578,9 +578,6 @@ document.addEventListener('keydown', e => {
   }
 });
 
-// ---- start cloud auth listener (if configured) ----
-startAuthListener();
-
 // ---- initial render ----
 // First-load class enables block-stagger-reveal animation; removed after the
 // initial paint so subsequent tab switches don't restart it.
@@ -594,3 +591,7 @@ initStickyTotal();
 requestAnimationFrame(() => {
   setTimeout(() => document.body.classList.remove('first-load'), 800);
 });
+
+// ---- cloud: load the SDK and start the auth listener after first paint ----
+// rAF runs before the paint, the timeout after it, so local-only users never wait.
+requestAnimationFrame(() => setTimeout(startAuthListener, 0));

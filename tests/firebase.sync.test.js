@@ -8,8 +8,11 @@ import {
 } from '../printpricer/js/state.js';
 import {
   fb, subscribeToGroup, doSignIn, doSignUp, doSignOut, rotateJoinCode, leaveGroup,
-  startAuthListener, createGroup, joinGroupByCode, logActivity,
+  startAuthListener, createGroup, joinGroupByCode, logActivity, loadFirebase,
 } from '../printpricer/js/firebase.js';
+
+// firebase.js loads the SDK lazily (B23); load it so `fb` is set.
+await loadFirebase();
 
 const tick = () => new Promise(r => setTimeout(r, 15));
 const snap = (docs = []) => ({
@@ -477,7 +480,7 @@ describe('startAuthListener', () => {
     const sets = [];
     fb.getDoc = async () => ({ exists: () => false });
     fb.setDoc = async (r, d) => sets.push([r, d]);
-    startAuthListener();
+    await startAuthListener();
     const user = { uid: 'u1', isAnonymous: false, email: 'a@b.c' };
     await cb(user);
     assert.equal(state.user, user);
@@ -490,7 +493,7 @@ describe('startAuthListener', () => {
     const updates = [];
     fb.getDoc = async () => ({ exists: () => true, data: () => ({ email: 'old@b.c', currentGroupId: 'g7' }) });
     fb.updateDoc = async (r, d) => updates.push([r, d]);
-    startAuthListener();
+    await startAuthListener();
     await cb({ uid: 'u1', isAnonymous: false, email: 'new@b.c' });
     assert.deepEqual(updates, [['users/u1', { email: 'new@b.c' }]]);
     assert.equal(state.groupId, 'g7');
@@ -502,7 +505,7 @@ describe('startAuthListener', () => {
     fb.getDoc = async () => ({ exists: () => true, data: () => ({ email: 'a@b.c', currentGroupId: null }) });
     fb.setDoc = fb.updateDoc = async () => { wrote++; };
     state.groupId = 'stale'; state.groupDoc = { id: 'x' }; state.members = [{ uid: 'z' }];
-    startAuthListener();
+    await startAuthListener();
     await cb({ uid: 'u1', isAnonymous: false, email: 'a@b.c' });
     assert.equal(wrote, 0);
     assert.equal(state.groupId, null);
@@ -514,7 +517,7 @@ describe('startAuthListener', () => {
     await subscribeToGroup('g1');
     state.groupDoc = { id: 'g1' };
     let reads = 0; fb.getDoc = async () => { reads++; };
-    startAuthListener();
+    await startAuthListener();
     await cb({ uid: 'anon', isAnonymous: true });
     assert.equal(reads, 0);
     assert.ok(unsubs.every(u => u.calls === 1));
@@ -525,7 +528,7 @@ describe('startAuthListener', () => {
   it('signed out (null user): unsubscribes and clears group state', async () => {
     await subscribeToGroup('g1');
     state.groupDoc = { id: 'g1' }; state.members = [{ uid: 'u' }];
-    startAuthListener();
+    await startAuthListener();
     await cb(null);
     assert.equal(state.user, null);
     assert.ok(unsubs.every(u => u.calls === 1));

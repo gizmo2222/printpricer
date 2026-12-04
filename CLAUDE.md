@@ -52,7 +52,7 @@ One file:
 node --import ./tests/setup.js --test tests/parser.test.js
 ```
 
-Expected: 792 tests, 176 suites, all pass, in about 5 s.
+Expected: 802 tests, 178 suites, all pass, in about 5 s.
 `tests/setup.js` is preloaded via `--import`: it maps Firebase CDN imports to `tests/stubs/firebase.js`,
 strips the `?v=N` cache-bust from app imports so every test shares one module instance, installs a stub
 `JSZip`, and loads `tests/helpers/env.js` (fake `document`, `localStorage`, `requestAnimationFrame`).
@@ -115,7 +115,7 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 
 ### Core: `printpricer/js/`
 
-**main.js** (596 lines) — entry point; imports every module, wires the Estimate sheet, initial render.
+**main.js** (597 lines) — entry point; imports every module, wires the Estimate sheet, initial render.
 B2 inserted the backup section at 156-212 (`refreshAfterRestore` 164, `restoreFromFile` 178, buttons 202);
 rows below 155 sit about 58 lines lower than listed.
 
@@ -144,7 +144,8 @@ rows below 155 sit about 58 lines lower than listed.
 | 461-466 | marketplace dropdown | toggles `#marketplace-custom` |
 | 467-483 | auth UI, module inits, onboarding, help, `initSharedQuote` 543 | |
 | 483-518 | keyboard shortcuts | Ctrl+P print, Ctrl+Enter save quote, 1-6 tabs, Alt+Z undo |
-| 520-534 | `startAuthListener`, initial render | `initStickyTotal` 531 |
+| 529-531 | `initAuthUI`, `updateAccountUI`, `renderGroupSection` | pill reads "Connecting…" until the SDK settles |
+| 581-597 | initial render, deferred `startAuthListener` 597 | `initStickyTotal` 590; B23: SDK loads after first paint (rAF, then timeout 0) |
 
 **state.js** (158 lines) — keys, constants, defaults, presets, shared mutable state.
 
@@ -295,23 +296,24 @@ Tests: `tests/share.test.js`, XSS case in `security.sheet.test.js`. Nothing is s
 
 ### Cloud
 
-**firebase.js** (442 lines) — lazy SDK load, listeners, auth, groups, activity.
+**firebase.js** (498 lines) — lazy SDK load, listeners, auth, groups, activity.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 24-48 | `fb`, `cloudLoadFailed`, SDK load with fallback | top-level await; `null` when cloud off or load fails |
-| 51-80 | `withGen` 51, `applyRemote` 60, `clearListeners` 65, `resetGroupState` 71, `refreshGroupUI` 77 | generation guard for stale snapshots |
-| 86-119 | `membersFromGroup`, `ensureUserDoc` 94, `loadUserGroup` 109 | |
-| 123-223 | `subscribeToGroup` | `listen` with error callback 145, collections 163, activity (limit 50) 212 |
-| 227-246 | `cloudUnavailableText`, `doSignIn` 232, `doSignUp` 236, `doSignOut` 240 | |
-| 250-302 | `createGroup`, `registerJoinCode` 290 | seeds before setting `state.groupId` |
-| 307-354 | `normalizeJoinCode` (private), `joinGroupByCode` 314 | backs up local data to `printpricer:prejoin:*` |
-| 359-405 | `rotateJoinCode`, `leaveGroup` 388 | |
-| 409-442 | `logActivity`, `startAuthListener` 423 | |
+| 25-69 | `fb`, `cloudLoadFailed` 26, `isFirebaseLoading` 34, `loadFirebase` 37, `importSdk` 48 | B23: memoized lazy load, never rejects, refreshes account UI when settled; `fb` null until then, and when cloud off or load fails |
+| 72-108 | `withGen` 72, `applyRemote` 86, `clearListeners` 91, `resetGroupState` 97, `refreshGroupUI` 103 | generation guard for stale snapshots |
+| 112-146 | `membersFromGroup`, `ensureUserDoc` 120, `loadUserGroup` 135 | |
+| 149-249 | `subscribeToGroup` | `listen` with error callback 171, collections 189, activity (limit 50) 239 |
+| 253-276 | `cloudUnavailableText`, `doSignIn` 258, `doSignUp` 263, `doSignOut` 268 | each awaits `loadFirebase()` first |
+| 279-334 | `createGroup`, `registerJoinCode` 320 | seeds before setting `state.groupId`; awaits `loadFirebase()` |
+| 337-387 | `normalizeJoinCode` (private), `joinGroupByCode` 344 | backs up local data to `printpricer:prejoin:*` |
+| 390-459 | `rotateJoinCode`, `leaveGroup` 420 | both await `loadFirebase()` |
+| 463-498 | `logActivity`, `startAuthListener` 478 | async; awaits `loadFirebase()` |
 
-**auth-ui.js** (260 lines): `updateAccountUI` 8-48, `renderGroupSection` 50-101, `openAccountModal` 103-124,
-`closeAccountModal` 127-136 (focus return and trap release 125-126), `busy` 139-152, `showAuthError` 153-157,
-`initAuthUI` 159-260.
+**auth-ui.js** (277 lines): `sdkWaitDisabled` 8, `updateAccountUI` 9-65 ("Connecting…" and sign-in/sign-up disabled
+while `isFirebaseLoading()`), `renderGroupSection` 67-118, `openAccountModal` 120-141,
+`closeAccountModal` 144-153 (focus return and trap release 142-143), `busy` 156-169, `showAuthError` 170-174,
+`initAuthUI` 176-277.
 
 **firestore.rules** (380 lines; B1 optional fields added 2026-12-04)
 
@@ -354,10 +356,10 @@ case builder `t()` 28, cases about 35-145, API call 146-171. **docs/RULES-REVIEW
 
 ### Tests: `tests/`
 
-Helpers: `setup.js` (32 lines; resolve hooks to about 29, JSZip global 32). `helpers/env.js` (123):
+Helpers: `setup.js` (33 lines; resolve hooks to about 30, JSZip global 33). `helpers/env.js` (123):
 `makeElement` 18, `el` 66, `elHandlers` 72, `fire(id, type, ev)` 79, `resetElListeners` 89, `resetEnv` 92,
 fake `localStorage` 97, `docHandlers` 106, `document` 108, `window` 122, rAF 123. `helpers/reset.js` (32):
-`resetApp` 9, `setPrinters` 23, `enterCloudMode` 29. `stubs/firebase.js` (12, no-op SDK including
+`resetApp` 9, `setPrinters` 23, `enterCloudMode` 29. `stubs/firebase.js` (19, no-op SDK, `stubCalls` counts, `__firebaseStubFail` flag, including
 query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `.3mf`/`.gcode` files and
 `make-3mf.js` (manual generator; run by hand, commit output). Each test file runs in its own process.
 
@@ -370,8 +372,10 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `calc.test.js` | 386 | 41 | `computeCost`, `recalc`, fees, target price, callouts |
 | `filaments.test.js` | 102 | 3 | rows |
 | `filaments.more.test.js` | 369 | 26 | render, picker, undo, spool shortfalls |
-| `firebase.test.js` | 68 | 3 | cloud off |
-| `firebase.sync.test.js` | 654 | 46 | fake `onSnapshot` registry, groups, join, rotate, leave |
+| `firebase.test.js` | 71 | 3 | cloud off |
+| `firebase.load.test.js` | 70 | 6 | B23 lazy load: loading state, memoized, sign-in waits, UI refresh |
+| `firebase.loadfail.test.js` | 46 | 4 | B23 blocked SDK: `cloudLoadFailed`, pill, sign-in error |
+| `firebase.sync.test.js` | 708 | 46 | fake `onSnapshot` registry, groups, join, rotate, leave |
 | `main.test.js` | 96 | 8 | `handleFile` |
 | `backup.test.js` | 133 | 12 | build, parse, restore, cloud push |
 | `main.ui.test.js` | 567 | 55 | photos, BOM, shortcuts, defaults form, backup buttons |

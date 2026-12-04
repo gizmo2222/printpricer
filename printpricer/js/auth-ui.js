@@ -3,14 +3,31 @@
 import { CLOUD_ENABLED, state } from './state.js?v=47';
 import { toast, trapFocus, focusFirstIn, friendlyError } from './ui.js?v=47';
 import { loadSpools, loadPrinters, loadProducts, loadHistory } from './storage.js?v=47';
-import { doSignIn, doSignUp, doSignOut, createGroup, joinGroupByCode, leaveGroup, rotateJoinCode, cloudLoadFailed } from './firebase.js?v=47';
+import { doSignIn, doSignUp, doSignOut, createGroup, joinGroupByCode, leaveGroup, rotateJoinCode, cloudLoadFailed, isFirebaseLoading } from './firebase.js?v=47';
 
+let sdkWaitDisabled = false;
 export function updateAccountUI() {
   const cell = document.getElementById('account-pill');
   const who = document.getElementById('account-who');
   const cfgWarn = document.getElementById('config-warning');
   if (!cell) return;
 
+  // Sign-in waits for the SDK (B23). Only re-enable buttons this disabled, so a
+  // refresh during a busy() sign-in does not unlock a second click.
+  const loading = isFirebaseLoading();
+  if (loading !== sdkWaitDisabled) {
+    sdkWaitDisabled = loading;
+    for (const id of ['btn-signin', 'btn-signup']) {
+      const btn = document.getElementById(id);
+      if (btn) btn.disabled = loading;
+    }
+  }
+  if (loading) {
+    cell.classList.remove('signed-in', 'in-group');
+    who.textContent = 'Connecting…';
+    if (cfgWarn) cfgWarn.style.display = 'none';
+    return;
+  }
   if (!CLOUD_ENABLED) {
     cell.classList.remove('signed-in', 'in-group');
     who.textContent = 'Local only';

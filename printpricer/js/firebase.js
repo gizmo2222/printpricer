@@ -1,6 +1,7 @@
 // Firebase init, auth, group operations, and Firestore listeners.
 //
-// Exports an `fb` object that other modules use to call Firestore.
+// Exports an `fb` object that other modules use to call Firestore. It stays
+// null until `loadFirebase()` settles (and for good when cloud is off or the SDK fails).
 // Listeners are guarded with a generation counter so a snapshot fired
 // after the user has switched groups can detect it's stale and bail.
 
@@ -24,8 +25,28 @@ import { loadHistory, loadSpools, loadPrinters, loadProducts, seedGroupCollectio
 export let fb = null;
 export let cloudLoadFailed = false;
 
+// The SDK loads on demand (B23): no top-level await, so local-only users never
+// wait on gstatic before the app renders. One memoized promise; it never rejects.
+let loadPromise = null;
+let loadSettled = !CLOUD_ENABLED;
+
+/** True while cloud is configured and the SDK has not finished loading (or failing). */
+export function isFirebaseLoading() { return !loadSettled; }
+
+/** Load the Firebase SDK once. Sets `fb`, or `cloudLoadFailed` when the import fails. */
+export function loadFirebase() {
+  if (!loadPromise) {
+    loadPromise = importSdk().then(() => {
+      loadSettled = true;
+      try { refreshGroupUI(); } catch (e) { console.warn('account UI refresh failed', e); }
+    });
+  }
+  return loadPromise;
+}
+
 // A blocked or failed SDK download must not kill the app: leave fb null and run local-only.
-if (CLOUD_ENABLED) {
+async function importSdk() {
+  if (!CLOUD_ENABLED) return;
   try {
     const [
       appMod, authMod, fsMod,
@@ -235,14 +256,17 @@ export function cloudUnavailableText() {
     : 'Cloud not configured';
 }
 export async function doSignIn(email, password) {
+  await loadFirebase();
   if (!fb) throw new Error(cloudUnavailableText());
   await fb.signInWithEmailAndPassword(fb.auth, email, password);
 }
 export async function doSignUp(email, password) {
+  await loadFirebase();
   if (!fb) throw new Error(cloudUnavailableText());
   await fb.createUserWithEmailAndPassword(fb.auth, email, password);
 }
 export async function doSignOut() {
+  await loadFirebase();
   if (!fb) return;
   clearListeners();
   resetGroupState();
@@ -253,6 +277,7 @@ export async function doSignOut() {
 // ---- groups ----
 
 export async function createGroup(name) {
+  await loadFirebase();
   if (!fb || !state.user || state.user.isAnonymous) throw new Error('Sign in first');
   if (!name?.trim()) throw new Error('Group name required');
 
@@ -317,6 +342,7 @@ function normalizeJoinCode(code) {
 }
 
 export async function joinGroupByCode(code) {
+  await loadFirebase();
   if (!fb || !state.user || state.user.isAnonymous) throw new Error('Sign in first');
   const joinCode = normalizeJoinCode(code);
   if (!joinCode) throw new Error('Join codes are 8 characters, like ABCD-EFGH (older groups: ABC-DEF)');
@@ -362,6 +388,7 @@ export async function joinGroupByCode(code) {
 // the old joinCodes doc and creates the new one, so the old code (and the
 // group ID alone) stop letting anyone in. Members already in are unaffected.
 export async function rotateJoinCode() {
+  await loadFirebase();
   if (!fb || !state.groupId || !state.user) throw new Error('Join a group first');
   if (state.groupDoc?.ownerUid !== state.user.uid) throw new Error('Only the group owner can change the join code');
   const gid = state.groupId;
@@ -391,6 +418,7 @@ export async function rotateJoinCode() {
 }
 
 export async function leaveGroup() {
+  await loadFirebase();
   if (!fb || !state.groupId || !state.user) return;
   if (state.groupDoc?.ownerUid === state.user.uid) {
     throw new Error('You own this group, so you can’t leave it: there is no way to hand it over yet. Members can leave at any time.');
@@ -446,7 +474,9 @@ export async function logActivity(action) {
 
 // ---- auth state change wiring ----
 
-export function startAuthListener() {
+// main.js calls this after first paint; the SDK load starts here.
+export async function startAuthListener() {
+  await loadFirebase();
   if (!fb) return;
   fb.onAuthStateChanged(fb.auth, async user => {
     state.user = user;

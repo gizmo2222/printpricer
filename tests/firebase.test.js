@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { resetApp, enterCloudMode } from './helpers/reset.js';
 import { el } from './helpers/env.js';
 import { state, SPOOLS_KEY, PRODUCTS_KEY, SETTINGS_KEY } from '../printpricer/js/state.js';
-import { fb, createGroup, joinGroupByCode, startAuthListener } from '../printpricer/js/firebase.js';
+import { fb, createGroup, joinGroupByCode, startAuthListener, loadFirebase } from '../printpricer/js/firebase.js';
+
+// firebase.js loads the SDK lazily (B23); load it so `fb` is set.
+await loadFirebase();
 
 let saved;
 beforeEach(() => {
@@ -61,7 +64,7 @@ describe('startAuthListener (S5)', () => {
     let cb;
     fb.onAuthStateChanged = (_auth, f) => { cb = f; return () => {}; };
     fb.getDoc = () => Promise.reject(new Error('offline'));
-    startAuthListener();
+    await startAuthListener();
     await cb({ uid: 'u1', isAnonymous: false, email: 'a@b.c' });
     assert.match(el('toast').textContent, /working offline/);
   });

@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { resetApp } from './helpers/reset.js';
 import { el } from './helpers/env.js';
 import { state, HISTORY_KEY } from '../printpricer/js/state.js';
-import { fb, subscribeToGroup } from '../printpricer/js/firebase.js';
+import { fb, subscribeToGroup, loadFirebase } from '../printpricer/js/firebase.js';
+
+// firebase.js loads the SDK lazily (B23); load it so `fb` is set.
+await loadFirebase();
 
 const tick = () => new Promise(r => setTimeout(r, 15));
 const snap = (docs = []) => ({
