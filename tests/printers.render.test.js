@@ -4,7 +4,7 @@ import { el, fire, resetElListeners } from './helpers/env.js';
 import { resetApp, setPrinters, enterCloudMode } from './helpers/reset.js';
 import { PRINTERS_KEY, ACTIVE_PRINTER_KEY, PRINTER_PRESETS, settings } from '../printpricer/js/state.js';
 import { fb } from '../printpricer/js/firebase.js';
-import { renderPrinters, initPrintersUI, getEditingPrinterId } from '../printpricer/js/printers.js';
+import { renderPrinters, initPrintersUI, getEditingPrinterId, depreciationRate } from '../printpricer/js/printers.js';
 
 // ---- tiny element fake that understands the ids/classes/data-attrs in innerHTML ----
 const unesc = s => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
@@ -407,5 +407,53 @@ describe('pick-printer button', () => {
     await fire('pick-printer-btn', 'click');
     assert.equal(pickList.kids.length, 1);
     assert.equal(pickList.kids[0].textContent, 'Add a printer in layer 03 first.');
+  });
+});
+
+describe('depreciation helper (B12)', () => {
+  it('depreciationRate: price over lifetime plus repairs over yearly hours', () => {
+    assert.equal(depreciationRate({ price: 1200, lifetimeHours: 5000, repairsPerYear: 100, hoursPerYear: 1000 }), 0.34);
+    assert.equal(depreciationRate({ price: '800', lifetimeHours: '4000' }), 0.2);
+    assert.equal(depreciationRate({ repairsPerYear: 50, hoursPerYear: 500 }), 0.1);
+  });
+
+  it('depreciationRate: null without a usable pair, negatives clamped', () => {
+    assert.equal(depreciationRate(), null);
+    assert.equal(depreciationRate({ price: 1200 }), null);
+    assert.equal(depreciationRate({ price: 1200, lifetimeHours: 0 }), null);
+    assert.equal(depreciationRate({ price: -5, lifetimeHours: 100 }), null);
+    assert.equal(depreciationRate({ price: 'abc', lifetimeHours: '', repairsPerYear: 10 }), null);
+    assert.equal(depreciationRate({ price: 1000, lifetimeHours: 1000, repairsPerYear: -50, hoursPerYear: 100 }), 1);
+  });
+
+  it('fills the hourly-rate input from the form and stores nothing new', async () => {
+    await fire('printer-add-btn', 'click');
+    const f = form();
+    assert.match(f.innerHTML, /<details class="rate-helper"/);
+    f.byId['pf-dep-price'].value = '1200';
+    await f.byId['pf-dep-price'].fire('input');
+    assert.equal(f.byId['pf-dep-use'].disabled, true);
+    assert.match(f.byId['pf-dep-result'].textContent, /Enter the price/);
+    f.byId['pf-dep-life'].value = '5000';
+    f.byId['pf-dep-repairs'].value = '100';
+    f.byId['pf-dep-yearly'].value = '1000';
+    await f.byId['pf-dep-yearly'].fire('input');
+    assert.equal(f.byId['pf-dep-result'].textContent, '= $0.34 / hr');
+    assert.equal(f.byId['pf-dep-use'].disabled, false);
+    await f.byId['pf-dep-use'].fire('click');
+    assert.equal(f.byId['pf-rate'].value, '0.34');
+    f.byId['pf-name'].value = 'Dep';
+    await f.byId['pf-save'].fire('click');
+    const saved = printers().find(p => p.name === 'Dep');
+    assert.equal(String(saved.hourlyRate), '0.34');
+    assert.deepEqual(Object.keys(saved).sort(), ['gramsPerHour', 'hourlyRate', 'id', 'name', 'preset', 'swapPct', 'watts']);
+  });
+
+  it('use button does nothing before a rate exists', async () => {
+    await fire('printer-add-btn', 'click');
+    const f = form();
+    f.byId['pf-rate'].value = '3';
+    await f.byId['pf-dep-use'].fire('click');
+    assert.equal(f.byId['pf-rate'].value, '3');
   });
 });
