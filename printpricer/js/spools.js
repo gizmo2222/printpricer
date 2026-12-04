@@ -3,12 +3,12 @@
 // Each spool keeps a refillHistory array of { date, grams, afterGrams, op }
 // (optional note) entries, one per refill, so consumption can be audited.
 
-import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=39';
-import { loadSpools, saveSpools, loadHistory } from './storage.js?v=39';
-import { escapeHtml, num, safeColor } from './utils.js?v=39';
-import { toast, toastWithUndo, friendlyError } from './ui.js?v=39';
-import { renderFilaments } from './filaments.js?v=39';
-import { logActivity } from './firebase.js?v=39';
+import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=40';
+import { loadSpools, saveSpools, loadHistory } from './storage.js?v=40';
+import { escapeHtml, num, safeColor } from './utils.js?v=40';
+import { toast, toastWithUndo, friendlyError } from './ui.js?v=40';
+import { renderFilaments } from './filaments.js?v=40';
+import { logActivity } from './firebase.js?v=40';
 
 /** Clamp raw spool form strings to non-negative numbers. */
 export function normalizeSpoolInput(f) {
@@ -81,7 +81,7 @@ export function parseSpoolCsv(text, now = Date.now()) {
   const spools = [];
   let skipped = 0;
   for (const r of rows.slice(1)) {
-    const name = get(r, 'name');
+    const name = get(r, 'name').slice(0, 200); // firestore.rules caps spool names at 200
     if (!name) { skipped++; continue; }
     const mat = get(r, 'material').toLowerCase();
     const material = MATERIALS.find(m => m.toLowerCase() === mat) || 'Other';

@@ -6,9 +6,9 @@
 // using either per-triangle paint_color/extruder/pindex attributes, or
 // part-level extruder mappings from model_settings.config.
 
-import { settings } from './state.js?v=39';
-import { getActivePrinter } from './storage.js?v=39';
-import { parseTimeStr } from './utils.js?v=39';
+import { settings } from './state.js?v=40';
+import { getActivePrinter } from './storage.js?v=40';
+import { parseTimeStr } from './utils.js?v=40';
 
 // ---------- regex literals (module-scope so they aren't re-compiled) ----------
 

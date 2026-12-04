@@ -72,6 +72,11 @@ describe('parseSpoolCsv', () => {
     assert.deepEqual(spools.map(s => s.id), [50, 51, 52]);
   });
 
+  it('cuts names to the 200 characters firestore.rules allows', () => {
+    const { spools } = parseSpoolCsv('name\n' + 'x'.repeat(250));
+    assert.equal(spools[0].name.length, 200);
+  });
+
   it('skips rows without a name and counts them', () => {
     const { spools, skipped } = parseSpoolCsv('name,material\nA,PLA\n,PETG\n  ,ABS\nB,PLA');
     assert.deepEqual(spools.map(s => s.name), ['A', 'B']);
