@@ -229,3 +229,20 @@ Rule changes in `firestore.rules`, each with emulator tests in `rules-tests/rule
 Deploy order: deploy these rules after the client from this branch is live. They are not strictly unsafe to deploy first for ordinary use (the old client writes Date.now() ids, hex colours and current timestamps), but the old client was not verified against a legacy non-hex colour change or a product `photo` that is not a data URL, and those writes would now be rejected.
 
 Not fixed (owner decision): joincode-legacy-1. Legacy 3-3 join codes stay valid until the owner rotates the code. Dropping them needs an owner prompt or an auto-rotate.
+
+## Backlog B1 (2026-12-04)
+
+Optional fields for later backlog rows (list in `docs/BACKLOG.md`, "B1 field list"), tested in the emulator
+describe `backlog B1 optional fields`. All optional, so existing docs stay valid; nothing in the client writes
+them yet.
+
+- Settings: `vatPct`, `quoteValidDays`, `monthlyOverhead`, `monthlyPrintHours`, `roundTo`, `rushPct` (`strOrNum`),
+  `currencySymbol` (string up to 4), `paymentTerms` (string up to 1000).
+- Archive: `vatPct`, `quantity` (`strOrNum`), `currencySymbol` (up to 4), `customerName` (200), `customerContact` (500).
+  Update stays owner-only; `status` is not added (B8 awaits a decision).
+- Product: `quantity`. Printer: `maintIntervalHours`, `maintLastHours` (`strOrNum`, like the other printer fields,
+  which the form stores as strings).
+- Spool: `location`, `vendor` (up to 100), `purchasedAt`, `driedAt` (`''` or `YYYY-MM-DD`, helper `ymdOrBlank`).
+
+Deploy order: safe to deploy before any client, since it only widens the schemas. One hand deploy (B3) covers these
+and the phase 4 hardening together. Client rows that write these fields stay blocked until that deploy is done.

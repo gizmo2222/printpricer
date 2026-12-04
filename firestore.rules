@@ -64,6 +64,11 @@ service cloud.firestore {
       return (v is string && v.size() <= 64) || v is number;
     }
 
+    // Optional calendar date the forms write: '' or YYYY-MM-DD.
+    function ymdOrBlank(v) {
+      return v is string && v.matches('^([0-9]{4}-[0-9]{2}-[0-9]{2})?$');
+    }
+
     function listMax(v, max) {
       return v is list && v.size() <= max;
     }
@@ -210,7 +215,8 @@ service cloud.firestore {
         allow create: if isMember(gid) && okId(id) && validSpool(request.resource.data);
         allow update: if isMember(gid) && validSpool(request.resource.data);
         function validSpool(d) {
-          return d.keys().hasOnly(['name', 'material', 'color', 'costPerKg', 'spoolGrams', 'remainingGrams', 'notes', 'refillHistory'])
+          return d.keys().hasOnly(['name', 'material', 'color', 'costPerKg', 'spoolGrams', 'remainingGrams', 'notes', 'refillHistory',
+              'location', 'vendor', 'purchasedAt', 'driedAt'])
             && str(d.name, 200)
             && str(d.get('material', ''), 100)
             && str(d.get('color', ''), 100)
@@ -222,7 +228,11 @@ service cloud.firestore {
             && strOrNum(d.get('spoolGrams', 0))
             && strOrNum(d.get('remainingGrams', 0))
             && str(d.get('notes', ''), 10000)
-            && listMax(d.get('refillHistory', []), 1000);
+            && listMax(d.get('refillHistory', []), 1000)
+            && str(d.get('location', ''), 100)
+            && str(d.get('vendor', ''), 100)
+            && ymdOrBlank(d.get('purchasedAt', ''))
+            && ymdOrBlank(d.get('driedAt', ''));
         }
       }
 
@@ -231,13 +241,16 @@ service cloud.firestore {
         allow create: if isMember(gid) && okId(id) && validPrinter(request.resource.data);
         allow update: if isMember(gid) && validPrinter(request.resource.data);
         function validPrinter(d) {
-          return d.keys().hasOnly(['name', 'preset', 'watts', 'hourlyRate', 'gramsPerHour', 'swapPct'])
+          return d.keys().hasOnly(['name', 'preset', 'watts', 'hourlyRate', 'gramsPerHour', 'swapPct',
+              'maintIntervalHours', 'maintLastHours'])
           && str(d.name, 200)
           && str(d.get('preset', ''), 200)
           && strOrNum(d.get('watts', ''))
           && strOrNum(d.get('hourlyRate', ''))
           && strOrNum(d.get('gramsPerHour', ''))
-          && strOrNum(d.get('swapPct', ''));
+          && strOrNum(d.get('swapPct', ''))
+          && strOrNum(d.get('maintIntervalHours', ''))
+          && strOrNum(d.get('maintLastHours', ''));
         }
       }
 
@@ -247,7 +260,8 @@ service cloud.firestore {
         allow create: if isMember(gid) && okId(id) && validProduct(request.resource.data);
         allow update: if isMember(gid) && validProduct(request.resource.data);
         function validProduct(d) {
-          return d.keys().hasOnly(['name', 'notes', 'sellPrice', 'photos', 'photo', 'printerId', 'hours', 'laborMinutes', 'packagingCost', 'shippingCost', 'filaments', 'bom'])
+          return d.keys().hasOnly(['name', 'notes', 'sellPrice', 'photos', 'photo', 'printerId', 'hours', 'laborMinutes', 'packagingCost', 'shippingCost', 'filaments', 'bom',
+              'quantity'])
           && str(d.name, 500)
           && str(d.get('notes', ''), 20000)
           && strOrNum(d.get('sellPrice', ''))
@@ -260,7 +274,8 @@ service cloud.firestore {
           && strOrNum(d.get('packagingCost', ''))
           && strOrNum(d.get('shippingCost', ''))
           && listMax(d.get('filaments', []), 64)
-          && listMax(d.get('bom', []), 200);
+          && listMax(d.get('bom', []), 200)
+          && strOrNum(d.get('quantity', 1));
         }
       }
 
@@ -270,7 +285,8 @@ service cloud.firestore {
       // addons, breakdown and settingsSnapshot are maps of computed numbers.
       function validArchive(d) {
         let addons = d.get('addons', {});
-        return d.keys().hasOnly(['id', 'name', 'date', 'hours', 'grams', 'printerId', 'printerName', 'filaments', 'addons', 'breakdown', 'settingsSnapshot'])
+        return d.keys().hasOnly(['id', 'name', 'date', 'hours', 'grams', 'printerId', 'printerName', 'filaments', 'addons', 'breakdown', 'settingsSnapshot',
+              'vatPct', 'currencySymbol', 'quantity', 'customerName', 'customerContact'])
           && (!('id' in d) || d.id is number)
           && str(d.get('name', ''), 500)
           && str(d.get('date', ''), 64)
@@ -284,7 +300,12 @@ service cloud.firestore {
           && listMax(addons.get('photos', []), 24)
           && listMax(addons.get('bom', []), 200)
           && d.get('breakdown', {}) is map
-          && d.get('settingsSnapshot', {}) is map;
+          && d.get('settingsSnapshot', {}) is map
+          && strOrNum(d.get('vatPct', ''))
+          && str(d.get('currencySymbol', ''), 4)
+          && strOrNum(d.get('quantity', 1))
+          && str(d.get('customerName', ''), 200)
+          && str(d.get('customerContact', ''), 500);
       }
       match /archive/{id} {
         allow read, delete: if isMember(gid);
@@ -300,7 +321,8 @@ service cloud.firestore {
         return d.keys().hasOnly(['filamentCost', 'kwh', 'failurePct', 'marginPct', 'estDensity', 'estFillPct', 'laborRate',
             'marketplacePreset', 'marketplaceCustomListing', 'marketplaceCustomTxnPct', 'marketplaceCustomPaymentPct', 'marketplaceCustomPaymentFlat',
             'businessName', 'businessEmail', 'businessNotes',
-            'estGramsPerHour', 'estSwapPct', 'hourlyRate', 'printerPreset', 'watts'])
+            'estGramsPerHour', 'estSwapPct', 'hourlyRate', 'printerPreset', 'watts',
+            'vatPct', 'currencySymbol', 'quoteValidDays', 'paymentTerms', 'monthlyOverhead', 'monthlyPrintHours', 'roundTo', 'rushPct'])
           && strOrNum(d.get('filamentCost', ''))
           && strOrNum(d.get('kwh', ''))
           && strOrNum(d.get('failurePct', ''))
@@ -320,7 +342,15 @@ service cloud.firestore {
           && strOrNum(d.get('estSwapPct', ''))
           && strOrNum(d.get('hourlyRate', ''))
           && strOrNum(d.get('printerPreset', ''))
-          && strOrNum(d.get('watts', ''));
+          && strOrNum(d.get('watts', ''))
+          && strOrNum(d.get('vatPct', ''))
+          && str(d.get('currencySymbol', ''), 4)
+          && strOrNum(d.get('quoteValidDays', ''))
+          && str(d.get('paymentTerms', ''), 1000)
+          && strOrNum(d.get('monthlyOverhead', ''))
+          && strOrNum(d.get('monthlyPrintHours', ''))
+          && strOrNum(d.get('roundTo', ''))
+          && strOrNum(d.get('rushPct', ''));
       }
       match /settings/{id} {
         allow read: if isMember(gid);
