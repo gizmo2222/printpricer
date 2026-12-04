@@ -15,6 +15,7 @@ import { parseGcode, parse3mf, parseStl } from './parser.js?v=46';
 import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile } from './utils.js?v=46';
 import { initOnboarding } from './onboarding.js?v=46';
 import { initHelp } from './help.js?v=46';
+import { initSharedQuote } from './share.js?v=46';
 
 // ---- title-block date ----
 (function setDate() {
@@ -539,6 +540,7 @@ initProductsUI();
 // ---- onboarding + help ----
 initOnboarding();
 initHelp();
+initSharedQuote();
 
 // ---- keyboard shortcuts ----
 document.addEventListener('keydown', e => {

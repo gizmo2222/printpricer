@@ -144,7 +144,7 @@ describe('renderHistory', () => {
   it('wires the row buttons to load, clone, and delete', () => {
     seed([entry(5, 'Row', '2026-01-10T10:00:00')]);
     renderHistory();
-    assert.deepEqual(Object.keys(buttons).sort(), ['clone', 'del', 'load', 'print']);
+    assert.deepEqual(Object.keys(buttons).sort(), ['clone', 'del', 'load', 'print', 'share']);
     clickBtn('load', 0);
     assert.equal(el('print-name').value, 'Row');
     clickBtn('clone', 0);
