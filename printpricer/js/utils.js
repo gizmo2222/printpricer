@@ -137,6 +137,43 @@ export function downloadFile(filename, content, mime = 'text/plain;charset=utf-8
   setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 100);
 }
 
+// ---------- printable sheets ----------
+// One page shell for every print popup (spec sheet, catalog, quote). `title`
+// is plain text and escaped here; `body` is HTML the caller has already
+// escaped; `css` is the sheet's own rules, added after the shared base. The
+// auto-print script keeps its closing tag escaped (<\/script>) so the shell
+// stays safe to inline.
+const PRINT_BASE_CSS = `
+  body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #16202d; margin: 32px auto; padding: 0 24px; }
+  table { width: 100%; border-collapse: collapse; }
+  .biz { margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1.5px solid #16202d; }
+  .biz-name { font-size: 22px; font-weight: 700; letter-spacing: 0.5px; margin-bottom: 2px; }
+  .biz-notes { color: #6a7585; font-size: 13px; line-height: 1.5; }
+  .biz-email { color: #1f4e7a; font-size: 13px; margin-top: 4px; }`;
+
+export function printShell({ title, css = '', body, width = 720 }) {
+  return `<!DOCTYPE html>
+<html><head><meta charset="UTF-8">
+<title>${escapeHtml(title)}</title>
+<style>${PRINT_BASE_CSS}
+  body { max-width: ${Math.round(num(width)) || 720}px; }
+${css}
+</style></head><body>
+${body}
+<script>window.onload = () => setTimeout(() => window.print(), 100);<\/script>
+</body></html>`;
+}
+
+// Business letterhead shared by the catalog and the quote; empty without a name.
+export function printBizHeader({ name, notes, email } = {}) {
+  if (!name) return '';
+  return `<div class="biz">
+        <div class="biz-name">${escapeHtml(name)}</div>
+        ${notes ? `<div class="biz-notes">${escapeHtml(notes)}</div>` : ''}
+        ${email ? `<div class="biz-email">${escapeHtml(email)}</div>` : ''}
+      </div>`;
+}
+
 // Resize an image File to a JPEG data URL with a max long-edge dimension.
 // We store photos as data URLs in localStorage / Firestore; resizing here
 // keeps each photo to ~50–200KB so we don't blow past the 1MB Firestore
