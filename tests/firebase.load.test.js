@@ -50,6 +50,11 @@ describe('lazy Firebase load (B23)', () => {
     await Promise.all([a, b, loadFirebase()]);
     assert.equal(stubCalls.init, 1);
     assert.equal(cloudLoadFailed, false);
+    // B23 step 2: one initializeFirestore with the multi-tab persistent cache, no getFirestore.
+    assert.deepEqual(stubCalls.firestoreInit,
+      [{ localCache: { kind: 'persistent', tabManager: { kind: 'multi-tab' } } }]);
+    assert.equal(stubCalls.getFirestore, 0);
+    assert.deepEqual(fb.db.opts, stubCalls.firestoreInit[0]);
   });
 
   it('refreshes the account UI and group section when the load settles', () => {
