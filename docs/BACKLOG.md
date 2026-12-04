@@ -57,8 +57,9 @@ the phase 4 hardening that is still not live (B3). Rows marked "blocked: B3" bec
 
 ## B1 field list (approved 2026-12-04)
 
-On 2026-12-04 Nick asked for every row to be worked without stopping, taking the recommendation on each decision (B3, B8, B16, B29, B30, B34 updated). Earlier, Nick approved the backlog as built: no rows struck or moved, B23 is split when it is reached, and the
-other needs-decision rows (B3, B8, B16, B29, B30, B34) stay open for him.
+Nick approved the backlog as built (no rows struck or moved, B23 split when it is reached). On 2026-12-04
+he asked for every row to be worked without stopping, taking the recommendation on each open decision:
+B8, B16 and B29 are now todo or blocked with the choice written in, B30 and B34 are skipped.
 
 All optional, so old documents stay valid. Types use the existing helpers (`strOrNum`, `str(max)`).
 
