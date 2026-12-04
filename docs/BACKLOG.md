@@ -35,9 +35,9 @@ the phase 4 hardening that is still not live (B3). Rows marked "blocked: B3" bec
 | B13 | Etsy offsite ads: add an "Etsy + offsite ads (15%)" marketplace preset (no new stored field) | research 11 | S | 2 | done 2026-12-04 (9fb5dad, merge acbe606). Preset `etsyOffsite` (txn 21.5%) in `MARKETPLACE_PRESETS` and the Defaults select. `marketplacePreset` is `strOrNum` in the rules, so no rules change; the $100 ads cap is not modelled. |
 | B14 | Price rounding (to .99 or whole units) and rush surcharge % after margin | research 10 | S | 2 | blocked: B3 |
 | B15 | Monthly fixed costs to an hourly overhead line | research 9 | S | 2 | blocked: B3 |
-| B16 | CI hardening of `deploy.yml`: pin `actions/checkout` to a SHA, `permissions: contents: read`, key-based SFTP | ci-deploy-hardening-1 | S | 2 | todo. Decided 2026-12-04 (recommendation): pin `actions/checkout` to a SHA and add `permissions: contents: read` only; key-based SFTP waits for a secret from Nick |
-| B17 | One print-popup shell for `printSpecSheet`, `printProductCatalog` and `printQuote` (keep `<\/script>` escaped) | products-6, products-7 | M | 2 | todo |
-| B18 | Archive dashboard: monthly revenue, net, margin, hours and kWh per printer, inline SVG bars | research 13 | M | 2 | done 2026-12-04. `summarizeArchive` and `renderDashboard` in `archive.js`, `#archive-dashboard` block above the Archive list; stores nothing new |
+| B16 | CI hardening of `deploy.yml`: pin `actions/checkout` to a SHA, `permissions: contents: read`, key-based SFTP | ci-deploy-hardening-1 | S | 2 | done 2026-12-04 (d73bac0, merge 9d00e14). `actions/checkout` pinned to the v5.1.0 SHA, `permissions: contents: read`; `tests/deploy.test.js` checks pins, permissions and the SFTP put list. Key-based SFTP still waits for a secret from Nick |
+| B17 | One print-popup shell for `printSpecSheet`, `printProductCatalog` and `printQuote` (keep `<\/script>` escaped) | products-6, products-7 | M | 2 | done 2026-12-04 (b6a55f6, merge b7c7e6e). `printShell` and `printBizHeader` in `utils.js`, `openPrintSheet` in `ui.js` (popup-blocked toast); the catalog letterhead margins now match the quote |
+| B18 | Archive dashboard: monthly revenue, net, margin, hours and kWh per printer, inline SVG bars | research 13 | M | 2 | done 2026-12-04 (1d2e2c0, merge 821b120). `summarizeArchive` and `renderDashboard` in `archive.js`, `#archive-dashboard` block above the Archive list; stores nothing new |
 | B19 | Geometry estimate from bare STL (binary and ASCII), reusing `meshVolumeMm3` | research 16 | M | 2 | todo |
 | B20 | Shareable read-only quote link in the URL fragment, no customer name by default | research 17 | M | 2 | todo |
 | B21 | Maintenance reminders by print hours per printer, hours summed from the archive | research 14 | M | 2 | blocked: B3 |
@@ -62,6 +62,10 @@ fails `tests/parser.test.js` 107 and 128 inside a worktree only (main passes). A
 
 **Batch 2026-12-04 (B11, B12, B13).** Cache-bust is now `?v=43`; `npm test` runs 740 tests in 162 suites.
 New `tools/bump-cachebust.ps1` bumps every `?v=N` at once (`-WhatIf` to preview); index in `tools/README.md`.
+
+**Batch 2026-12-04 (B16, B17, B18).** Cache-bust is now `?v=45`; `npm test` runs 760 tests in 168 suites.
+`tests/deploy.test.js` fails when a new app file has no `put` line in `deploy.yml`. If a `describe`
+callback throws, the node runner summary can still say `fail 0`: check the exit code and the `✖` count.
 
 ## B1 field list (approved 2026-12-04)
 
