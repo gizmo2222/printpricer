@@ -246,3 +246,54 @@ describe('core-15 / products-8: negative stored values clamp like recalc', () =>
     assert.equal(b.total, 0);
   });
 });
+
+describe('B6: one cost pipeline, sheet and catalog agree', () => {
+  const product = {
+    printerId: 7, hours: 1.75,
+    filaments: [{ grams: '80', costPerKg: '22' }, { grams: '15.5', costPerKg: '40' }],
+    laborMinutes: '25', packagingCost: '0.8', shippingCost: '6',
+    bom: [{ qty: '2', unitCost: '0.35' }, { qty: '1', unitCost: '1.1' }],
+    sellPrice: '40',
+  };
+  const KEYS = ['hours', 'filamentCost', 'electricity', 'timeCost', 'laborCost', 'packagingCost', 'shippingCost',
+    'bomCost', 'subtotal', 'failureAmt', 'marginAmt', 'total', 'feeAmt', 'net'];
+
+  function loadSheet() {
+    setPrinters([{ id: 7, name: 'MK4', watts: '120', hourlyRate: '0.9' }], 7);
+    el('time-h').value = '1';
+    el('time-m').value = '45';
+    filaments.push(...product.filaments.map(f => ({ ...f })));
+    Object.assign(addons, {
+      laborMinutes: product.laborMinutes, packagingCost: product.packagingCost,
+      shippingCost: product.shippingCost, bom: product.bom, sellPrice: product.sellPrice,
+    });
+  }
+
+  const presets = {
+    none: {},
+    etsy: {},
+    custom: { marketplaceCustomListing: '0.3', marketplaceCustomTxnPct: '7.5',
+              marketplaceCustomPaymentPct: '3', marketplaceCustomPaymentFlat: '0.25' },
+  };
+  for (const [key, extra] of Object.entries(presets)) {
+    it(`recalc() and computeProductBreakdown() give identical figures (${key})`, () => {
+      Object.assign(settings, { kwh: '0.28', laborRate: '18', failurePct: '7', marginPct: '35', marketplacePreset: key, ...extra });
+      loadSheet();
+      const r = recalc();
+      const b = computeProductBreakdown(product);
+      for (const k of KEYS) assert.equal(b[k === 'filamentCost' ? 'filCost' : k], r[k], k);
+      if (key !== 'none') assert.ok(b.feeAmt > 0);
+      assert.equal(b.preset.label, key === 'custom' ? 'Custom' : b.preset.label);
+    });
+  }
+
+  it('catalog totals come from the same clamp as the breakdown', () => {
+    const neg = { filaments: [{ grams: '-10', costPerKg: '20' }, { grams: '30', costPerKg: '20' }],
+                  bom: [{ qty: '-1', unitCost: '5' }, { qty: '2', unitCost: '1' }] };
+    const t = computeProductTotals(neg);
+    const b = computeProductBreakdown(neg);
+    assert.deepEqual(t, { filGrams: b.filGrams, filCost: b.filCost, bomCost: b.bomCost, bomCount: b.bomCount });
+    assert.equal(t.filGrams, 30);
+    assert.equal(t.bomCost, 2);
+  });
+});

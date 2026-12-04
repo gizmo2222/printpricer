@@ -30,7 +30,7 @@ function setValue(id, str) {
 
 // Resolve marketplace fees from settings into a flat shape. Returns the
 // computed fee for a given gross price.
-function computeFees(price) {
+export function computeFees(price) {
   const presetKey = settings.marketplacePreset || 'none';
   let preset = MARKETPLACE_PRESETS[presetKey] || MARKETPLACE_PRESETS.none;
   if (presetKey === 'custom') {
@@ -52,48 +52,74 @@ function computeFees(price) {
 // User-entered magnitudes can never be negative.
 const pos = v => Math.max(0, num(v));
 
-export function recalc() {
-  const hours = pos(document.getElementById('time-h')?.value)
-    + pos(document.getElementById('time-m')?.value) / 60;
+// The one cost pipeline. Pure: reads only `settings`, never the DOM, so the
+// Estimate sheet (recalc), the product catalog and spec sheet
+// (computeProductBreakdown) all price the same inputs identically.
+// Every user-entered magnitude goes through `pos`; printer watts and rate
+// are read with `num` (normalised when the printer is saved).
+export function computeCost({
+  hours = 0, filaments: fils = [], printer = null,
+  laborMinutes = 0, packagingCost = 0, shippingCost = 0, bom = [],
+} = {}) {
+  const h = pos(hours);
+  const filList = fils || [];
+  const filGrams = filList.reduce((s, f) => s + pos(f.grams), 0);
+  const filCost  = filList.reduce((s, f) => s + (pos(f.grams) / 1000) * pos(f.costPerKg), 0);
 
-  const filamentCost = filaments.reduce((sum, f) =>
-    sum + (pos(f.grams) / 1000) * pos(f.costPerKg), 0);
-
-  const printer = getActivePrinter();
-  const watts = printer ? num(printer.watts) : 0;
-  const kwh = num(settings.kwh);
-  const electricity = (watts / 1000) * hours * kwh;
-
-  const rate = printer ? num(printer.hourlyRate) : 0;
-  const timeCost = hours * rate;
+  const watts      = printer ? num(printer.watts) : 0;
+  const hourlyRate = printer ? num(printer.hourlyRate) : 0;
+  const kwh        = num(settings.kwh);
+  const electricity = (watts / 1000) * h * kwh;
+  const timeCost    = h * hourlyRate;
 
   // Add-ons: labor, packaging, shipping
-  const laborMinutes = pos(addons.laborMinutes);
-  const laborRate    = num(settings.laborRate);
-  const laborCost    = (laborMinutes / 60) * laborRate;
-  const packagingCost = pos(addons.packagingCost);
-  const shippingCost  = pos(addons.shippingCost);
+  const laborCost = (pos(laborMinutes) / 60) * num(settings.laborRate);
+  const pack = pos(packagingCost);
+  const ship = pos(shippingCost);
   // Bill of materials: hardware/consumables — adds to subtotal so failure
   // markup and margin apply (these are real per-unit costs that take time
   // to assemble + carry stocking risk).
-  const bomCost = (addons.bom || []).reduce(
-    (s, b) => s + (pos(b.qty) * pos(b.unitCost)), 0);
+  const bomList = bom || [];
+  const bomCost = bomList.reduce((s, b) => s + (pos(b.qty) * pos(b.unitCost)), 0);
 
   // COGS (subtotal): everything except shipping (passthrough) and fees (deduction)
-  const subtotal = filamentCost + electricity + timeCost + laborCost + packagingCost + bomCost;
+  const subtotal = filCost + electricity + timeCost + laborCost + pack + bomCost;
 
   const failurePct = num(settings.failurePct);
   const marginPct  = num(settings.marginPct);
   const failureAmt = subtotal * (failurePct / 100);
   const afterFailure = subtotal + failureAmt;
   const marginAmt = afterFailure * (marginPct / 100);
-  const beforeShipping = afterFailure + marginAmt;
   // Shipping is a passthrough — added at the end, not marked up
-  const total = beforeShipping + shippingCost;
+  const total = afterFailure + marginAmt + ship;
 
   // Marketplace fees subtract from net (what you actually keep)
   const { fee: feeAmt, preset, presetKey } = computeFees(total);
   const net = total - feeAmt;
+
+  return {
+    hours: h, watts, kwh, hourlyRate,
+    filGrams, filCost, bomCost, bomCount: bomList.length,
+    electricity, timeCost, laborCost, packagingCost: pack, shippingCost: ship,
+    subtotal, failurePct, failureAmt, marginPct, marginAmt, total,
+    presetKey, preset, feeAmt, net,
+  };
+}
+
+export function recalc() {
+  const printer = getActivePrinter();
+  const c = computeCost({
+    hours: pos(document.getElementById('time-h')?.value)
+      + pos(document.getElementById('time-m')?.value) / 60,
+    filaments, printer,
+    laborMinutes: addons.laborMinutes,
+    packagingCost: addons.packagingCost,
+    shippingCost: addons.shippingCost,
+    bom: addons.bom,
+  });
+  const { hours, electricity, timeCost, laborCost, packagingCost, shippingCost, bomCost,
+          subtotal, failurePct, failureAmt, marginPct, marginAmt, total, preset, presetKey, feeAmt, net } = c;
+  const filamentCost = c.filCost;
 
   setValue('bd-filament',  fmt(filamentCost));
   setValue('bd-power',     fmt(electricity));
@@ -147,7 +173,7 @@ export function recalc() {
     }
   }
 
-  updateBlockCallouts({ printer, hours, totalGrams: filaments.reduce((s, f) => s + pos(f.grams), 0), total, bomCost });
+  updateBlockCallouts({ printer, hours, totalGrams: c.filGrams, total, bomCost });
   updateStickyTotal(total);
 
   return { hours, filamentCost, electricity, timeCost, laborCost, packagingCost, shippingCost, bomCost,

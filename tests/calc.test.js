@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { el } from './helpers/env.js';
 import { resetApp, setPrinters } from './helpers/reset.js';
 import { settings, filaments, addons } from '../printpricer/js/state.js';
-import { recalc } from '../printpricer/js/calc.js';
+import { recalc, computeCost, computeFees } from '../printpricer/js/calc.js';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 const text = (id) => el(id).textContent;
@@ -285,5 +285,103 @@ describe('recalc: negative inputs are clamped', () => {
     settings.laborRate = '20';
     addons.laborMinutes = '-60';
     assert.equal(recalc().laborCost, 0);
+  });
+});
+
+describe('computeCost: the shared pipeline', () => {
+  const printer = { name: 'P', watts: '200', hourlyRate: '1.5' };
+  const inputs = {
+    hours: 3, printer,
+    filaments: [{ grams: '100', costPerKg: '20' }, { grams: '50', costPerKg: '30' }],
+    laborMinutes: '30', packagingCost: '2', shippingCost: '5',
+    bom: [{ qty: '4', unitCost: '0.5' }],
+  };
+
+  beforeEach(() => {
+    Object.assign(settings, { kwh: '0.25', laborRate: '24', failurePct: '10', marginPct: '50', marketplacePreset: 'none' });
+  });
+
+  it('works out every figure from its inputs and settings', () => {
+    const c = computeCost(inputs);
+    close(c.filGrams, 150);
+    close(c.filCost, 2 + 1.5);
+    close(c.electricity, 0.2 * 3 * 0.25);
+    close(c.timeCost, 4.5);
+    close(c.laborCost, 12);
+    assert.equal(c.packagingCost, 2);
+    assert.equal(c.shippingCost, 5);
+    close(c.bomCost, 2);
+    assert.equal(c.bomCount, 1);
+    const subtotal = 3.5 + 0.15 + 4.5 + 12 + 2 + 2;
+    close(c.subtotal, subtotal);
+    close(c.failureAmt, subtotal * 0.1);
+    close(c.marginAmt, subtotal * 1.1 * 0.5);
+    close(c.total, subtotal * 1.1 * 1.5 + 5);
+    assert.equal(c.feeAmt, 0);
+    close(c.net, c.total);
+    assert.deepEqual([c.hours, c.watts, c.kwh, c.hourlyRate, c.failurePct, c.marginPct], [3, 200, 0.25, 1.5, 10, 50]);
+    assert.equal(c.presetKey, 'none');
+  });
+
+  it('is all zeros with no inputs at all', () => {
+    const c = computeCost();
+    assert.equal(c.total, 0);
+    assert.equal(c.net, 0);
+    assert.equal(c.bomCount, 0);
+    assert.equal(c.watts, 0);
+  });
+
+  it('tolerates null filament and BOM lists', () => {
+    const c = computeCost({ filaments: null, bom: null });
+    assert.equal(c.filCost, 0);
+    assert.equal(c.bomCount, 0);
+  });
+
+  it('clamps every user-entered magnitude at zero', () => {
+    const c = computeCost({
+      hours: '-2', printer,
+      filaments: [{ grams: '-100', costPerKg: '25' }, { grams: '40', costPerKg: '-25' }],
+      laborMinutes: '-30', packagingCost: '-1', shippingCost: '-4',
+      bom: [{ qty: '-2', unitCost: '3' }],
+    });
+    assert.deepEqual([c.hours, c.filGrams, c.filCost, c.laborCost, c.packagingCost, c.shippingCost, c.bomCost, c.total],
+      [0, 40, 0, 0, 0, 0, 0, 0]);
+  });
+
+  it('applies the marketplace fee through computeFees', () => {
+    settings.marketplacePreset = 'etsy';
+    const c = computeCost(inputs);
+    const f = computeFees(c.total);
+    close(c.feeAmt, f.fee);
+    assert.equal(c.preset, f.preset);
+    close(c.net, c.total - f.fee);
+  });
+
+  it('does not touch the DOM or the Estimate state', () => {
+    filaments.push({ grams: '999', costPerKg: '99' });
+    addons.shippingCost = '50';
+    el('time-h').value = '9';
+    const c = computeCost({ hours: 1 });
+    assert.equal(c.filCost, 0);
+    assert.equal(c.shippingCost, 0);
+    assert.equal(c.hours, 1);
+  });
+});
+
+describe('computeFees', () => {
+  it('prices the custom preset from settings', () => {
+    Object.assign(settings, {
+      marketplacePreset: 'custom', marketplaceCustomListing: '1',
+      marketplaceCustomTxnPct: '5', marketplaceCustomPaymentPct: '2', marketplaceCustomPaymentFlat: '0.5',
+    });
+    const f = computeFees(100);
+    close(f.fee, 1 + 5 + 2 + 0.5);
+    assert.equal(f.preset.label, 'Custom');
+    assert.equal(f.presetKey, 'custom');
+  });
+
+  it('falls back to no fees for an unknown preset', () => {
+    settings.marketplacePreset = 'nope';
+    assert.equal(computeFees(100).fee, 0);
   });
 });
