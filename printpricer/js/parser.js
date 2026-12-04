@@ -389,6 +389,21 @@ async function readFilamentLabelsFromZip(zip) {
   return labels;
 }
 
+// Shared by the 3MF and STL geometry paths: volume -> grams (density, infill)
+// -> hours (active printer's grams/hour, plus a swap overhead per extra colour).
+function massAndHours(totalMm3, numColors) {
+  const printer = getActivePrinter();
+  const density       = +settings.estDensity || 1.24;
+  const fillPct       = +settings.estFillPct || 30;
+  const gramsPerHour  = +(printer?.gramsPerHour) || 18;
+  const swapPct       = printer && printer.swapPct !== '' && printer.swapPct != null
+    ? +printer.swapPct : 25;
+  const volCm3 = totalMm3 / 1000;
+  const totalG = volCm3 * density * (fillPct / 100);
+  const overheadFactor = 1 + (swapPct / 100) * (Math.max(1, numColors) - 1);
+  return { volCm3, totalG, hours: (totalG / gramsPerHour) * overheadFactor };
+}
+
 async function estimateFromGeometry(zip) {
   const paths = filePaths(zip);
   const modelPaths = paths.filter(p => /\.model$/i.test(p));
@@ -529,20 +544,8 @@ async function estimateFromGeometry(zip) {
 
   if (!isFinite(totalMm3) || totalMm3 <= 0) return null;
 
-  const printer = getActivePrinter();
-  const density       = +settings.estDensity || 1.24;
-  const fillPct       = +settings.estFillPct || 30;
-  const gramsPerHour  = +(printer?.gramsPerHour) || 18;
-  const swapPct       = printer && printer.swapPct !== '' && printer.swapPct != null
-    ? +printer.swapPct : 25;
-
   const distinctColors = volByColor.size;
-  const volCm3   = totalMm3 / 1000;
-  const totalG   = volCm3 * density * (fillPct / 100);
-  const baseHours = totalG / gramsPerHour;
-  const numColors = Math.max(1, distinctColors);
-  const overheadFactor = 1 + (swapPct / 100) * (numColors - 1);
-  const hours = baseHours * overheadFactor;
+  const { volCm3, totalG, hours } = massAndHours(totalMm3, distinctColors);
 
   const filamentLabels = await readFilamentLabelsFromZip(zip);
 
@@ -565,6 +568,56 @@ async function estimateFromGeometry(zip) {
   return {
     hours,
     filaments: filamentRows,
+    meshVolumeCm3: volCm3,
+  };
+}
+
+// ---------- bare STL (binary and ASCII), units are mm ----------
+
+const MAX_STL_TRIANGLES = 10_000_000;
+const RE_STL_VERTEX = /^[ \t]*vertex[ \t]+(\S+)[ \t]+(\S+)[ \t]+(\S+)[ \t]*$/gim;
+const STL_ERR = 'Not a valid STL file';
+const STL_TOO_MANY = 'This STL has too many triangles to estimate.';
+
+export function parseStl(buf) {
+  if (!buf || buf.byteLength < 15) throw new Error(STL_ERR);
+  const verts = [];
+  const tris = [];
+  const addTri = (a, b, c) => {
+    const i = verts.length;
+    verts.push(a, b, c);
+    tris.push({ v1: i, v2: i + 1, v3: i + 2 });
+  };
+  const binCount = buf.byteLength >= 84 ? new DataView(buf).getUint32(80, true) : 0;
+  if (binCount > 0 && buf.byteLength === 84 + 50 * binCount) {
+    if (binCount > MAX_STL_TRIANGLES) throw new Error(STL_TOO_MANY);
+    const dv = new DataView(buf);
+    const pt = (o) => ({ x: dv.getFloat32(o, true), y: dv.getFloat32(o + 4, true), z: dv.getFloat32(o + 8, true) });
+    for (let i = 0, o = 84; i < binCount; i++, o += 50) addTri(pt(o + 12), pt(o + 24), pt(o + 36));
+  } else {
+    if (buf.byteLength > MAX_GCODE_BYTES) throw new Error('This STL is too large to read.');
+    const text = new TextDecoder('utf-8').decode(buf);
+    if (!/^\s*solid/i.test(text) || !/facet/i.test(text)) throw new Error(STL_ERR);
+    RE_STL_VERTEX.lastIndex = 0;
+    let m, pts = [];
+    while ((m = RE_STL_VERTEX.exec(text))) {
+      pts.push({ x: +m[1], y: +m[2], z: +m[3] });
+      if (pts.length === 3) {
+        if (tris.length >= MAX_STL_TRIANGLES) throw new Error(STL_TOO_MANY);
+        addTri(pts[0], pts[1], pts[2]);
+        pts = [];
+      }
+    }
+    RE_STL_VERTEX.lastIndex = 0;
+  }
+  if (tris.length === 0) throw new Error(STL_ERR);
+  const mm3 = meshVolumeMm3(verts, tris);
+  if (!isFinite(mm3) || mm3 <= 0) return { hours: 0, filaments: [] };
+  const { volCm3, totalG, hours } = massAndHours(mm3, 1);
+  return {
+    hours,
+    filaments: [filamentRow('Estimated · adjust if needed', totalG)],
+    estimated: true,
     meshVolumeCm3: volCm3,
   };
 }

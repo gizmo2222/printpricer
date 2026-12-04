@@ -72,18 +72,18 @@
           <button class="onboard-step" data-onboard-jump="calc" type="button">
             <span class="num">STEP 03</span>
             <span class="label">Drop a file</span>
-            <span class="hint">Drag a .gcode or .3mf below — print time and filament weight auto-fill.</span>
+            <span class="hint">Drag a .gcode, .3mf or .stl below — print time and filament weight auto-fill.</span>
           </button>
         </div>
       </div>
 
-      <label class="dropsheet" id="dropzone" data-hint="Drop a sliced file (.gcode / .3mf) to auto-fill print time and filament weight. Model-only 3MFs fall back to a geometry-based estimate.">
+      <label class="dropsheet" id="dropzone" data-hint="Drop a sliced file (.gcode / .3mf) to auto-fill print time and filament weight. Model-only 3MFs and bare .stl files fall back to a geometry-based estimate.">
         <span class="icon"></span>
         <span class="text">
           <strong>Drop project file</strong>
-          <span class="hint">.gcode · .gco · .3mf — auto-fills time and filament</span>
+          <span class="hint">.gcode · .gco · .3mf · .stl — auto-fills time and filament</span>
         </span>
-        <input type="file" id="file-input" accept=".gcode,.gco,.g,.3mf">
+        <input type="file" id="file-input" accept=".gcode,.gco,.g,.3mf,.stl">
       </label>
 
       <section class="block">
@@ -756,7 +756,7 @@
         <ol>
           <li>Open <span class="layer-name">03 Printers</span> and add at least one printer. Its wattage, hourly rate, and throughput drive every estimate.</li>
           <li><em>(Optional)</em> Open <span class="layer-name">02 Spools</span> and add the filament you have on hand. This auto-fills the cost on the Estimate sheet and tracks remaining grams as you print.</li>
-          <li>On <span class="layer-name">01 Estimate</span>, drag a <code>.gcode</code> or <code>.3mf</code> file onto the drop zone — print time and filament weight fill in automatically. Or enter values manually.</li>
+          <li>On <span class="layer-name">01 Estimate</span>, drag a <code>.gcode</code>, <code>.3mf</code> or <code>.stl</code> file onto the drop zone — print time and filament weight fill in automatically. Or enter values manually.</li>
           <li>Click <strong>Stamp &amp; Archive</strong> to save the quote. You have 8 seconds to undo.</li>
         </ol>
       </div>
@@ -785,6 +785,7 @@
           <li><code>.gcode</code> from PrusaSlicer / OrcaSlicer / SuperSlicer / Cura — reads <code>; estimated printing time</code> and <code>; filament used [g]</code>.</li>
           <li><code>.3mf</code> sliced from Bambu Studio / OrcaSlicer — reads <code>slice_info.config</code> (filament weights + prediction time) or the embedded gcode.</li>
           <li><code>.3mf</code> model-only (downloaded from MakerWorld / Printables, project saved before slicing) — falls back to <strong>geometry-based estimation</strong>: parses the mesh, computes volume × density × fill fraction, and proportions per filament by part-volume share. ±30% accurate; tune the factors in <span class="layer-name">05 Defaults</span>.</li>
+          <li>Bare <code>.stl</code> (binary or ASCII, assumed to be in mm) — geometry-based estimate: one filament row from mesh volume × density × fill fraction; print time from the active printer's throughput.</li>
           <li>Multi-plate 3MFs use the heaviest plate (the one most likely to be the substantive print).</li>
         </ul>
       </div>
