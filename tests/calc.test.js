@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { el } from './helpers/env.js';
 import { resetApp, setPrinters } from './helpers/reset.js';
 import { settings, filaments, addons } from '../printpricer/js/state.js';
-import { recalc, computeCost, computeFees } from '../printpricer/js/calc.js';
+import { recalc, computeCost, computeFees, breakEvenPrice } from '../printpricer/js/calc.js';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 const text = (id) => el(id).textContent;
@@ -383,5 +383,54 @@ describe('computeFees', () => {
   it('falls back to no fees for an unknown preset', () => {
     settings.marketplacePreset = 'nope';
     assert.equal(computeFees(100).fee, 0);
+  });
+});
+describe('recalc: profit per print hour and break-even (B11)', () => {
+  it('hides the block when there is no price', () => {
+    recalc();
+    assert.ok(el('bd-profit').hasAttribute('hidden'));
+  });
+
+  it('profit is margin minus fees; break-even solves price - fees = cost', () => {
+    filaments.push({ grams: '1000', costPerKg: '100' }); // subtotal 100
+    settings.failurePct = 10;   // cost 110
+    settings.marginPct = 50;    // total 165
+    settings.marketplacePreset = 'etsy';
+    setTime('2', '0');
+    const c = computeCost({ hours: 2, filaments });
+    close(c.cost, 110);
+    close(c.profit, c.net - 110);
+    close(c.profitPerHour, c.profit / 2);
+    // Etsy: 0.20 + 0.25 fixed, 9.5% of price
+    close(c.breakEven, (110 + 0.45) / (1 - 0.095));
+    const fee = computeFees(c.breakEven).fee;
+    close(c.breakEven - fee, 110, 1e-9);
+    recalc();
+    assert.ok(!el('bd-profit').hasAttribute('hidden'));
+    assert.ok(!el('bd-profit-hour-row').hasAttribute('hidden'));
+    assert.match(text('bd-profit-hour'), /^\$\d+\.\d\d\/h$/);
+    assert.equal(text('bd-breakeven'), '$' + c.breakEven.toFixed(2));
+  });
+
+  it('no fees: break-even is the cost; shipping counts as cost', () => {
+    const c = computeCost({ hours: 4, filaments: [{ grams: 1000, costPerKg: 20 }], shippingCost: 5 });
+    close(c.breakEven, 25);
+    close(c.profit, 0); // margin 0 by default after resetApp
+  });
+
+  it('hides profit per hour without print time', () => {
+    filaments.push({ grams: '1000', costPerKg: '100' });
+    recalc();
+    assert.ok(el('bd-profit-hour-row').hasAttribute('hidden'));
+    assert.equal(text('bd-profit-hour'), '—');
+  });
+
+  it('shows a dash when percentage fees reach 100%', () => {
+    settings.marketplacePreset = 'custom';
+    settings.marketplaceCustomTxnPct = 100;
+    filaments.push({ grams: '1000', costPerKg: '100' });
+    recalc();
+    assert.equal(text('bd-breakeven'), '—');
+    assert.equal(breakEvenPrice(10), Infinity);
   });
 });

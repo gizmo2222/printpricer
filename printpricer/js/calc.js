@@ -4,10 +4,10 @@
 //   - sticky total bar visibility
 //   - earned block-detail callouts on Estimate sheet headers
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=40';
-import { getActivePrinter } from './storage.js?v=40';
-import { num, fmt, formatHours, escapeHtml } from './utils.js?v=40';
-import { activePane } from './ui.js?v=40';
+import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=41';
+import { getActivePrinter } from './storage.js?v=41';
+import { num, fmt, formatHours, escapeHtml } from './utils.js?v=41';
+import { activePane } from './ui.js?v=41';
 
 const lastValues = {};
 
@@ -47,6 +47,16 @@ export function computeFees(price) {
             + price * (preset.paymentPct / 100)
             + preset.paymentFlat;
   return { fee, preset, presetKey };
+}
+
+// Lowest price whose net after marketplace fees covers `cost`. Fees are
+// fixed + price * rate, so price - fee(price) = cost solves directly.
+// Infinity when the percentage fees reach 100% (no price breaks even).
+export function breakEvenPrice(cost) {
+  const { fee: fixed, preset } = computeFees(0);
+  const rate = (preset.txnPct + preset.paymentPct) / 100;
+  if (rate >= 1) return Infinity;
+  return (cost + fixed) / (1 - rate);
 }
 
 // User-entered magnitudes can never be negative.
@@ -97,12 +107,21 @@ export function computeCost({
   const { fee: feeAmt, preset, presetKey } = computeFees(total);
   const net = total - feeAmt;
 
+  // Profit is what is left after every cost: the failure provision counts as
+  // a cost (expected reprints), shipping is paid out. Break-even is the price
+  // that leaves exactly zero profit after fees.
+  const cost = afterFailure + ship;
+  const profit = net - cost;
+  const profitPerHour = h > 0 ? profit / h : null;
+  const breakEven = breakEvenPrice(cost);
+
   return {
     hours: h, watts, kwh, hourlyRate,
     filGrams, filCost, bomCost, bomCount: bomList.length,
     electricity, timeCost, laborCost, packagingCost: pack, shippingCost: ship,
     subtotal, failurePct, failureAmt, marginPct, marginAmt, total,
     presetKey, preset, feeAmt, net,
+    cost, profit, profitPerHour, breakEven,
   };
 }
 
@@ -137,6 +156,8 @@ export function recalc() {
   setValue('bd-fees',      feeAmt < 0 ? '+' + fmt(-feeAmt) : '−' + fmt(feeAmt));
   setValue('bd-net',       fmt(net));
   setValue('sticky-total-value', fmt(total));
+  setValue('bd-profit-hour', c.profitPerHour === null ? '—' : fmt(c.profitPerHour) + '/h');
+  setValue('bd-breakeven',   Number.isFinite(c.breakEven) ? fmt(c.breakEven) : '—');
 
   document.getElementById('bd-failure-label').textContent = `Failure markup (${failurePct}%)`;
   document.getElementById('bd-margin-label').textContent  = `Profit margin (${marginPct}%)`;
@@ -150,6 +171,10 @@ export function recalc() {
   // Show the net-after-fees panel only if a marketplace is actually selected and there are fees
   const netPanel = document.getElementById('net-after-fees');
   if (netPanel) netPanel.style.display = (presetKey !== 'none' && total > 0 && feeAmt > 0) ? '' : 'none';
+
+  // Profit per print hour and break-even price, once there is a price
+  document.getElementById('bd-profit')?.toggleAttribute('hidden', !(total > 0));
+  document.getElementById('bd-profit-hour-row')?.toggleAttribute('hidden', c.profitPerHour === null);
 
   // Show the "Print this estimate" link only when there's something to print
   const printLink = document.getElementById('print-link-row');
