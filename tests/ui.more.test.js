@@ -6,7 +6,7 @@ import { resetApp, setPrinters, enterCloudMode } from './helpers/reset.js';
 import { SPOOLS_KEY } from '../printpricer/js/state.js';
 import {
   toast, toastWithUndo, openPicker, closePicker, initPickerOverlay,
-  initTabs, switchToPane, activePane, onPaneShow, updateSyncIndicator,
+  initTabs, switchToPane, activePane, onPaneShow, updateSyncIndicator, openPrintSheet,
 } from '../printpricer/js/ui.js';
 import { renderActivity } from '../printpricer/js/activity.js';
 import {
@@ -500,5 +500,25 @@ describe('initHelp', () => {
     assert.ok(has('help-modal', 'show'), 'click inside the dialog keeps it open');
     await fire('help-modal', 'click');
     assert.ok(!has('help-modal', 'show'));
+  });
+});
+
+describe('openPrintSheet', () => {
+  const realOpen = globalThis.window.open;
+  afterEach(() => { window.open = realOpen; });
+
+  test('writes the page into the popup and closes the document', () => {
+    let html = '', closed = false;
+    window.open = () => ({ document: { write: s => { html += s; }, close() { closed = true; } } });
+    assert.equal(openPrintSheet('<p>x</p>'), true);
+    assert.equal(html, '<p>x</p>');
+    assert.ok(closed);
+  });
+
+  test('returns false with an error toast when popups are blocked', () => {
+    window.open = () => null;
+    assert.equal(openPrintSheet('<p>x</p>'), false);
+    assert.equal(el('toast').textContent, 'Popup blocked — allow popups to print');
+    assert.ok(el('toast').classList.contains('error'));
   });
 });

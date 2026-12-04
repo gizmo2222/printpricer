@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   num, fmt, escapeHtml, formatHours, parseTimeStr, rafDebounce,
-  generateJoinCode, toCsv, resizeImageToDataUrl,
+  generateJoinCode, toCsv, resizeImageToDataUrl, printShell, printBizHeader,
 } from '../printpricer/js/utils.js';
 
 describe('num', () => {
@@ -281,5 +281,37 @@ describe('security helpers (phase 4)', () => {
     const out = _toCsv([{ a: '=HYPERLINK("x")', b: '+1+2', c: '@SUM(A1)', d: -5, e: '-3.5', f: 'ok' }]);
     const row = out.split('\n')[1];
     assert.equal(row, `"'=HYPERLINK(""x"")",'+1+2,'@SUM(A1),-5,-3.5,ok`);
+  });
+});
+
+describe('printShell', () => {
+  it('escapes the title, adds the base CSS, the sheet CSS and width, and one escaped auto-print script', () => {
+    const h = printShell({ title: 'Quote · <b>', css: '.x { color: red; }', body: '<p>hi</p>', width: 820 });
+    assert.match(h, /^<!DOCTYPE html>/);
+    assert.match(h, /<title>Quote · &lt;b&gt;<\/title>/);
+    assert.match(h, /border-collapse: collapse/);
+    assert.match(h, /body \{ max-width: 820px; \}\n\.x \{ color: red; \}/);
+    assert.match(h, /<body>\n<p>hi<\/p>/);
+    assert.equal(h.split('<script>').length - 1, 1);
+    assert.match(h, /window\.print\(\), 100\);<\/script>\n<\/body><\/html>$/);
+  });
+
+  it('falls back to 720 px for a missing or bad width', () => {
+    assert.match(printShell({ title: 't', body: '' }), /max-width: 720px/);
+    assert.match(printShell({ title: 't', body: '', width: 'x' }), /max-width: 720px/);
+  });
+});
+
+describe('printBizHeader', () => {
+  it('is empty without a business name', () => {
+    assert.equal(printBizHeader({ notes: 'n', email: 'e' }), '');
+    assert.equal(printBizHeader(), '');
+  });
+
+  it('escapes name, notes and email and skips blank lines', () => {
+    const h = printBizHeader({ name: 'A <X>', notes: '', email: 'a@b.c' });
+    assert.match(h, /biz-name">A &lt;X&gt;/);
+    assert.doesNotMatch(h, /biz-notes/);
+    assert.match(h, /biz-email">a@b\.c/);
   });
 });

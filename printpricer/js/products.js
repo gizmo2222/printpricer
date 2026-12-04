@@ -14,14 +14,14 @@
 // This module owns the editingProductId state and the catalog list. The
 // Estimate sheet's input wiring + smart save buttons live in main.js.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=43';
-import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=43';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours } from './utils.js?v=43';
-import { toast, switchToPane } from './ui.js?v=43';
-import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=43';
-import { recalc, computeCost } from './calc.js?v=43';
-import { updateActivePrinterDisplay } from './printers.js?v=43';
-import { logActivity } from './firebase.js?v=43';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=44';
+import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=44';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=44';
+import { toast, switchToPane, openPrintSheet } from './ui.js?v=44';
+import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=44';
+import { recalc, computeCost } from './calc.js?v=44';
+import { updateActivePrinterDisplay } from './printers.js?v=44';
+import { logActivity } from './firebase.js?v=44';
 
 // ---------- edit-mode state (module-private) ----------
 
@@ -436,9 +436,6 @@ export function printEstimate() {
 // a popup with the printable HTML. Used by both saved-product Print and
 // the Estimate-sheet Print button.
 function printSpecSheet(p) {
-  const w = window.open('', '_blank');
-  if (!w) { toast('Popup blocked — allow popups to print', true); return; }
-
   const r = computeProductBreakdown(p);
 
   const filRows = (p.filaments || []).map(f => `
@@ -503,11 +500,8 @@ function printSpecSheet(p) {
   const biz = settings.businessName || '';
   const issued = new Date();
 
-  w.document.write(`<!DOCTYPE html>
-<html><head><meta charset="UTF-8">
-<title>Spec · ${escapeHtml(p.name)}</title>
-<style>
-  body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #16202d; max-width: 720px; margin: 32px auto; padding: 0 24px; background: #f5efdc; }
+  openPrintSheet(printShell({ title: `Spec · ${p.name}`, css: `
+  body { background: #f5efdc; }
   .head { display:flex; justify-content:space-between; align-items:flex-end; border-bottom: 2px solid #16202d; padding-bottom: 10px; margin-bottom: 18px; }
   .head .stamp { font-size: 10px; letter-spacing: 1.6px; text-transform: uppercase; color: #6a7585; }
   h1 { font-size: 24px; letter-spacing: 0.5px; margin: 0 0 2px; }
@@ -517,7 +511,6 @@ function printSpecSheet(p) {
   .meta-cell .k { font-size: 9px; letter-spacing: 1.4px; text-transform: uppercase; color: #6a7585; margin-bottom: 2px; }
   .meta-cell .v { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
   h2 { font-size: 13px; letter-spacing: 1.6px; text-transform: uppercase; color: #1f4e7a; border-bottom: 1px solid #d4cdb8; padding-bottom: 4px; margin: 24px 0 8px; }
-  table { width: 100%; border-collapse: collapse; }
   th, td { padding: 7px 8px; border-bottom: 1px solid #e8e0c8; text-align: left; font-size: 13px; }
   th { font-size: 10px; letter-spacing: 1.4px; text-transform: uppercase; color: #6a7585; }
   tfoot td { border-top: 1.5px solid #16202d; border-bottom: none; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -626,7 +619,7 @@ function printSpecSheet(p) {
     .footer { margin-top: 10px; font-size: 9px; letter-spacing: 0.4px; }
     section, h2, table { page-break-inside: avoid; }
   }
-</style></head><body>
+`, body: `
 
 <div class="head">
   <div>
@@ -687,9 +680,7 @@ ${marketplacePanel}
   ${biz ? escapeHtml(biz) + ' · ' : ''}Printed ${issued.toLocaleDateString()} ${issued.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · Print Pricer ${r.printer ? '' : '· No printer set — electricity & machine time shown as $0.00'}
 </div>
 
-<script>window.onload = () => setTimeout(() => window.print(), 100);<\/script>
-</body></html>`);
-  w.document.close();
+` }));
 }
 
 // ---------- print catalog: all products on one sheet ----------
@@ -697,8 +688,6 @@ ${marketplacePanel}
 function printProductCatalog() {
   const all = loadProducts();
   if (!all.length) { toast('Catalog is empty', true); return; }
-  const w = window.open('', '_blank');
-  if (!w) { toast('Popup blocked — allow popups to print', true); return; }
 
   const printers = loadPrinters();
   const biz = settings.businessName || '';
@@ -728,35 +717,21 @@ function printProductCatalog() {
     `;
   }).join('');
 
-  const bizHeader = biz
-    ? `<div class="biz">
-        <div class="biz-name">${escapeHtml(biz)}</div>
-        ${bizNotes ? `<div class="biz-notes">${escapeHtml(bizNotes)}</div>` : ''}
-        ${bizEmail ? `<div class="biz-email">${escapeHtml(bizEmail)}</div>` : ''}
-      </div>`
-    : '';
+  const bizHeader = printBizHeader({ name: biz, notes: bizNotes, email: bizEmail });
 
   const totalCatalogValue = sorted.reduce((s, p) => s + (+p.sellPrice || 0), 0);
 
-  w.document.write(`<!DOCTYPE html>
-<html><head><meta charset="UTF-8">
-<title>Product Catalog</title>
-<style>
-  body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #16202d; max-width: 820px; margin: 32px auto; padding: 0 24px; }
-  .biz { margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1.5px solid #16202d; }
-  .biz-name { font-size: 22px; font-weight: 700; letter-spacing: 0.5px; margin-bottom: 2px; }
-  .biz-notes { color: #6a7585; font-size: 13px; line-height: 1.5; }
-  .biz-email { color: #1f4e7a; font-size: 13px; margin-top: 4px; }
+  openPrintSheet(printShell({ title: 'Product Catalog', width: 820, css: `
   h1 { font-size: 26px; letter-spacing: 1px; margin-bottom: 4px; }
   .sub { color: #6a7585; font-size: 12px; letter-spacing: 0.4px; margin-top: 2px; }
   .stamp { color: #6a7585; font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; margin-bottom: 18px; }
-  table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+  table { margin: 12px 0; }
   th, td { padding: 9px 10px; border-bottom: 1px solid #e8e0c8; text-align: left; font-size: 13px; vertical-align: top; }
   th { font-size: 10px; letter-spacing: 1.4px; text-transform: uppercase; color: #6a7585; border-bottom: 1.5px solid #16202d; }
   tfoot td { border-top: 1.5px solid #16202d; border-bottom: none; font-weight: 600; font-variant-numeric: tabular-nums; }
   .footer { margin-top: 32px; font-size: 11px; color: #6a7585; letter-spacing: 0.5px; }
   @media print { body { margin: 12mm; max-width: none; } }
-</style></head><body>
+`, body: `
 
 ${bizHeader}
 
@@ -784,9 +759,7 @@ ${bizHeader}
   ${biz ? escapeHtml(biz) + ' · ' : ''}Generated ${issued.toLocaleDateString()} ${issued.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · Print Pricer
 </div>
 
-<script>window.onload = () => setTimeout(() => window.print(), 100);<\/script>
-</body></html>`);
-  w.document.close();
+` }));
 }
 
 // ---------- export catalog as CSV ----------

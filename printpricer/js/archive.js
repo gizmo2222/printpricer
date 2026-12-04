@@ -1,14 +1,14 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
-import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=43';
-import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=43';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours } from './utils.js?v=43';
-import { toast, toastWithUndo, switchToPane } from './ui.js?v=43';
-import { markOnboardingComplete } from './onboarding.js?v=43';
-import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=43';
-import { recalc } from './calc.js?v=43';
-import { logActivity } from './firebase.js?v=43';
-import { clearEditingMode } from './products.js?v=43';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=44';
+import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=44';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=44';
+import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=44';
+import { markOnboardingComplete } from './onboarding.js?v=44';
+import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=44';
+import { recalc } from './calc.js?v=44';
+import { logActivity } from './firebase.js?v=44';
+import { clearEditingMode } from './products.js?v=44';
 
 let lastStampAt = 0; // double-tap guard: taps within STAMP_DEBOUNCE_MS of the last stamp are ignored
 let lastEntryId = 0; // keeps archive ids unique even within one millisecond
@@ -440,8 +440,6 @@ export function exportArchiveCsv() {
 export function printQuote(id) {
   const e = loadHistory().find(x => x.id === id);
   if (!e) return;
-  const w = window.open('', '_blank');
-  if (!w) { toast('Popup blocked — allow popups to print', true); return; }
 
   // Customer-facing quote — show only the price, filament list, and delivery
   // total. Breakdown line items are kept simple so the recipient sees a
@@ -471,26 +469,12 @@ export function printQuote(id) {
     lines.push(`<tr><td>Shipping</td><td>$${shipping.toFixed(2)}</td></tr>`);
   }
 
-  const bizHeader = biz.name
-    ? `<div class="biz">
-        <div class="biz-name">${escapeHtml(biz.name)}</div>
-        ${biz.notes ? `<div class="biz-notes">${escapeHtml(biz.notes)}</div>` : ''}
-        ${biz.email ? `<div class="biz-email">${escapeHtml(biz.email)}</div>` : ''}
-      </div>`
-    : '';
+  const bizHeader = printBizHeader(biz);
 
-  w.document.write(`<!DOCTYPE html>
-<html><head><meta charset="UTF-8">
-<title>Quote · ${escapeHtml(e.name)}</title>
-<style>
-  body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #16202d; max-width: 720px; margin: 32px auto; padding: 0 24px; }
-  .biz { margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1.5px solid #16202d; }
-  .biz-name { font-size: 22px; font-weight: 700; letter-spacing: 0.5px; margin-bottom: 2px; }
-  .biz-notes { color: #6a7585; font-size: 13px; line-height: 1.5; }
-  .biz-email { color: #1f4e7a; font-size: 13px; margin-top: 4px; }
+  openPrintSheet(printShell({ title: `Quote · ${e.name}`, css: `
   h1 { font-size: 26px; letter-spacing: 1px; margin-bottom: 4px; }
   .sub { color: #6a7585; font-size: 13px; letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 24px; }
-  table { width: 100%; border-collapse: collapse; margin: 18px 0; }
+  table { margin: 18px 0; }
   th, td { padding: 8px 10px; border-bottom: 1px solid #d4cdb8; text-align: left; }
   th { font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; color: #6a7585; }
   .totals { margin-top: 16px; font-variant-numeric: tabular-nums; }
@@ -498,7 +482,7 @@ export function printQuote(id) {
   .total-row { font-size: 20px; font-weight: 700; border-top: 2px solid #16202d; }
   .meta { font-size: 12px; color: #6a7585; margin-top: 32px; }
   @media print { body { margin: 12mm; } }
-</style></head><body>
+`, body: `
 ${bizHeader}
 
 <h1>Quote · ${escapeHtml(e.name)}</h1>
@@ -516,7 +500,5 @@ ${fil ? `<table>
 </table>
 
 <div class="meta">Quote valid 14 days from issue.${biz.name ? '' : ' Quoted via Print Pricer.'}</div>
-<script>window.onload = () => setTimeout(() => window.print(), 100);<\/script>
-</body></html>`);
-  w.document.close();
+` }));
 }

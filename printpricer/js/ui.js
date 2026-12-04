@@ -83,6 +83,16 @@ export function toast(msg, isError, variant) {
   }
 }
 
+// Open a print popup and write a whole page into it (see printShell in
+// utils.js). Returns false, with an error toast, when popups are blocked.
+export function openPrintSheet(html) {
+  const w = window.open('', '_blank');
+  if (!w) { toast('Popup blocked — allow popups to print', true); return false; }
+  w.document.write(html);
+  w.document.close();
+  return true;
+}
+
 // A toast with an "Undo" affordance. The undoFn runs on click; auto-dismisses
 // after `windowMs` (default 5000).
 export function toastWithUndo(msg, undoFn, windowMs = 5000) {
