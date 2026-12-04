@@ -1,14 +1,14 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
-import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=42';
-import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=42';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours } from './utils.js?v=42';
-import { toast, toastWithUndo, switchToPane } from './ui.js?v=42';
-import { markOnboardingComplete } from './onboarding.js?v=42';
-import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=42';
-import { recalc } from './calc.js?v=42';
-import { logActivity } from './firebase.js?v=42';
-import { clearEditingMode } from './products.js?v=42';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=43';
+import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=43';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours } from './utils.js?v=43';
+import { toast, toastWithUndo, switchToPane } from './ui.js?v=43';
+import { markOnboardingComplete } from './onboarding.js?v=43';
+import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=43';
+import { recalc } from './calc.js?v=43';
+import { logActivity } from './firebase.js?v=43';
+import { clearEditingMode } from './products.js?v=43';
 
 let lastStampAt = 0; // double-tap guard: taps within STAMP_DEBOUNCE_MS of the last stamp are ignored
 let lastEntryId = 0; // keeps archive ids unique even within one millisecond

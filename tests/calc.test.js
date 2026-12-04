@@ -136,7 +136,7 @@ describe('recalc: marketplace fees', () => {
     assert.equal(el('net-after-fees').style.display, 'none');
   });
 
-  for (const [key, fee] of [['etsy', 0.20 + 6.5 + 3 + 0.25], ['ebay', 13.25 + 0.30], ['amazon', 15], ['shopify', 2.9 + 0.30]]) {
+  for (const [key, fee] of [['etsy', 0.20 + 6.5 + 3 + 0.25], ['etsyOffsite', 0.20 + 21.5 + 3 + 0.25], ['ebay', 13.25 + 0.30], ['amazon', 15], ['shopify', 2.9 + 0.30]]) {
     it(`${key}: listing + transaction % + payment % + flat`, () => {
       settings.marketplacePreset = key;
       const r = recalc();
