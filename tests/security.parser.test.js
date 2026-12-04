@@ -79,10 +79,16 @@ describe('parser security', () => {
   });
 
   it('dos-stl-1: a binary STL over the triangle cap is refused before it is read', () => {
-    const n = 10_000_001;
+    const n = 11;
     const buf = new ArrayBuffer(84 + 50 * n);
     new DataView(buf).setUint32(80, n, true);
-    assert.throws(() => parseStl(buf), /too many triangles/);
+    assert.throws(() => parseStl(buf, 10), /too many triangles/);
+  });
+
+  it('dos-stl-2: an ASCII STL over the triangle cap is refused', () => {
+    const facet = 'facet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\n';
+    const text = 'solid x\n' + facet.repeat(11) + 'endsolid x\n';
+    assert.throws(() => parseStl(new TextEncoder().encode(text).buffer, 10), /too many triangles/);
   });
 
   it('redos-stl-1: hostile ASCII STL lines parse fast', () => {

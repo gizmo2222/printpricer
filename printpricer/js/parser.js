@@ -579,7 +579,8 @@ const RE_STL_VERTEX = /^[ \t]*vertex[ \t]+(\S+)[ \t]+(\S+)[ \t]+(\S+)[ \t]*$/gim
 const STL_ERR = 'Not a valid STL file';
 const STL_TOO_MANY = 'This STL has too many triangles to estimate.';
 
-export function parseStl(buf) {
+// maxTriangles is a parameter so tests can check the cap without a huge buffer.
+export function parseStl(buf, maxTriangles = MAX_STL_TRIANGLES) {
   if (!buf || buf.byteLength < 15) throw new Error(STL_ERR);
   const verts = [];
   const tris = [];
@@ -590,7 +591,7 @@ export function parseStl(buf) {
   };
   const binCount = buf.byteLength >= 84 ? new DataView(buf).getUint32(80, true) : 0;
   if (binCount > 0 && buf.byteLength === 84 + 50 * binCount) {
-    if (binCount > MAX_STL_TRIANGLES) throw new Error(STL_TOO_MANY);
+    if (binCount > maxTriangles) throw new Error(STL_TOO_MANY);
     const dv = new DataView(buf);
     const pt = (o) => ({ x: dv.getFloat32(o, true), y: dv.getFloat32(o + 4, true), z: dv.getFloat32(o + 8, true) });
     for (let i = 0, o = 84; i < binCount; i++, o += 50) addTri(pt(o + 12), pt(o + 24), pt(o + 36));
@@ -603,7 +604,7 @@ export function parseStl(buf) {
     while ((m = RE_STL_VERTEX.exec(text))) {
       pts.push({ x: +m[1], y: +m[2], z: +m[3] });
       if (pts.length === 3) {
-        if (tris.length >= MAX_STL_TRIANGLES) throw new Error(STL_TOO_MANY);
+        if (tris.length >= maxTriangles) throw new Error(STL_TOO_MANY);
         addTri(pts[0], pts[1], pts[2]);
         pts = [];
       }
