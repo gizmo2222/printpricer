@@ -13,6 +13,7 @@ export const LOW_STOCK_THRESHOLD = 50;
 export const MARKETPLACE_PRESETS = {
   none:    { label: 'None / direct sale',     listingFee: 0,    txnPct: 0,     paymentPct: 0,    paymentFlat: 0 },
   etsy:    { label: 'Etsy',                   listingFee: 0.20, txnPct: 6.5,   paymentPct: 3,    paymentFlat: 0.25 },
+  etsyOffsite: { label: 'Etsy + offsite ads',  listingFee: 0.20, txnPct: 21.5,  paymentPct: 3,    paymentFlat: 0.25 },
   ebay:    { label: 'eBay (managed payments)', listingFee: 0,   txnPct: 13.25, paymentPct: 0,    paymentFlat: 0.30 },
   amazon:  { label: 'Amazon',                 listingFee: 0,    txnPct: 15,    paymentPct: 0,    paymentFlat: 0    },
   shopify: { label: 'Shopify (payment only)', listingFee: 0,    txnPct: 0,     paymentPct: 2.9,  paymentFlat: 0.30 },

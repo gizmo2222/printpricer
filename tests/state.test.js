@@ -31,6 +31,7 @@ describe('state defaults', () => {
     assert.deepEqual(fees, {
       none: [0, 0, 0, 0],
       etsy: [0.20, 6.5, 3, 0.25],
+      etsyOffsite: [0.20, 21.5, 3, 0.25],
       ebay: [0, 13.25, 0, 0.30],
       amazon: [0, 15, 0, 0],
       shopify: [0, 0, 2.9, 0.30],
