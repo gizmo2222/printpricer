@@ -9,6 +9,7 @@ import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './f
 import { recalc } from './calc.js?v=46';
 import { logActivity } from './firebase.js?v=46';
 import { clearEditingMode } from './products.js?v=46';
+import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=46';
 
 let lastStampAt = 0; // double-tap guard: taps within STAMP_DEBOUNCE_MS of the last stamp are ignored
 let lastEntryId = 0; // keeps archive ids unique even within one millisecond
@@ -238,6 +239,7 @@ export function renderHistory() {
           <button class="link-btn" data-load="${escapeHtml(String(e.id))}">Load</button>
           <button class="link-btn" data-clone="${escapeHtml(String(e.id))}">Clone</button>
           <button class="link-btn" data-print="${escapeHtml(String(e.id))}">Print</button>
+          <button class="link-btn" data-share="${escapeHtml(String(e.id))}">Share link</button>
           <button class="link-btn danger" data-del="${escapeHtml(String(e.id))}">Delete</button>
         </div>
       </div>
@@ -252,6 +254,7 @@ export function renderHistory() {
   list.querySelectorAll('[data-load]').forEach(btn => btn.addEventListener('click', e => loadFromHistory(+e.target.dataset.load)));
   list.querySelectorAll('[data-clone]').forEach(btn => btn.addEventListener('click', e => cloneFromHistory(+e.target.dataset.clone)));
   list.querySelectorAll('[data-print]').forEach(btn => btn.addEventListener('click', e => printQuote(+e.target.dataset.print)));
+  list.querySelectorAll('[data-share]').forEach(btn => btn.addEventListener('click', e => copyShareLink(+e.target.dataset.share)));
   list.querySelectorAll('[data-del]').forEach(btn => btn.addEventListener('click', e => deleteFromHistory(+e.target.dataset.del)));
 }
 
@@ -565,32 +568,9 @@ export function printQuote(id) {
   // clean quote, not your internal margin math. The settings snapshot on
   // the entry is read from when available; fall back to current settings
   // (this matters when looking at an old archive after editing biz info).
-  const biz = {
-    name:  (e.settingsSnapshot?.businessName  ?? settings.businessName)  || '',
-    email: (e.settingsSnapshot?.businessEmail ?? settings.businessEmail) || '',
-    notes: (e.settingsSnapshot?.businessNotes ?? settings.businessNotes) || '',
-  };
-  const d = new Date(e.date);
-  const fil = (e.filaments || []).map(f =>
-    `<tr><td>${escapeHtml(f.name || 'Filament')}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${num(f.grams).toFixed(1)}&nbsp;g</td></tr>`
-  ).join('');
-  const b = e.breakdown || {};
-  const shipping = num(b.shipping);
+  const payload = quotePayload(e);
 
-  // Customer-facing line items: the item price (total minus shipping) plus
-  // shipping when non-zero. Failure markup, margin and add-ons are folded
-  // into the item price, not shown.
-  const goodsTotal = num(b.total) - shipping;
-  const lines = [
-    `<tr><td>3D printed item</td><td>$${goodsTotal.toFixed(2)}</td></tr>`,
-  ];
-  if (shipping > 0) {
-    lines.push(`<tr><td>Shipping</td><td>$${shipping.toFixed(2)}</td></tr>`);
-  }
-
-  const bizHeader = printBizHeader(biz);
-
-  openPrintSheet(printShell({ title: `Quote · ${e.name}`, css: `
+  openPrintSheet(printShell({ title: `Quote · ${payload.name}`, css: `
   h1 { font-size: 26px; letter-spacing: 1px; margin-bottom: 4px; }
   .sub { color: #6a7585; font-size: 13px; letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 24px; }
   table { margin: 18px 0; }
@@ -601,23 +581,5 @@ export function printQuote(id) {
   .total-row { font-size: 20px; font-weight: 700; border-top: 2px solid #16202d; }
   .meta { font-size: 12px; color: #6a7585; margin-top: 32px; }
   @media print { body { margin: 12mm; } }
-`, body: `
-${bizHeader}
-
-<h1>Quote · ${escapeHtml(e.name)}</h1>
-<div class="sub">${d.toLocaleDateString()} · Quote #${escapeHtml(String(e.id).slice(-6))}${e.printerName ? ' · ' + escapeHtml(e.printerName) : ''}</div>
-
-${fil ? `<table>
-  <thead><tr><th>Filament</th><th style="text-align:right">Used</th></tr></thead>
-  <tbody>${fil}</tbody>
-</table>` : ''}
-<div class="sub">Print time: ${formatHours(num(e.hours))}${num(e.grams) ? ' · Total filament: ' + num(e.grams).toFixed(1) + ' g' : ''}</div>
-
-<table class="totals">
-  ${lines.join('\n')}
-  <tr class="total-row"><td>Total</td><td>$${num(b.total).toFixed(2)}</td></tr>
-</table>
-
-<div class="meta">Quote valid 14 days from issue.${biz.name ? '' : ' Quoted via Print Pricer.'}</div>
-` }));
+`, body: quoteBodyHtml(payload) }));
 }

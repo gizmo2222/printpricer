@@ -1,0 +1,200 @@
+import { describe, it, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { el, fire } from './helpers/env.js';
+
+const { settings, defaultSettings, HISTORY_KEY } = await import('../printpricer/js/state.js');
+const {
+  quotePayload, encodeQuote, decodeQuote, shareLink, quoteBodyHtml, copyShareLink, initSharedQuote,
+} = await import('../printpricer/js/share.js');
+
+const realNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+const realPrompt = globalThis.prompt;
+let replaced;
+
+function entry(extra = {}) {
+  return {
+    id: 1700000123456, name: 'Dragon ünïcode 🐉', date: '2026-01-10T10:00:00.000Z', hours: 2.5, grams: 40.25,
+    printerName: 'Prusa MK4',
+    filaments: [{ name: 'PLA – Rød', grams: 40.25, costPerKg: '20', spoolId: 'sp-secret' }],
+    addons: { notes: 'internal' }, customer: 'Jane Doe', customerEmail: 'jane@example.test',
+    breakdown: { total: 30, shipping: 5, margin: 7, electricity: 0.3, filament: 1 },
+    settingsSnapshot: { businessName: 'Acme', businessEmail: 'a@b.test', businessNotes: 'Thanks', marginPct: 50 },
+    ...extra,
+  };
+}
+const b64url = obj => Buffer.from(JSON.stringify(obj)).toString('base64url');
+
+beforeEach(() => {
+  localStorage.clear();
+  for (const k of Object.keys(settings)) delete settings[k];
+  Object.assign(settings, defaultSettings);
+  replaced = [];
+  globalThis.location = { origin: 'https://x.test', pathname: '/printpricer/', search: '?a=1', hash: '' };
+  globalThis.history = { replaceState: (...a) => replaced.push(a) };
+  el('toast').classList.remove('error', 'show');
+  el('toast').textContent = '';
+});
+afterEach(() => {
+  if (realNav) Object.defineProperty(globalThis, 'navigator', realNav);
+  globalThis.prompt = realPrompt;
+});
+
+describe('quotePayload', () => {
+  it('holds customer-facing keys only', () => {
+    const p = quotePayload(entry());
+    assert.deepEqual(Object.keys(p).sort(),
+      ['biz', 'date', 'filaments', 'goods', 'grams', 'hours', 'name', 'no', 'printer', 'shipping', 'total', 'v']);
+    assert.deepEqual(Object.keys(p.biz).sort(), ['email', 'name', 'notes']);
+    assert.deepEqual(Object.keys(p.filaments[0]).sort(), ['grams', 'name']);
+    assert.equal(p.no, '123456');
+    assert.equal(p.goods, 25);
+    const json = JSON.stringify(p);
+    for (const secret of ['Jane', 'jane@', 'sp-secret', 'margin', 'internal']) assert.ok(!json.includes(secret), secret);
+  });
+
+  it('falls back to current settings and caps filaments at 20', () => {
+    settings.businessName = 'Now Inc';
+    const fils = Array.from({ length: 30 }, (_, i) => ({ name: 'F' + i, grams: 1 }));
+    const p = quotePayload(entry({ settingsSnapshot: undefined, filaments: fils }));
+    assert.equal(p.biz.name, 'Now Inc');
+    assert.equal(p.filaments.length, 20);
+  });
+});
+
+describe('encode / decode', () => {
+  it('round-trips unicode names', () => {
+    const p = quotePayload(entry());
+    const s = encodeQuote(p);
+    assert.match(s, /^[A-Za-z0-9_-]+$/);
+    assert.deepEqual(decodeQuote(s), p);
+  });
+
+  it('rejects garbage, wrong version, wrong shapes and oversize input', () => {
+    for (const bad of [null, undefined, 5, '', '!!!', 'abc', '%%%%', 'a'.repeat(16385),
+      b64url([1, 2]), b64url('str'), b64url(null), b64url({ v: 2 }), b64url({}), b64url({ v: '1' })]) {
+      assert.equal(decodeQuote(bad), null, String(bad).slice(0, 20));
+    }
+    assert.equal(decodeQuote(Buffer.from([0xff, 0xfe, 0xfd]).toString('base64url')), null);
+  });
+
+  it('clamps numbers and cuts long strings', () => {
+    const p = decodeQuote(b64url({
+      v: 1, name: 'n'.repeat(500), printer: 'p'.repeat(500), date: -5, hours: 'x', grams: null,
+      goods: -1, shipping: Infinity, total: '12.5',
+      filaments: [{ name: 'f'.repeat(500), grams: -3 }, null, { grams: 'NaN' }],
+      biz: { name: 'b'.repeat(500), email: 'e'.repeat(500), notes: 'z'.repeat(5000) },
+    }));
+    assert.equal(p.name.length, 200);
+    assert.equal(p.printer.length, 100);
+    assert.equal(p.biz.notes.length, 1000);
+    assert.equal(p.filaments[0].name.length, 200);
+    assert.equal(p.filaments[0].grams, 0);
+    assert.equal(p.filaments.length, 3);
+    assert.deepEqual([p.date, p.hours, p.grams, p.goods, p.shipping, p.total], [0, 0, 0, 0, 0, 12.5]);
+  });
+
+  it('caps filaments at 20 and tolerates missing parts', () => {
+    const p = decodeQuote(b64url({ v: 1, filaments: Array.from({ length: 50 }, () => ({ name: 'a', grams: 1 })) }));
+    assert.equal(p.filaments.length, 20);
+    assert.deepEqual(decodeQuote(b64url({ v: 1 })).filaments, []);
+  });
+
+  it('shareLink builds origin, path and fragment (no query)', () => {
+    const p = quotePayload(entry());
+    const url = shareLink(p);
+    assert.ok(url.startsWith('https://x.test/printpricer/#quote='));
+    assert.ok(!url.includes('?a=1'));
+  });
+});
+
+describe('quoteBodyHtml', () => {
+  it('escapes every string', () => {
+    const html = quoteBodyHtml(decodeQuote(b64url({
+      v: 1, name: '<script>alert(1)</script>', printer: '<img src=x onerror=alert(1)>', no: '<b>',
+      filaments: [{ name: '<img onerror=alert(2)>', grams: 1 }],
+      biz: { name: '<svg onload=alert(3)>', email: '"><x>', notes: '<i>' },
+    })));
+    assert.ok(!html.includes('<script>'));
+    assert.ok(!/<img/i.test(html));
+    assert.ok(!html.includes('<svg'));
+    assert.match(html, /&lt;script&gt;/);
+  });
+
+  it('shows shipping only when non-zero and a footer note without a business', () => {
+    const html = quoteBodyHtml({ v: 1, name: 'A', no: '1', total: 12, goods: 12 });
+    assert.doesNotMatch(html, /Shipping/);
+    assert.match(html, /Quoted via Print Pricer/);
+    assert.match(html, /Total<\/td><td>\$12\.00/);
+  });
+});
+
+describe('copyShareLink', () => {
+  const seed = () => localStorage.setItem(HISTORY_KEY, JSON.stringify([entry()]));
+
+  it('copies the link and toasts', async () => {
+    seed();
+    let copied;
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async t => { copied = t; } } } });
+    await copyShareLink(1700000123456);
+    assert.ok(copied.startsWith('https://x.test/printpricer/#quote='));
+    assert.match(el('toast').textContent, /Quote link copied/);
+  });
+
+  it('falls back to a prompt when the clipboard rejects or is missing', async () => {
+    seed();
+    const calls = [];
+    globalThis.prompt = (m, v) => { calls.push([m, v]); };
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard: { writeText: async () => { throw new Error('no'); } } } });
+    await copyShareLink(1700000123456);
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} });
+    await copyShareLink(1700000123456);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0][0], 'Copy this quote link');
+    assert.ok(calls[0][1].includes('#quote='));
+  });
+
+  it('ignores an unknown id', async () => {
+    let called = false;
+    globalThis.prompt = () => { called = true; };
+    await copyShareLink(42);
+    assert.equal(called, false);
+  });
+});
+
+describe('initSharedQuote', () => {
+  it('renders a valid link and returns to the app on Open', async () => {
+    location.hash = '#quote=' + encodeQuote(quotePayload(entry()));
+    initSharedQuote();
+    assert.equal(el('shared-quote').hidden, false);
+    assert.ok(document.body.classList.contains('is-shared-quote'));
+    assert.match(el('shared-quote-body').innerHTML, /Dragon ünïcode/);
+    await fire('shared-quote-open', 'click');
+    assert.deepEqual(replaced[0], [null, '', '/printpricer/?a=1']);
+    assert.equal(el('shared-quote').hidden, true);
+    assert.ok(!document.body.classList.contains('is-shared-quote'));
+  });
+
+  it('Print button calls window.print', async () => {
+    let printed = false;
+    window.print = () => { printed = true; };
+    await fire('shared-quote-print', 'click');
+    assert.ok(printed);
+    delete window.print;
+  });
+
+  it('toasts on a damaged link and shows the app', () => {
+    location.hash = '#quote=not-valid-data!';
+    initSharedQuote();
+    assert.match(el('toast').textContent, /damaged/);
+    assert.ok(el('toast').classList.contains('error'));
+    assert.equal(el('shared-quote').hidden, true);
+    assert.ok(!document.body.classList.contains('is-shared-quote'));
+  });
+
+  it('ignores other hashes', () => {
+    location.hash = '#other';
+    initSharedQuote();
+    assert.equal(el('shared-quote').hidden, true);
+    assert.equal(el('toast').textContent, '');
+  });
+});

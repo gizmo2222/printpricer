@@ -124,3 +124,19 @@ describe('dos-zip-bomb-1 (part)', () => {
     assert.ok(el('toast').classList.contains('error'));
   });
 });
+
+describe('xss-share-quote-1', () => {
+  it('escapes business, printer and filament strings in the printed quote and the share link body', async () => {
+    const evil = '<script>alert(1)</script><img src=x onerror=alert(2)>';
+    localStorage.setItem(HISTORY_KEY, JSON.stringify([{
+      id: 7, name: evil, date: new Date().toISOString(), printerName: evil, grams: 1, hours: 1,
+      filaments: [{ name: evil, grams: 1 }], breakdown: { total: 3 },
+      settingsSnapshot: { businessName: evil, businessEmail: evil, businessNotes: evil },
+    }]));
+    printQuote(7);
+    assert.doesNotMatch(popup.html.replace('<script>window.onload', ''), /<script>alert|<img src=x/);
+    const { quotePayload, encodeQuote, decodeQuote, quoteBodyHtml } = await import('../printpricer/js/share.js');
+    const body = quoteBodyHtml(decodeQuote(encodeQuote(quotePayload(JSON.parse(localStorage.getItem(HISTORY_KEY))[0]))));
+    assert.doesNotMatch(body, /<script|<img/i);
+  });
+});

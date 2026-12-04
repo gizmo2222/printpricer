@@ -15,7 +15,7 @@ only. Tests run under Node's built-in runner against a tiny fake DOM.
 |---|---|
 | `printpricer/index.html` | Single page: title block, six tab panes, modals, toast, picker overlay |
 | `printpricer/css/styles.css` | Whole stylesheet (drafting-paper theme, tokens in `:root`) |
-| `printpricer/js/*.js` | App modules (16 files), entry point `main.js` |
+| `printpricer/js/*.js` | App modules (17 files), entry point `main.js` |
 | `firestore.rules` | Firestore security rules for the cloud sync |
 | `firebase.json` | Points at the rules file; emulator on 127.0.0.1:8085 |
 | `tests/` | Node tests, fake-browser setup, stubs, fixtures |
@@ -52,7 +52,7 @@ One file:
 node --import ./tests/setup.js --test tests/parser.test.js
 ```
 
-Expected: 774 tests, 170 suites, all pass, in about 5 s.
+Expected: 792 tests, 176 suites, all pass, in about 5 s.
 `tests/setup.js` is preloaded via `--import`: it maps Firebase CDN imports to `tests/stubs/firebase.js`,
 strips the `?v=N` cache-bust from app imports so every test shares one module instance, installs a stub
 `JSZip`, and loads `tests/helpers/env.js` (fake `document`, `localStorage`, `requestAnimationFrame`).
@@ -115,7 +115,7 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 
 ### Core: `printpricer/js/`
 
-**main.js** (594 lines) — entry point; imports every module, wires the Estimate sheet, initial render.
+**main.js** (596 lines) — entry point; imports every module, wires the Estimate sheet, initial render.
 B2 inserted the backup section at 156-212 (`refreshAfterRestore` 164, `restoreFromFile` 178, buttons 202);
 rows below 155 sit about 58 lines lower than listed.
 
@@ -142,7 +142,7 @@ rows below 155 sit about 58 lines lower than listed.
 | 428-437 | `addBomRowAndFocus` | |
 | 450-459 | save-as-product, update-product, print-estimate buttons | |
 | 461-466 | marketplace dropdown | toggles `#marketplace-custom` |
-| 467-481 | auth UI, module inits, onboarding, help | |
+| 467-483 | auth UI, module inits, onboarding, help, `initSharedQuote` 543 | |
 | 483-518 | keyboard shortcuts | Ctrl+P print, Ctrl+Enter save quote, 1-6 tabs, Alt+Z undo |
 | 520-534 | `startAuthListener`, initial render | `initStickyTotal` 531 |
 
@@ -268,19 +268,26 @@ rows below 155 sit about 58 lines lower than listed.
 | 794-830 | `localYmd` 794, `exportProductsCsv` 798 | |
 | 832-842 | `initProductsUI` | |
 
-**archive.js** (623 lines) — quote history, B18 dashboard, stamp and archive, CSV, print.
+**archive.js** (585 lines) — quote history, B18 dashboard, stamp and archive, CSV, print.
 
 | Lines | Symbol | Note |
 |---|---|---|
 | 13-47 | `lastStampAt` 13 (double-tap debounce), `applyFilter` 19, `rebuildMonthDropdown` 35 | |
 | 49-164 | dashboard: `entryKwh` 50, `entryNet` 56, `summarizeArchive` 66, `monthLabel` 108, `dashboardChart` 114, `renderDashboard` 136 | last 12 local months, kWh = electricity / snapshot $/kWh |
-| 166-256 | `renderHistory` | calls `renderDashboard` before its early returns |
-| 258-318 | `applyEntryToSheet`, `loadFromHistory` 294, `cloneFromHistory` 303, `deleteFromHistory` 312 | |
-| 320-369 | `initArchive` | save-quote, reset, filters, CSV |
-| 371-509 | `stampAndArchive` | deducts spools, undo toast, low-stock and short-stock warning |
-| 511-517 | `localYm`, `localYmd` | local-time month and day keys |
-| 519-557 | `exportArchiveCsv` | |
-| 559-623 | `printQuote` | |
+| 167-260 | `renderHistory` | calls `renderDashboard` before its early returns; per-row Share link button `data-share` calls `copyShareLink` |
+| 261-321 | `applyEntryToSheet` 261, `loadFromHistory` 297, `cloneFromHistory` 306, `deleteFromHistory` 315 | |
+| 323-372 | `initArchive` | save-quote, reset, filters, CSV |
+| 374-512 | `stampAndArchive` | deducts spools, undo toast, low-stock and short-stock warning |
+| 514-520 | `localYm`, `localYmd` | local-time month and day keys |
+| 522-560 | `exportArchiveCsv` | |
+| 562-585 | `printQuote` | popup CSS only; body comes from `quoteBodyHtml(quotePayload(e))` in share.js |
+
+**share.js** (172 lines) — B20 shareable read-only quote link in the URL fragment (`#quote=` plus base64url JSON,
+never sent to a server, no customer name). `quotePayload` (customer-facing keys only), `encodeQuote`,
+`decodeQuote` (validates untrusted input, null on anything malformed, 16 KB cap), `shareLink`, `quoteBodyHtml`
+(one builder for the print popup and the link view), `copyShareLink` (clipboard, prompt fallback),
+`initSharedQuote` (on load and `hashchange`; fills `#shared-quote-body`, toggles `body.is-shared-quote`).
+Tests: `tests/share.test.js`, XSS case in `security.sheet.test.js`. Nothing is stored, so no rules change.
 
 **activity.js** (30 lines): `renderActivity` 6-30. **onboarding.js** (63 lines): `onboardingComplete` 17,
 `markOnboardingComplete` 21, `maybeShowOnboarding` 26, `hideOnboarding` 38, `initOnboarding` 43-63.
@@ -377,7 +384,8 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `security.inventory.test.js` | 234 | 19 | XSS in spool/printer/product cards |
 | `security.parser.test.js` | 118 | 10 | ReDoS, DAG, zip-bomb and STL caps |
 | `stl.test.js` | 110 | 12 | `parseStl` binary and ASCII, detection, errors, `handleFile` .stl |
-| `security.sheet.test.js` | 126 | 12 | print popups, CSV injection |
+| `security.sheet.test.js` | 142 | 13 | print popups, CSV injection, share-quote XSS |
+| `share.test.js` | 200 | 16 | payload keys, encode/decode validation, `quoteBodyHtml` escaping, copy + prompt fallback, `initSharedQuote` |
 | `spools.test.js` | 148 | 15 | `forecastSpoolDays`, normalise |
 | `spools.render.test.js` | 454 | 33 | list and form |
 | `spools.import.test.js` | 165 | 16 | CSV parse, header aliases, import, undo, cloud push |
@@ -392,7 +400,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
 ### Front end
 
-**index.html** (843 lines; B2 Backup block 578-591 in Defaults, rows below 576 sit 17 lower; B10 Spools toolbar 255-262, rows below 262 sit 4 more lower)
+**index.html** (866 lines; B20 `#shared-quote` section 742-749 before `sticky-total` (now 750), rows below 742 sit 8 lower; B2 Backup block 578-591 in Defaults, rows below 576 sit 17 lower; B10 Spools toolbar 255-262, rows below 262 sit 4 more lower)
 
 | Lines | Section | Key ids |
 |---|---|---|
@@ -407,7 +415,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 712-804 | help modal | static text, formula 759 |
 | 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=46` 841 | |
 
-**styles.css** (2419 lines; `.backup-note` 669, rows below 668 sit 10 lower; B9 `.spool-short-tag` 449-461, B10 `.spool-toolbar-actions` 971, rows below 448 sit 13 lower)
+**styles.css** (2556 lines; B20 shared-quote block 2527-2556 at the end; `.backup-note` 669, rows below 668 sit 10 lower; B9 `.spool-short-tag` 449-461, B10 `.spool-toolbar-actions` 971, rows below 448 sit 13 lower)
 
 | Lines | Section |
 |---|---|
@@ -425,4 +433,4 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 1967-2297 | onboarding, archive filter 2061, help modal 2099, tooltip 2215, pick chip 2286 |
 | 2298-2396 | responsive: 721-1200 px (2299), 720 px (2310), 420 px (2363) |
 
-**deploy.yml** (48 lines): triggers 3-5, SFTP step 16, the hand-maintained put list 26-44 (19 files).
+**deploy.yml** (52 lines): triggers 3-5, SFTP step 16, the hand-maintained put list 26-45 (20 files, incl. `share.js`).

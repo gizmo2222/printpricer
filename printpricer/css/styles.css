@@ -2523,3 +2523,34 @@ select.input {
   .toast.stamp { transform: rotate(-2deg); }
   .toast.stamp.show { transform: rotate(-2deg); }
 }
+
+/* ---- Shared read-only quote (#quote= link) ---- */
+.shared-quote[hidden] { display: none; }
+body.is-shared-quote .page-frame,
+body.is-shared-quote .sticky-total { display: none; }
+body.is-shared-quote .shared-quote { display: block; max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+.shared-quote-bar { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; margin-bottom: 16px; }
+.btn-quiet.btn { background: transparent; color: var(--ink); }
+.shared-quote-sheet {
+  background: var(--paper); color: var(--ink);
+  border: 1px solid var(--paper-shadow);
+  padding: 32px 28px;
+  font-family: var(--sans);
+}
+.shared-quote-sheet h1 { font-family: var(--display); font-size: var(--text-xl); letter-spacing: 1px; margin: 0 0 4px; }
+.shared-quote-sheet .sub { color: var(--ink-faint); font-size: var(--text-xs); letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 24px; }
+.shared-quote-sheet table { width: 100%; border-collapse: collapse; margin: 18px 0; }
+.shared-quote-sheet th, .shared-quote-sheet td { padding: 8px 10px; border-bottom: 1px solid var(--ink-ghost); text-align: left; }
+.shared-quote-sheet th { font-size: var(--text-xxs); letter-spacing: 1.4px; text-transform: uppercase; color: var(--ink-faint); }
+.shared-quote-sheet .totals { font-variant-numeric: tabular-nums; }
+.shared-quote-sheet .totals tr td:last-child { text-align: right; }
+.shared-quote-sheet .total-row { font-size: var(--text-md); font-weight: 700; border-top: 2px solid var(--ink); }
+.shared-quote-sheet .meta { font-size: var(--text-xs); color: var(--ink-faint); margin-top: 32px; }
+.shared-quote-sheet .biz { margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1.5px solid var(--ink); }
+.shared-quote-sheet .biz-name { font-size: var(--text-lg); font-weight: 700; margin-bottom: 2px; }
+.shared-quote-sheet .biz-notes { color: var(--ink-faint); font-size: var(--text-sm); line-height: 1.5; }
+.shared-quote-sheet .biz-email { color: var(--blueprint); font-size: var(--text-sm); margin-top: 4px; }
+@media print {
+  .shared-quote-bar { display: none; }
+  .shared-quote-sheet { border: 0; padding: 0; }
+}
