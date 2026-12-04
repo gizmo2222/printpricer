@@ -171,6 +171,14 @@ printers, products and archive. **Restore from file** reads such a file, asks fi
 collections; an Undo toast puts the old data back for five seconds. In a group the restore goes through the
 normal sync, so it changes the data for every member (archive edits by non-owners may be refused).
 
+## Spool CSV import
+
+Spools has an **Import CSV** button. The first row is a header (case-insensitive): `name` (also spool, filament)
+is required; `material` (type), `color` (colour, hex), `cost/kg` (price, cost per kg), `remaining` (grams,
+weight, remaining_weight) and `spool weight` (initial_weight, net weight) are optional. SpoolManager column names
+like `filament.name` and `filament.color_hex` are understood. The import asks first, appends to your spools
+(unknown materials become Other) and has an Undo toast. Limits: 1 MB, 1000 rows.
+
 ## Cloud sync & groups
 
 The app runs in **local mode** by default — everything stays in `localStorage`. To sync across devices and share with family/coworkers using the same printer, set up a Firebase backend (one-time, ~5 min).

@@ -6,7 +6,7 @@
 import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=39';
 import { loadSpools, saveSpools, loadHistory } from './storage.js?v=39';
 import { escapeHtml, num, safeColor } from './utils.js?v=39';
-import { toast } from './ui.js?v=39';
+import { toast, toastWithUndo, friendlyError } from './ui.js?v=39';
 import { renderFilaments } from './filaments.js?v=39';
 import { logActivity } from './firebase.js?v=39';
 
@@ -17,6 +17,118 @@ export function normalizeSpoolInput(f) {
     spoolGrams: Math.max(0, num(f.spoolGrams)) || 1000,
     remainingGrams: Math.max(0, num(f.remainingGrams)),
   };
+}
+
+// ---- CSV import ----
+export const MAX_CSV_BYTES = 1024 * 1024;
+export const MAX_CSV_ROWS = 1000;
+
+/** RFC-4180 parser: quoted fields, doubled quotes, CRLF or LF, BOM stripped. Returns an array of rows. */
+export function parseCsv(text) {
+  const src = String(text).replace(/^﻿/, '');
+  const rows = [];
+  let row = [], field = '', quoted = false;
+  const endRow = () => { row.push(field); field = ''; if (row.length > 1 || row[0] !== '') rows.push(row); row = []; };
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (quoted) {
+      if (c === '"') { if (src[i + 1] === '"') { field += '"'; i++; } else quoted = false; }
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && src[i + 1] === '\n') i++; endRow(); }
+    else field += c;
+  }
+  if (field !== '' || row.length) endRow();
+  return rows;
+}
+
+// Header aliases, matched after lower-casing and turning _ and . into spaces.
+// The SpoolManager/Spoolman names (filament.name, filament.color_hex, remaining_weight,
+// initial_weight, filament.spool_weight) are assumed, not checked against a real export.
+const CSV_ALIASES = {
+  name: ['name', 'spool', 'filament', 'filament name'],
+  material: ['material', 'type', 'filament material'],
+  color: ['color', 'colour', 'color hex', 'colour hex', 'hex', 'filament color hex'],
+  costPerKg: ['cost/kg', 'cost per kg', 'price', 'price per kg', 'cost', 'filament price'],
+  remainingGrams: ['remaining', 'remaining weight', 'grams', 'weight', 'remaining grams'],
+  spoolGrams: ['spool weight', 'initial weight', 'spool grams', 'net weight', 'filament weight'],
+};
+
+function headerKey(h) { return String(h).toLowerCase().replace(/[_.]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+
+function csvNumber(v) {
+  let t = String(v ?? '').replace(/[^0-9.,]/g, '');
+  t = t.includes(',') && !t.includes('.') ? t.replace(',', '.') : t.replace(/,/g, '');
+  return t;
+}
+
+/**
+ * Turn CSV text into spool objects (existing fields only). Returns { spools, skipped }.
+ * Rows without a name are skipped. Throws when there is no name column or too many rows.
+ */
+export function parseSpoolCsv(text, now = Date.now()) {
+  const rows = parseCsv(text);
+  if (!rows.length) throw new Error('This CSV file is empty.');
+  const cols = {};
+  rows[0].forEach((h, i) => {
+    const k = headerKey(h);
+    for (const [field, names] of Object.entries(CSV_ALIASES)) if (!(field in cols) && names.includes(k)) cols[field] = i;
+  });
+  if (!('name' in cols)) throw new Error('No name column found. The first row needs a header such as name, material, color, cost/kg, remaining.');
+  if (rows.length - 1 > MAX_CSV_ROWS) throw new Error(`This file has more than ${MAX_CSV_ROWS} rows.`);
+  const get = (r, f) => (f in cols ? String(r[cols[f]] ?? '').trim() : '');
+  const spools = [];
+  let skipped = 0;
+  for (const r of rows.slice(1)) {
+    const name = get(r, 'name');
+    if (!name) { skipped++; continue; }
+    const mat = get(r, 'material').toLowerCase();
+    const material = MATERIALS.find(m => m.toLowerCase() === mat) || 'Other';
+    let hex = get(r, 'color');
+    if (/^[0-9a-f]{3,8}$/i.test(hex)) hex = '#' + hex;
+    const norm = normalizeSpoolInput({
+      costPerKg: csvNumber(get(r, 'costPerKg')) || settings.filamentCost || '25',
+      spoolGrams: csvNumber(get(r, 'spoolGrams')),
+      remainingGrams: '0',
+    });
+    const remainingRaw = csvNumber(get(r, 'remainingGrams'));
+    spools.push({
+      id: now + spools.length,
+      name, material,
+      color: safeColor(hex, '#222222'),
+      costPerKg: norm.costPerKg,
+      spoolGrams: norm.spoolGrams,
+      remainingGrams: remainingRaw === '' ? norm.spoolGrams : Math.max(0, num(remainingRaw)),
+      notes: '',
+      refillHistory: [],
+    });
+  }
+  return { spools, skipped };
+}
+
+/** Read a CSV file, confirm the counts, append the spools, offer undo. Exported for tests. */
+export async function importSpoolsFromFile(file) {
+  try {
+    if (file.size > MAX_CSV_BYTES) throw new Error('This file is too large to be a spool list.');
+    const { spools, skipped } = parseSpoolCsv(await file.text());
+    if (!spools.length) throw new Error('No spools found: every row was missing a name.');
+    const skipText = skipped ? `, ${skipped} row${skipped === 1 ? '' : 's'} skipped` : '';
+    if (!confirm(`Import ${spools.length} spool${spools.length === 1 ? '' : 's'}${skipText}?`)) return;
+    const before = loadSpools();
+    saveSpools([...before, ...spools]);
+    renderSpools();
+    renderFilaments();
+    logActivity(`imported ${spools.length} spools from CSV`);
+    toastWithUndo(`Imported ${spools.length} spool${spools.length === 1 ? '' : 's'}`, () => {
+      saveSpools(before);
+      renderSpools();
+      renderFilaments();
+      toast('Import undone');
+    });
+  } catch (err) {
+    toast(friendlyError(err, 'Could not import this CSV.'), true);
+  }
 }
 
 let editingSpoolId = null;
@@ -313,6 +425,13 @@ function buildSpoolForm(editing) {
 }
 
 export function initSpoolsUI() {
+  const csvFile = document.getElementById('spool-import-file');
+  document.getElementById('spool-import-btn').addEventListener('click', () => csvFile.click());
+  csvFile.addEventListener('change', async () => {
+    const file = csvFile.files && csvFile.files[0];
+    csvFile.value = '';
+    if (file) await importSpoolsFromFile(file);
+  });
   document.getElementById('spool-add-btn').addEventListener('click', () => {
     if (isAddingSpool) return;
     isAddingSpool = true;

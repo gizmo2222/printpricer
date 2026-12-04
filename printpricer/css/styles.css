@@ -968,6 +968,7 @@ select.input {
   color: var(--ink-faint);
   font-weight: var(--w-semibold);
 }
+.spool-toolbar-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: flex-end; }
 .spool-toolbar .count strong { color: var(--ink); font-weight: 700; }
 .spool-item {
   display: grid;
