@@ -1,0 +1,5 @@
+# Test fixtures are byte-exact: no CRLF conversion on checkout (worktrees under core.autocrlf).
+*.gcode -text
+*.gco -text
+*.3mf -text
+*.stl -text
