@@ -182,55 +182,70 @@ export function printBizHeader({ name, notes, email } = {}) {
 // Validates the file type up front so the user gets a specific error
 // (e.g. "HEIC isn't supported — convert to JPEG first") instead of a
 // generic decode failure deep inside the canvas pipeline.
-export function resizeImageToDataUrl(file, maxDim = 800, quality = 0.82) {
-  return new Promise((resolve, reject) => {
-    if (!file) {
-      reject(new Error('No file selected'));
-      return;
-    }
-    const type = (file.type || '').toLowerCase();
-    const name = file.name || 'photo';
-    if (!type.startsWith('image/')) {
-      reject(new Error(`${name} is not an image file`));
-      return;
-    }
-    // HEIC/HEIF (iPhone default): most desktop browsers can't decode these
-    // without OS-level support. Reject early with a helpful hint so the
-    // user doesn't get a mysterious "could not load" toast.
-    if (type === 'image/heic' || type === 'image/heif' ||
-        /\.(heic|heif)$/i.test(name)) {
-      reject(new Error(`HEIC photos aren't supported. Most phones can share or export as JPEG instead.`));
-      return;
-    }
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error(`Couldn't read ${name}`));
-    reader.onload = e => {
+//
+// B27: decoding goes through createImageBitmap, which decodes off the main
+// thread, and a second createImageBitmap call shrinks the bitmap to the
+// target size (also off the main thread) before it reaches the canvas.
+// Browsers without it fall back to an <img> on an object URL, so the
+// original file is never turned into a base64 string first.
+export async function resizeImageToDataUrl(file, maxDim = 800, quality = 0.82) {
+  if (!file) throw new Error('No file selected');
+  const type = (file.type || '').toLowerCase();
+  const name = file.name || 'photo';
+  if (!type.startsWith('image/')) throw new Error(`${name} is not an image file`);
+  // HEIC/HEIF (iPhone default): most desktop browsers can't decode these
+  // without OS-level support. Reject early with a helpful hint so the
+  // user doesn't get a mysterious "could not load" toast.
+  if (type === 'image/heic' || type === 'image/heif' || /\.(heic|heif)$/i.test(name)) {
+    throw new Error(`HEIC photos aren't supported. Most phones can share or export as JPEG instead.`);
+  }
+
+  const src = await decodeImage(file, name);
+  let { width, height } = src;
+  if (width > maxDim || height > maxDim) {
+    const scale = Math.min(maxDim / width, maxDim / height);
+    width  = Math.max(1, Math.round(width  * scale));
+    height = Math.max(1, Math.round(height * scale));
+  }
+  let small = src;
+  if (src.close && (width !== src.width || height !== src.height)) {
+    // Not every engine honours the resize options; drawImage below scales
+    // whatever comes back, so a full-size bitmap still works.
+    try {
+      small = await createImageBitmap(src, { resizeWidth: width, resizeHeight: height, resizeQuality: 'high' });
+    } catch { small = src; }
+  }
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width  = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    // JPEG has no alpha: paint white first so transparent PNG/WebP
+    // photos don't come out black.
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(small, 0, 0, width, height);
+    return canvas.toDataURL('image/jpeg', quality);
+  } finally {
+    if (small !== src && small.close) small.close();
+    if (src.close) src.close();
+  }
+}
+
+// An ImageBitmap where the browser has createImageBitmap, else a loaded <img>.
+async function decodeImage(file, name) {
+  if (typeof createImageBitmap === 'function') {
+    try { return await createImageBitmap(file); } catch { /* the <img> path reports the error */ }
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    return await new Promise((resolve, reject) => {
       const img = new Image();
+      img.onload = () => resolve(img);
       img.onerror = () => reject(new Error(`Couldn't decode ${name} — file may be corrupt or in an unsupported format`));
-      img.onload = () => {
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          const scale = Math.min(maxDim / width, maxDim / height);
-          width  = Math.round(width  * scale);
-          height = Math.round(height * scale);
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width  = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        // JPEG has no alpha: paint white first so transparent PNG/WebP
-        // photos don't come out black.
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, width, height);
-        ctx.drawImage(img, 0, 0, width, height);
-        try {
-          resolve(canvas.toDataURL('image/jpeg', quality));
-        } catch (err) {
-          reject(err);
-        }
-      };
-      img.src = e.target.result;
-    };
-    reader.readAsDataURL(file);
-  });
+      img.src = url;
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }

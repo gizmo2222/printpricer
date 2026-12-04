@@ -232,29 +232,114 @@ describe('splitHours', () => {
   it('handles 0', () => assert.deepEqual(_split(0), { hrs: 0, mins: 0 }));
 });
 
-describe('resizeImageToDataUrl background', () => {
+// B27: decode and shrink through createImageBitmap, <img> + object URL fallback.
+function fakeCanvas(calls) {
+  const ctx = {
+    set fillStyle(v) { calls.push('fillStyle=' + v); },
+    fillRect() { calls.push('fillRect'); },
+    drawImage(img, x, y, w, h) { calls.push(['drawImage', img.tag, w, h]); },
+  };
+  const realCreate = document.createElement;
+  document.createElement = tag => tag === 'canvas'
+    ? { getContext: () => ctx, toDataURL: (t, q) => { calls.push(['toDataURL', t, q]); return 'data:image/jpeg;base64,x'; } }
+    : realCreate(tag);
+  return () => { document.createElement = realCreate; };
+}
+function fakeBitmap(tag, width, height, calls) {
+  return { tag, width, height, close() { calls.push('close:' + tag); } };
+}
+
+describe('resizeImageToDataUrl decode (B27)', () => {
   it('fills white before drawing so transparency is not black', async () => {
     const calls = [];
-    const ctx = {
-      set fillStyle(v) { calls.push('fillStyle=' + v); },
-      fillRect() { calls.push('fillRect'); },
-      drawImage() { calls.push('drawImage'); },
+    const restore = fakeCanvas(calls);
+    globalThis.createImageBitmap = async () => fakeBitmap('full', 10, 10, calls);
+    try {
+      await _resize({ type: 'image/png', name: 'a.png' });
+    } finally { restore(); delete globalThis.createImageBitmap; }
+    const draw = calls.findIndex(c => c[0] === 'drawImage');
+    assert.ok(calls.indexOf('fillRect') >= 0);
+    assert.ok(calls.indexOf('fillRect') < draw);
+    assert.ok(calls.includes('fillStyle=#ffffff'));
+  });
+
+  it('shrinks the bitmap off the main thread, draws the small one and closes both', async () => {
+    const calls = [];
+    const restore = fakeCanvas(calls);
+    const seen = [];
+    globalThis.createImageBitmap = async (src, opts) => {
+      seen.push(opts);
+      return src.tag ? fakeBitmap('small', opts.resizeWidth, opts.resizeHeight, calls) : fakeBitmap('full', 4000, 3000, calls);
     };
-    const realCreate = document.createElement;
-    document.createElement = tag => tag === 'canvas'
-      ? { getContext: () => ctx, toDataURL: () => 'data:image/jpeg;base64,x' }
-      : realCreate(tag);
-    globalThis.FileReader = class { readAsDataURL() { this.onload({ target: { result: 'data:x' } }); } };
-    globalThis.Image = class { set src(_) { this.width = 10; this.height = 10; this.onload(); } };
+    let out;
+    try {
+      out = await _resize({ type: 'image/jpeg', name: 'a.jpg' });
+    } finally { restore(); delete globalThis.createImageBitmap; }
+    assert.equal(out, 'data:image/jpeg;base64,x');
+    assert.equal(seen[0], undefined);
+    assert.deepEqual(seen[1], { resizeWidth: 800, resizeHeight: 600, resizeQuality: 'high' });
+    assert.deepEqual(calls.find(c => c[0] === 'drawImage'), ['drawImage', 'small', 800, 600]);
+    assert.deepEqual(calls.find(c => c[0] === 'toDataURL'), ['toDataURL', 'image/jpeg', 0.82]);
+    assert.ok(calls.includes('close:small') && calls.includes('close:full'));
+  });
+
+  it('skips the resize step when the photo is already small', async () => {
+    const calls = [];
+    const restore = fakeCanvas(calls);
+    let n = 0;
+    globalThis.createImageBitmap = async () => { n++; return fakeBitmap('full', 600, 400, calls); };
+    try {
+      await _resize({ type: 'image/jpeg', name: 'a.jpg' });
+    } finally { restore(); delete globalThis.createImageBitmap; }
+    assert.equal(n, 1);
+    assert.deepEqual(calls.find(c => c[0] === 'drawImage'), ['drawImage', 'full', 600, 400]);
+  });
+
+  it('draws the full bitmap at target size when the resize options are refused', async () => {
+    const calls = [];
+    const restore = fakeCanvas(calls);
+    globalThis.createImageBitmap = async src => {
+      if (src.tag) throw new TypeError('options not supported');
+      return fakeBitmap('full', 1600, 800, calls);
+    };
+    try {
+      await _resize({ type: 'image/jpeg', name: 'a.jpg' });
+    } finally { restore(); delete globalThis.createImageBitmap; }
+    assert.deepEqual(calls.find(c => c[0] === 'drawImage'), ['drawImage', 'full', 800, 400]);
+  });
+
+  it('falls back to <img> on an object URL, revoking it afterwards', async () => {
+    const calls = [];
+    const restore = fakeCanvas(calls);
+    const realCreateUrl = URL.createObjectURL, realRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = () => 'blob:x';
+    URL.revokeObjectURL = u => calls.push('revoke:' + u);
+    globalThis.Image = class {
+      constructor() { this.tag = 'img'; }
+      set src(u) { calls.push('src:' + u); this.width = 1000; this.height = 2000; this.onload(); }
+    };
     try {
       await _resize({ type: 'image/png', name: 'a.png' });
     } finally {
-      document.createElement = realCreate;
-      delete globalThis.FileReader; delete globalThis.Image;
+      restore(); delete globalThis.Image;
+      URL.createObjectURL = realCreateUrl; URL.revokeObjectURL = realRevoke;
     }
-    assert.ok(calls.indexOf('fillRect') >= 0);
-    assert.ok(calls.indexOf('fillRect') < calls.indexOf('drawImage'));
-    assert.ok(calls.includes('fillStyle=#ffffff'));
+    assert.ok(calls.includes('src:blob:x') && calls.includes('revoke:blob:x'));
+    assert.deepEqual(calls.find(c => c[0] === 'drawImage'), ['drawImage', 'img', 400, 800]);
+  });
+
+  it('reports a corrupt file by name when neither decoder can read it', async () => {
+    const realCreateUrl = URL.createObjectURL, realRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = () => 'blob:y';
+    URL.revokeObjectURL = () => {};
+    globalThis.createImageBitmap = async () => { throw new DOMException('bad', 'InvalidStateError'); };
+    globalThis.Image = class { set src(_) { this.onerror(); } };
+    try {
+      await assert.rejects(_resize({ type: 'image/jpeg', name: 'broken.jpg' }), /Couldn't decode broken\.jpg/);
+    } finally {
+      delete globalThis.Image; delete globalThis.createImageBitmap;
+      URL.createObjectURL = realCreateUrl; URL.revokeObjectURL = realRevoke;
+    }
   });
 });
 
