@@ -11,27 +11,27 @@
   <!-- Cache-buster query string is bumped on each meaningful release so
        browsers fetch the new module set instead of stale ES-module copies.
        Bump this when you ship CSS or JS changes. -->
-  <link rel="stylesheet" href="css/styles.css?v=51">
+  <link rel="stylesheet" href="css/styles.css?v=52">
   <!-- B26: fetch the whole module graph in parallel instead of import by import.
        Each href must carry the same ?v= as the imports or the module loads twice.
        The Firebase SDK is left out on purpose: it loads lazily after first paint. -->
-  <link rel="modulepreload" href="js/state.js?v=51">
-  <link rel="modulepreload" href="js/utils.js?v=51">
-  <link rel="modulepreload" href="js/ui.js?v=51">
-  <link rel="modulepreload" href="js/storage.js?v=51">
-  <link rel="modulepreload" href="js/calc.js?v=51">
-  <link rel="modulepreload" href="js/filaments.js?v=51">
-  <link rel="modulepreload" href="js/firebase.js?v=51">
-  <link rel="modulepreload" href="js/auth-ui.js?v=51">
-  <link rel="modulepreload" href="js/activity.js?v=51">
-  <link rel="modulepreload" href="js/spools.js?v=51">
-  <link rel="modulepreload" href="js/printers.js?v=51">
-  <link rel="modulepreload" href="js/products.js?v=51">
-  <link rel="modulepreload" href="js/archive.js?v=51">
-  <link rel="modulepreload" href="js/share.js?v=51">
-  <link rel="modulepreload" href="js/parser.js?v=51">
-  <link rel="modulepreload" href="js/onboarding.js?v=51">
-  <link rel="modulepreload" href="js/help.js?v=51">
+  <link rel="modulepreload" href="js/state.js?v=52">
+  <link rel="modulepreload" href="js/utils.js?v=52">
+  <link rel="modulepreload" href="js/ui.js?v=52">
+  <link rel="modulepreload" href="js/storage.js?v=52">
+  <link rel="modulepreload" href="js/calc.js?v=52">
+  <link rel="modulepreload" href="js/filaments.js?v=52">
+  <link rel="modulepreload" href="js/firebase.js?v=52">
+  <link rel="modulepreload" href="js/auth-ui.js?v=52">
+  <link rel="modulepreload" href="js/activity.js?v=52">
+  <link rel="modulepreload" href="js/spools.js?v=52">
+  <link rel="modulepreload" href="js/printers.js?v=52">
+  <link rel="modulepreload" href="js/products.js?v=52">
+  <link rel="modulepreload" href="js/archive.js?v=52">
+  <link rel="modulepreload" href="js/share.js?v=52">
+  <link rel="modulepreload" href="js/parser.js?v=52">
+  <link rel="modulepreload" href="js/onboarding.js?v=52">
+  <link rel="modulepreload" href="js/help.js?v=52">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js" defer integrity="sha512-/ICos1xr6gGjsbC2d7Z6D0hmKAnNbkCv5Pp803Q75xgHowbEcgI4CVOHMHUux/ZorCuod6dzuJOjfNoCKV0tRw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
@@ -257,7 +257,7 @@
         </div>
         <div class="btn-row" style="margin-top: 18px;">
           <button class="btn btn-stamp" id="save-quote" data-hint="Saves this quote to the Archive and deducts grams from any linked spools. Reversible for 8 seconds via the undo toast.">Stamp &amp; Archive</button>
-          <button class="btn" id="update-product" style="display:none" data-hint="Save your edits back to this product template. Use this when you want the catalog entry to reflect the current state of the sheet.">Update product</button>
+          <button class="btn btn-ghost" id="update-product" style="display:none" data-hint="Save your edits back to this product template. Use this when you want the catalog entry to reflect the current state of the sheet.">Update product</button>
           <button class="btn btn-ghost" id="save-as-product" data-hint="Save the current Estimate as a reusable Product template. Open it later from layer 04 to re-quote with one click.">Save as Product</button>
           <button class="btn btn-ghost btn-quiet" id="reset-quote" data-hint="Clears the Estimate sheet — description, notes, time, filament rows, BOM, add-ons. Defaults and the active printer are kept.">Reset Sheet</button>
         </div>
@@ -882,6 +882,6 @@
 
   <datalist id="spool-list"></datalist>
 
-  <script type="module" src="js/main.js?v=51"></script>
+  <script type="module" src="js/main.js?v=52"></script>
 </body>
 </html>

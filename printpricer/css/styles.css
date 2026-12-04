@@ -135,6 +135,10 @@ body::before {
   max-width: 940px;
   margin: 0 auto;
   padding: var(--space-6) var(--space-7) 6rem; /* extra bottom for sticky-total clearance */
+  /* B28 (layout-6): the sheet is at least one screen tall, so on a short pane the
+     bottom corner marks sit at the bottom of the window, not halfway up it. */
+  min-height: 100vh;
+  min-height: 100dvh;
 }
 .corner-mark {
   position: absolute;
