@@ -14,14 +14,14 @@
 // This module owns the editingProductId state and the catalog list. The
 // Estimate sheet's input wiring + smart save buttons live in main.js.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=57';
-import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=57';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=57';
-import { toast, switchToPane, openPrintSheet } from './ui.js?v=57';
-import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=57';
-import { recalc, computeCost } from './calc.js?v=57';
-import { updateActivePrinterDisplay } from './printers.js?v=57';
-import { logActivity } from './firebase.js?v=57';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=58';
+import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=58';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=58';
+import { toast, switchToPane, openPrintSheet } from './ui.js?v=58';
+import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=58';
+import { recalc, computeCost, clampQuantity } from './calc.js?v=58';
+import { updateActivePrinterDisplay } from './printers.js?v=58';
+import { logActivity } from './firebase.js?v=58';
 
 // ---------- edit-mode state (module-private) ----------
 
@@ -199,6 +199,9 @@ export function loadProductIntoEstimate(id) {
   if (targetEl) targetEl.value = p.sellPrice || '';
   addons.notes     = p.notes     || '';
   addons.sellPrice = p.sellPrice || '';
+  // B7: units per order (products store it only when > 1)
+  addons.quantity = clampQuantity(p.quantity);
+  document.getElementById('quantity').value = addons.quantity;
   // Photos: normalize to an array. Legacy products may carry single `photo`.
   addons.photos = (Array.isArray(p.photos) ? p.photos
                 : p.photo ? [p.photo]
@@ -306,6 +309,9 @@ export function saveEstimateAsProduct({ asNew = false } = {}) {
       unitCost: b.unitCost,
     })),
   };
+  // B7: quantity only when more than one unit is priced.
+  const qty = clampQuantity(addons.quantity);
+  if (qty > 1) data.quantity = qty;
 
   const all = loadProducts();
   if (!asNew && editingProductId) {
@@ -313,6 +319,7 @@ export function saveEstimateAsProduct({ asNew = false } = {}) {
     if (idx !== -1) {
       const { photo: _legacy, ...prev } = all[idx];
       const merged = { ...prev, ...data };
+      if (!data.quantity) delete merged.quantity;
       if (!checkProductSize(merged)) return;
       all[idx] = merged;
       saveProducts(all);
@@ -341,7 +348,7 @@ export function saveEstimateAsProduct({ asNew = false } = {}) {
 // Used by the print catalog and CSV export. Taken from computeCost so the
 // clamping matches the spec sheet and the Estimate sheet.
 export function computeProductTotals(p) {
-  const { filGrams, filCost, bomCost, bomCount } = computeCost({ filaments: p.filaments, bom: p.bom });
+  const { filGrams, filCost, bomCost, bomCount } = computeCost({ filaments: p.filaments, bom: p.bom, quantity: p.quantity });
   return { filGrams, filCost, bomCost, bomCount };
 }
 
@@ -360,7 +367,7 @@ export function computeProductBreakdown(p) {
   const c = computeCost({
     hours: p.hours, filaments: p.filaments, printer,
     laborMinutes: p.laborMinutes, packagingCost: p.packagingCost,
-    shippingCost: p.shippingCost, bom: p.bom,
+    shippingCost: p.shippingCost, bom: p.bom, quantity: p.quantity,
   });
 
   const target = num(p.sellPrice);

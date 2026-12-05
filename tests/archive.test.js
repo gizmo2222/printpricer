@@ -250,3 +250,59 @@ describe('history rendering and export', () => {
     assert.ok(html.length > 0);
   });
 });
+
+describe('quantity on the archive (B7)', () => {
+  it('stores quantity top-level, unit price and breaks, and deducts grams per unit', async () => {
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 's1', name: 'PLA', remainingGrams: 500 }]));
+    seedSheet({ spoolId: 's1' });
+    addons.quantity = '3';
+    setupStamp();
+    await clickHandlers.save();
+    const e = history()[0];
+    assert.equal(e.quantity, 3);
+    assert.equal('quantity' in e.addons, false);
+    assert.ok(Math.abs(e.breakdown.unitGross - e.breakdown.gross / 3) < 1e-9);
+    assert.deepEqual(e.breakdown.breaks.map(b => b.qty), [1, 5, 10, 25]);
+    assert.equal(spools()[0].remainingGrams, 200);
+  });
+
+  it('leaves quantity off at 1 and restores it (default 1) on load', async () => {
+    seedSheet();
+    setupStamp();
+    await clickHandlers.save();
+    const e = history()[0];
+    assert.equal('quantity' in e, false);
+    assert.equal(e.breakdown.breaks.length, 4);
+    applyEntryToSheet({ ...e, quantity: 4 });
+    assert.equal(addons.quantity, 4);
+    assert.equal(el('quantity').value, 4);
+    applyEntryToSheet(e);
+    assert.equal(addons.quantity, 1);
+    assert.equal(el('quantity').value, 1);
+  });
+
+  it('reset-quote puts quantity back to 1', () => {
+    const handlers = {};
+    el('reset-quote').addEventListener = (t, fn) => { handlers[t] = fn; };
+    initArchive();
+    addons.quantity = '6';
+    handlers.click();
+    assert.equal(addons.quantity, 1);
+    assert.equal(el('quantity').value, 1);
+  });
+
+  it('appends a quantity column to the CSV', async () => {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify([
+      { id: 2, name: 'Many', date: new Date().toISOString(), hours: 1, grams: 10, quantity: 5, breakdown: { total: 5 } },
+      { id: 1, name: 'One', date: new Date().toISOString(), hours: 1, grams: 10, breakdown: { total: 5 } },
+    ]));
+    let blob;
+    const origUrl = URL.createObjectURL;
+    URL.createObjectURL = b => { blob = b; return 'blob:x'; };
+    try { exportArchiveCsv(); } finally { URL.createObjectURL = origUrl; }
+    const [head, many, one] = (await blob.text()).split(/\r?\n/);
+    assert.match(head, /^date,name,notes,.*,customer,customer_contact,quantity$/);
+    assert.match(many, /,5$/);
+    assert.match(one, /,1$/);
+  });
+});

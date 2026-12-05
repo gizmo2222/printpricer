@@ -1,21 +1,21 @@
 // Entry point: wire everything up after the DOM is ready.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=57';
-import { saveSettings, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=57';
-import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=57';
-import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=57';
-import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=57';
-import { renderSpools, initSpoolsUI } from './spools.js?v=57';
-import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=57';
-import { renderHistory, initArchive } from './archive.js?v=57';
-import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=57';
-import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=57';
-import { startAuthListener, logActivity } from './firebase.js?v=57';
-import { parseGcode, parse3mf, parseStl } from './parser.js?v=57';
-import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol } from './utils.js?v=57';
-import { initOnboarding } from './onboarding.js?v=57';
-import { initHelp } from './help.js?v=57';
-import { initSharedQuote } from './share.js?v=57';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=58';
+import { saveSettings, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=58';
+import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=58';
+import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=58';
+import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=58';
+import { renderSpools, initSpoolsUI } from './spools.js?v=58';
+import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=58';
+import { renderHistory, initArchive } from './archive.js?v=58';
+import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=58';
+import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=58';
+import { startAuthListener, logActivity } from './firebase.js?v=58';
+import { parseGcode, parse3mf, parseStl } from './parser.js?v=58';
+import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol } from './utils.js?v=58';
+import { initOnboarding } from './onboarding.js?v=58';
+import { initHelp } from './help.js?v=58';
+import { initSharedQuote } from './share.js?v=58';
 
 // ---- title-block date ----
 (function setDate() {
@@ -224,6 +224,11 @@ backupFile.addEventListener('change', async () => {
 // ---- estimate sheet (time fields → recalc) ----
 document.getElementById('time-h').addEventListener('input', recalc);
 document.getElementById('time-m').addEventListener('input', recalc);
+// B7: units in this order (clamped to a whole number >= 1 by computeCost)
+document.getElementById('quantity')?.addEventListener('input', e => {
+  addons.quantity = e.target.value;
+  recalc();
+});
 
 // ---- estimate sheet notes + target sell price ----
 document.getElementById('print-notes')?.addEventListener('input', e => {

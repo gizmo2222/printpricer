@@ -158,6 +158,9 @@ export const addons = {
   bom: [],
   notes: '',
   sellPrice: '',
+  // B7: units in this order. Stored top-level on archive entries and
+  // products (only when > 1), never inside entry.addons.
+  quantity: 1,
   // B5: who the quote is for. Stored on the archive entry as customerName and
   // customerContact (not in its addons), never on products or share links.
   customerName: '',

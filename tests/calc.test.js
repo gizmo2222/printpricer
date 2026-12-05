@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { el } from './helpers/env.js';
 import { resetApp, setPrinters } from './helpers/reset.js';
 import { settings, filaments, addons } from '../printpricer/js/state.js';
-import { recalc, computeCost, computeFees, breakEvenPrice, displayedTotal } from '../printpricer/js/calc.js';
+import { recalc, computeCost, computeFees, breakEvenPrice, displayedTotal, quantityBreaks, clampQuantity } from '../printpricer/js/calc.js';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 const text = (id) => el(id).textContent;
@@ -443,5 +443,87 @@ describe('displayedTotal (B31)', () => {
     assert.equal(displayedTotal(), 0);
     el('bd-total').textContent = '—';
     assert.equal(displayedTotal(), 0);
+  });
+});
+
+describe('quantity pricing (B7)', () => {
+  const printer = { name: 'P', watts: '200', hourlyRate: '1.5' };
+  const inputs = {
+    hours: 3, printer,
+    filaments: [{ grams: '100', costPerKg: '20' }, { grams: '50', costPerKg: '30' }],
+    laborMinutes: '30', packagingCost: '2', shippingCost: '5',
+    bom: [{ qty: '4', unitCost: '0.5' }],
+  };
+
+  beforeEach(() => {
+    Object.assign(settings, { kwh: '0.25', laborRate: '24', failurePct: '10', marginPct: '50', marketplacePreset: 'none', vatPct: '20' });
+  });
+
+  it('clamps the quantity to a whole number of at least 1', () => {
+    assert.deepEqual([undefined, '', 'x', 0, -3, 0.5, '2.9', 7].map(clampQuantity), [1, 1, 1, 1, 1, 1, 2, 7]);
+  });
+
+  it('gives identical figures at quantity 1 and with no quantity', () => {
+    const a = computeCost(inputs);
+    const b = computeCost({ ...inputs, quantity: 1 });
+    assert.deepEqual(a, b);
+    assert.equal(a.quantity, 1);
+    close(a.unitPrice, a.total);
+    close(a.unitGross, a.gross);
+  });
+
+  it('multiplies per-unit costs and counts labour and shipping once', () => {
+    const one = computeCost(inputs);
+    const c = computeCost({ ...inputs, quantity: 4 });
+    assert.equal(c.quantity, 4);
+    close(c.filGrams, 600);
+    close(c.filCost, one.filCost * 4);
+    close(c.electricity, one.electricity * 4);
+    close(c.timeCost, one.timeCost * 4);
+    close(c.packagingCost, 8);
+    close(c.bomCost, 8);
+    close(c.laborCost, 12);
+    assert.equal(c.shippingCost, 5);
+    assert.equal(c.hours, 3);
+    const subtotal = (3.5 + 0.15 + 4.5 + 2 + 2) * 4 + 12;
+    close(c.subtotal, subtotal);
+    close(c.total, subtotal * 1.1 * 1.5 + 5);
+    close(c.gross, c.total * 1.2);
+    close(c.unitPrice, c.total / 4);
+    close(c.unitGross, c.gross / 4);
+    close(c.profitPerHour, c.profit / 12);
+    assert.ok(c.unitGross < one.unitGross, 'setup costs spread over more units');
+  });
+
+  it('builds the 1/5/10/25 break table from computeCost', () => {
+    const breaks = quantityBreaks(inputs);
+    assert.deepEqual(breaks.map(b => b.qty), [1, 5, 10, 25]);
+    for (const b of breaks) {
+      const c = computeCost({ ...inputs, quantity: b.qty });
+      close(b.gross, c.gross);
+      close(b.unitGross, c.gross / b.qty);
+    }
+    assert.ok(breaks[3].unitGross < breaks[0].unitGross);
+    assert.deepEqual(quantityBreaks(inputs, [2]).map(b => b.qty), [2]);
+  });
+
+  it('recalc prices addons.quantity and shows the per-unit row only above 1', () => {
+    setPrinters([{ id: 'p1', name: 'P', watts: '200', hourlyRate: '1.5' }]);
+    setTime('3', '0');
+    filaments.push({ grams: '100', costPerKg: '20' });
+    recalc();
+    assert.equal(el('bd-unit-row').hasAttribute('hidden'), true);
+    const single = displayedTotal();
+    addons.quantity = '3';
+    recalc();
+    assert.equal(el('bd-unit-row').hasAttribute('hidden'), false);
+    assert.equal(text('bd-unit-label'), 'Per unit (×3, incl. VAT)');
+    const c = computeCost({ hours: 3, printer, filaments: [{ grams: '100', costPerKg: '20' }], quantity: 3 });
+    assert.equal(text('bd-unit'), '$' + (c.gross / 3).toFixed(2));
+    close(displayedTotal(), +c.total.toFixed(2), 0.006);
+    assert.ok(displayedTotal() > single);
+    settings.vatPct = '0';
+    recalc();
+    assert.equal(text('bd-unit-label'), 'Per unit (×3)');
   });
 });

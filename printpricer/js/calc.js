@@ -4,10 +4,10 @@
 //   - sticky total bar visibility
 //   - earned block-detail callouts on Estimate sheet headers
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=57';
-import { getActivePrinter } from './storage.js?v=57';
-import { num, fmt, formatHours, escapeHtml, setCurrencySymbol, getCurrencySymbol } from './utils.js?v=57';
-import { activePane } from './ui.js?v=57';
+import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=58';
+import { getActivePrinter } from './storage.js?v=58';
+import { num, fmt, formatHours, escapeHtml, setCurrencySymbol, getCurrencySymbol } from './utils.js?v=58';
+import { activePane } from './ui.js?v=58';
 
 // Set the symbol before any module renders money.
 setCurrencySymbol(settings.currencySymbol);
@@ -77,30 +77,37 @@ const pos = v => Math.max(0, num(v));
 // (computeProductBreakdown) all price the same inputs identically.
 // Every user-entered magnitude goes through `pos`; printer watts and rate
 // are read with `num` (normalised when the printer is saved).
+// B7: `quantity` units per order. Filament, electricity, machine time,
+// packaging and BOM are per unit; labour and shipping are setup costs counted
+// once. Every returned money value is for the whole order; `hours` stays the
+// per-unit print time that was passed in.
+export const clampQuantity = q => Math.max(1, Math.floor(num(q)) || 1);
+
 export function computeCost({
   hours = 0, filaments: fils = [], printer = null,
-  laborMinutes = 0, packagingCost = 0, shippingCost = 0, bom = [],
+  laborMinutes = 0, packagingCost = 0, shippingCost = 0, bom = [], quantity = 1,
 } = {}) {
+  const qty = clampQuantity(quantity);
   const h = pos(hours);
   const filList = fils || [];
-  const filGrams = filList.reduce((s, f) => s + pos(f.grams), 0);
-  const filCost  = filList.reduce((s, f) => s + (pos(f.grams) / 1000) * pos(f.costPerKg), 0);
+  const filGrams = filList.reduce((s, f) => s + pos(f.grams), 0) * qty;
+  const filCost  = filList.reduce((s, f) => s + (pos(f.grams) / 1000) * pos(f.costPerKg), 0) * qty;
 
   const watts      = printer ? num(printer.watts) : 0;
   const hourlyRate = printer ? num(printer.hourlyRate) : 0;
   const kwh        = num(settings.kwh);
-  const electricity = (watts / 1000) * h * kwh;
-  const timeCost    = h * hourlyRate;
+  const electricity = (watts / 1000) * h * kwh * qty;
+  const timeCost    = h * hourlyRate * qty;
 
-  // Add-ons: labor, packaging, shipping
+  // Add-ons: labor and shipping once per order, packaging per unit
   const laborCost = (pos(laborMinutes) / 60) * num(settings.laborRate);
-  const pack = pos(packagingCost);
+  const pack = pos(packagingCost) * qty;
   const ship = pos(shippingCost);
   // Bill of materials: hardware/consumables — adds to subtotal so failure
   // markup and margin apply (these are real per-unit costs that take time
   // to assemble + carry stocking risk).
   const bomList = bom || [];
-  const bomCost = bomList.reduce((s, b) => s + (pos(b.qty) * pos(b.unitCost)), 0);
+  const bomCost = bomList.reduce((s, b) => s + (pos(b.qty) * pos(b.unitCost)), 0) * qty;
 
   // COGS (subtotal): everything except shipping (passthrough) and fees (deduction)
   const subtotal = filCost + electricity + timeCost + laborCost + pack + bomCost;
@@ -129,7 +136,8 @@ export function computeCost({
   // that leaves exactly zero profit after fees.
   const cost = afterFailure + ship;
   const profit = net - cost;
-  const profitPerHour = h > 0 ? profit / h : null;
+  const orderHours = h * qty;
+  const profitPerHour = orderHours > 0 ? profit / orderHours : null;
   const breakEven = breakEvenPrice(cost);
 
   return {
@@ -140,20 +148,38 @@ export function computeCost({
     vatPct, vatAmt, gross,
     presetKey, preset, feeAmt, net,
     cost, profit, profitPerHour, breakEven,
+    quantity: qty, unitPrice: total / qty, unitGross: gross / qty,
   };
 }
 
-export function recalc() {
-  const printer = getActivePrinter();
-  const c = computeCost({
+// B7: price breaks for the quote. Same inputs as computeCost, priced at each
+// quantity in `qtys`.
+export function quantityBreaks(inputs = {}, qtys = [1, 5, 10, 25]) {
+  return qtys.map(q => {
+    const c = computeCost({ ...inputs, quantity: q });
+    return { qty: c.quantity, unitGross: c.unitGross, gross: c.gross };
+  });
+}
+
+// The inputs recalc prices, read from the sheet. Shared with the archive so
+// the stamped break table uses exactly what the sheet showed.
+export function sheetInputs() {
+  return {
     hours: pos(document.getElementById('time-h')?.value)
       + pos(document.getElementById('time-m')?.value) / 60,
-    filaments, printer,
+    filaments, printer: getActivePrinter(),
     laborMinutes: addons.laborMinutes,
     packagingCost: addons.packagingCost,
     shippingCost: addons.shippingCost,
     bom: addons.bom,
-  });
+    quantity: addons.quantity,
+  };
+}
+
+export function recalc() {
+  const inputs = sheetInputs();
+  const printer = inputs.printer;
+  const c = computeCost(inputs);
   const { hours, electricity, timeCost, laborCost, packagingCost, shippingCost, bomCost,
           subtotal, failurePct, failureAmt, marginPct, marginAmt, total, preset, presetKey, feeAmt, net,
           vatPct, vatAmt, gross } = c;
@@ -180,6 +206,11 @@ export function recalc() {
   setValue('sticky-total-value', fmt(gross));
   setValue('bd-profit-hour', c.profitPerHour === null ? '—' : fmt(c.profitPerHour) + '/h');
   setValue('bd-breakeven',   Number.isFinite(c.breakEven) ? fmt(c.breakEven) : '—');
+  // B7: per-unit price, only when pricing more than one unit
+  setValue('bd-unit', fmt(c.unitGross));
+  const unitLabel = document.getElementById('bd-unit-label');
+  if (unitLabel) unitLabel.textContent = `Per unit (×${c.quantity}${vatPct > 0 ? ', incl. VAT' : ''})`;
+  document.getElementById('bd-unit-row')?.toggleAttribute('hidden', !(c.quantity > 1));
 
   document.getElementById('bd-failure-label').textContent = `Failure markup (${failurePct}%)`;
   document.getElementById('bd-margin-label').textContent  = `Profit margin (${marginPct}%)`;
@@ -227,7 +258,7 @@ export function recalc() {
     }
   }
 
-  updateBlockCallouts({ printer, hours, totalGrams: c.filGrams, total, bomCost });
+  updateBlockCallouts({ printer, hours, totalGrams: c.filGrams / c.quantity, total, bomCost: bomCost / c.quantity });
   updateStickyTotal(total);
 
   return { hours, filamentCost, electricity, timeCost, laborCost, packagingCost, shippingCost, bomCost,

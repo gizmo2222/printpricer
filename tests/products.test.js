@@ -296,4 +296,39 @@ describe('B6: one cost pipeline, sheet and catalog agree', () => {
     assert.equal(t.filGrams, 30);
     assert.equal(t.bomCost, 2);
   });
+
+  it('B7: sheet and catalog agree at quantity 3', () => {
+    Object.assign(settings, { kwh: '0.28', laborRate: '18', failurePct: '7', marginPct: '35', marketplacePreset: 'etsy', vatPct: '20' });
+    loadSheet();
+    addons.quantity = '3';
+    const r = recalc();
+    const b = computeProductBreakdown({ ...product, quantity: 3 });
+    for (const k of [...KEYS, 'vatAmt', 'gross']) assert.equal(b[k === 'filamentCost' ? 'filCost' : k], r[k], k);
+    assert.equal(b.quantity, 3);
+    const one = computeProductBreakdown(product);
+    assert.ok(Math.abs(b.filCost - one.filCost * 3) < 1e-9);
+    assert.equal(b.laborCost, one.laborCost);
+    assert.equal(computeProductTotals({ ...product, quantity: 3 }).filGrams, b.filGrams);
+  });
+});
+
+describe('B7: quantity on products', () => {
+  it('saves quantity only above 1, clears it on update, and restores it on load', () => {
+    el('print-name').value = 'Thing';
+    filaments.push({ name: 'PLA', grams: '10', costPerKg: '20', spoolId: null });
+    addons.quantity = '4';
+    saveEstimateAsProduct({ asNew: true });
+    let saved = JSON.parse(localStorage.getItem(PRODUCTS_KEY))[0];
+    assert.equal(saved.quantity, 4);
+    addons.quantity = 1;
+    loadProductIntoEstimate(saved.id);
+    assert.equal(addons.quantity, 4);
+    assert.equal(el('quantity').value, 4);
+    addons.quantity = '1';
+    saveEstimateAsProduct();
+    saved = JSON.parse(localStorage.getItem(PRODUCTS_KEY))[0];
+    assert.equal('quantity' in saved, false);
+    loadProductIntoEstimate(saved.id);
+    assert.equal(addons.quantity, 1);
+  });
 });

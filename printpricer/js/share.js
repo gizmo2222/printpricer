@@ -4,10 +4,10 @@
 // margin, spool ids or customer fields. Anything decoded from a link is
 // untrusted and validated before it reaches the page.
 
-import { settings } from './state.js?v=57';
-import { loadHistory } from './storage.js?v=57';
-import { num, fmt, escapeHtml, formatHours, printBizHeader, cleanSymbol } from './utils.js?v=57';
-import { toast } from './ui.js?v=57';
+import { settings } from './state.js?v=58';
+import { loadHistory } from './storage.js?v=58';
+import { num, fmt, escapeHtml, formatHours, printBizHeader, cleanSymbol } from './utils.js?v=58';
+import { toast } from './ui.js?v=58';
 
 const MAX_ENCODED = 16384;
 const MAX_FILAMENTS = 20;
@@ -23,6 +23,24 @@ export function validDays(v) {
   if (v == null || String(v).trim() === '') return DEFAULT_VALID_DAYS;
   const n = Math.floor(Number(v));
   return Number.isFinite(n) && n >= 0 ? Math.min(n, 3650) : DEFAULT_VALID_DAYS;
+}
+
+// B7: quantity and price breaks. Both may come from an untrusted link, so
+// anything that is not a whole quantity with finite, non-negative prices is
+// dropped; at most MAX_BREAKS rows survive.
+const MAX_BREAKS = 8;
+const MAX_QTY = 1000000;
+const wholeQty = v => {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= MAX_QTY ? n : 0;
+};
+const okMoney = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+export function cleanBreaks(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter(r => r && typeof r === 'object' && wholeQty(r.qty) && okMoney(r.unitGross) && okMoney(r.gross))
+    .slice(0, MAX_BREAKS)
+    .map(r => ({ qty: wholeQty(r.qty), unitGross: r.unitGross, gross: r.gross }));
 }
 
 // Escaped text with line breaks kept.
@@ -61,6 +79,10 @@ export function quotePayload(e, { customer = false } = {}) {
       notes: clip((snap.businessNotes ?? settings.businessNotes) || '', 1000),
     },
   };
+  const qty = wholeQty(e.quantity);
+  if (qty > 1) p.qty = qty;
+  const breaks = cleanBreaks(b.breaks);
+  if (breaks.length) p.breaks = breaks;
   const cName = clip(e.customerName, 200).trim();
   const cContact = clip(e.customerContact, 500).trim();
   if (customer && (cName || cContact)) p.customer = { name: cName, contact: cContact };
@@ -88,7 +110,9 @@ export function decodeQuote(str) {
     if (!o || typeof o !== 'object' || Array.isArray(o) || o.v !== 1) return null;
     const biz = o.biz && typeof o.biz === 'object' ? o.biz : {};
     const fils = Array.isArray(o.filaments) ? o.filaments.slice(0, MAX_FILAMENTS) : [];
-    return {
+    const qty = wholeQty(o.qty);
+    const breaks = cleanBreaks(o.breaks);
+    const out = {
       v: 1,
       name: clip(o.name, 200),
       date: nonNeg(o.date),
@@ -114,6 +138,9 @@ export function decodeQuote(str) {
         notes: clip(biz.notes, 1000),
       },
     };
+    if (qty > 1) out.qty = qty;
+    if (breaks.length) out.breaks = breaks;
+    return out;
   } catch {
     return null;
   }
@@ -142,6 +169,17 @@ export function quoteBodyHtml(p) {
   const customer = c.name || c.contact
     ? `<div class="quote-to"><div class="quote-label">Prepared for</div>${c.name ? `<div class="quote-to-name">${escapeHtml(c.name)}</div>` : ''}${c.contact ? `<div>${multiline(c.contact)}</div>` : ''}</div>`
     : '';
+  // B7: quantity line and price-break table, only when the quote has them.
+  const qty = wholeQty(p.qty);
+  const qtyLine = qty > 1
+    ? `<div class="sub quote-qty">Quantity ${qty}, ${money(num(p.total) / qty)} per unit</div>`
+    : '';
+  const breaks = cleanBreaks(p.breaks);
+  const breakTable = breaks.length ? `<div class="quote-label">Quantity pricing</div>
+<table class="quote-breaks">
+  <thead><tr><th>Quantity</th><th style="text-align:right">Per unit</th><th style="text-align:right">Total</th></tr></thead>
+  <tbody>${breaks.map(r => `<tr><td>${r.qty}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${money(r.unitGross)}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${money(r.gross)}</td></tr>`).join('')}</tbody>
+</table>` : '';
   const terms = p.terms ? `<div class="quote-terms"><div class="quote-label">Payment terms</div><div>${multiline(p.terms)}</div></div>` : '';
   return `
 ${printBizHeader(biz)}
@@ -159,7 +197,7 @@ ${fil ? `<table>
 <table class="totals">
   ${lines.join('\n')}
   <tr class="total-row"><td>Total</td><td>${money(p.total)}</td></tr>
-</table>
+</table>${qtyLine}${breakTable}
 
 ${terms}
 <div class="meta">${days ? `Quote valid ${days} day${days === 1 ? '' : 's'} from issue.` : ''}${biz.name ? '' : ' Quoted via Print Pricer.'}</div>
