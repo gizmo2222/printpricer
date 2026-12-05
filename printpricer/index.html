@@ -11,27 +11,27 @@
   <!-- Cache-buster query string is bumped on each meaningful release so
        browsers fetch the new module set instead of stale ES-module copies.
        Bump this when you ship CSS or JS changes. -->
-  <link rel="stylesheet" href="css/styles.css?v=54">
+  <link rel="stylesheet" href="css/styles.css?v=55">
   <!-- B26: fetch the whole module graph in parallel instead of import by import.
        Each href must carry the same ?v= as the imports or the module loads twice.
        The Firebase SDK is left out on purpose: it loads lazily after first paint. -->
-  <link rel="modulepreload" href="js/state.js?v=54">
-  <link rel="modulepreload" href="js/utils.js?v=54">
-  <link rel="modulepreload" href="js/ui.js?v=54">
-  <link rel="modulepreload" href="js/storage.js?v=54">
-  <link rel="modulepreload" href="js/calc.js?v=54">
-  <link rel="modulepreload" href="js/filaments.js?v=54">
-  <link rel="modulepreload" href="js/firebase.js?v=54">
-  <link rel="modulepreload" href="js/auth-ui.js?v=54">
-  <link rel="modulepreload" href="js/activity.js?v=54">
-  <link rel="modulepreload" href="js/spools.js?v=54">
-  <link rel="modulepreload" href="js/printers.js?v=54">
-  <link rel="modulepreload" href="js/products.js?v=54">
-  <link rel="modulepreload" href="js/archive.js?v=54">
-  <link rel="modulepreload" href="js/share.js?v=54">
-  <link rel="modulepreload" href="js/parser.js?v=54">
-  <link rel="modulepreload" href="js/onboarding.js?v=54">
-  <link rel="modulepreload" href="js/help.js?v=54">
+  <link rel="modulepreload" href="js/state.js?v=55">
+  <link rel="modulepreload" href="js/utils.js?v=55">
+  <link rel="modulepreload" href="js/ui.js?v=55">
+  <link rel="modulepreload" href="js/storage.js?v=55">
+  <link rel="modulepreload" href="js/calc.js?v=55">
+  <link rel="modulepreload" href="js/filaments.js?v=55">
+  <link rel="modulepreload" href="js/firebase.js?v=55">
+  <link rel="modulepreload" href="js/auth-ui.js?v=55">
+  <link rel="modulepreload" href="js/activity.js?v=55">
+  <link rel="modulepreload" href="js/spools.js?v=55">
+  <link rel="modulepreload" href="js/printers.js?v=55">
+  <link rel="modulepreload" href="js/products.js?v=55">
+  <link rel="modulepreload" href="js/archive.js?v=55">
+  <link rel="modulepreload" href="js/share.js?v=55">
+  <link rel="modulepreload" href="js/parser.js?v=55">
+  <link rel="modulepreload" href="js/onboarding.js?v=55">
+  <link rel="modulepreload" href="js/help.js?v=55">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js" defer integrity="sha512-/ICos1xr6gGjsbC2d7Z6D0hmKAnNbkCv5Pp803Q75xgHowbEcgI4CVOHMHUux/ZorCuod6dzuJOjfNoCKV0tRw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
@@ -86,7 +86,7 @@
           </button>
           <button class="onboard-step" data-onboard-jump="spools" type="button">
             <span class="num">STEP 02</span>
-            <span class="label">Add a Spool <em style="font-style:normal;color:var(--ink-faint);font-weight:500">(optional)</em></span>
+            <span class="label">Add a Spool <em class="em-quiet">(optional)</em></span>
             <span class="hint">Track inventory and auto-fill filament cost. Skip if you only quote occasionally.</span>
           </button>
           <button class="onboard-step" data-onboard-jump="calc" type="button">
@@ -165,7 +165,7 @@
           <div class="block-detail" id="block-detail-filaments">Detail<span class="id">B</span></div>
         </header>
         <div id="filaments"></div>
-        <button class="btn btn-add" id="add-filament" style="margin-top: 14px;">+ Add filament</button>
+        <button class="btn btn-add mt-14" id="add-filament">+ Add filament</button>
       </section>
 
       <section class="block">
@@ -210,11 +210,11 @@
           <span class="bom-expand-sub">bill of materials · magnets, screws, mailers</span>
         </button>
         <div class="bom-expanded">
-          <p style="font-family: var(--sans); font-size: var(--text-xs); color: var(--ink-faint); line-height: 1.5; margin-bottom: var(--space-3);">
+          <p class="note-xs">
             Hardware, magnets, screws, mailers — anything the listing includes that isn't filament. Adds to subtotal so failure markup and margin apply.
           </p>
           <div id="bom-rows"></div>
-          <button class="btn btn-add" id="add-bom-row" style="margin-top: 14px;">+ Add item</button>
+          <button class="btn btn-add mt-14" id="add-bom-row">+ Add item</button>
         </div>
       </section>
 
@@ -244,9 +244,9 @@
           <span class="t-label">vs target</span>
           <span class="t-value" id="target-delta">—</span>
         </div>
-        <div class="breakdown" id="net-after-fees" style="display:none; margin-top: var(--space-3);">
-          <div class="breakdown-row"><span class="label" id="bd-fees-label">Marketplace fees</span><span class="leader"></span><span class="value" id="bd-fees" style="color: var(--rust)">−$0.00</span></div>
-          <div class="breakdown-row subtotal" style="border-color: var(--moss); margin-top: 0; padding-top: var(--space-3);"><span class="label" style="color: var(--moss)">Net to you</span><span class="leader"></span><span class="value" id="bd-net" style="color: var(--moss); font-size: var(--text-md);">$0.00</span></div>
+        <div class="breakdown mt-s3" id="net-after-fees" style="display:none">
+          <div class="breakdown-row"><span class="label" id="bd-fees-label">Marketplace fees</span><span class="leader"></span><span class="value c-rust" id="bd-fees">−$0.00</span></div>
+          <div class="breakdown-row subtotal subtotal-net"><span class="label c-moss">Net to you</span><span class="leader"></span><span class="value c-moss fs-md" id="bd-net">$0.00</span></div>
         </div>
         <div class="breakdown profit-lines" id="bd-profit" hidden>
           <div class="breakdown-row" id="bd-profit-hour-row" data-hint="Profit after every cost, the failure markup and marketplace fees, divided by print hours."><span class="label">Profit per print hour</span><span class="leader"></span><span class="value" id="bd-profit-hour">—</span></div>
@@ -255,7 +255,7 @@
         <div class="print-link-row" id="print-link-row" style="display:none">
           <button type="button" class="btn-print-link" id="print-estimate" data-hint="Open a printable spec sheet of the current Estimate — description, photos, filaments, add-ons, BOM, full breakdown, total. Doesn't save anything.">Print this estimate →</button>
         </div>
-        <div class="btn-row" style="margin-top: 18px;">
+        <div class="btn-row mt-18">
           <button class="btn btn-stamp" id="save-quote" data-hint="Saves this quote to the Archive and deducts grams from any linked spools. Reversible for 8 seconds via the undo toast.">Stamp &amp; Archive</button>
           <button class="btn btn-ghost" id="update-product" style="display:none" data-hint="Save your edits back to this product template. Use this when you want the catalog entry to reflect the current state of the sheet.">Update product</button>
           <button class="btn btn-ghost" id="save-as-product" data-hint="Save the current Estimate as a reusable Product template. Open it later from layer 04 to re-quote with one click.">Save as Product</button>
@@ -295,7 +295,7 @@
           <h2 class="block-title">How it links</h2>
           <div class="block-detail">Reference note<span class="id">B</span></div>
         </header>
-        <div class="formula" style="font-family: var(--sans); font-size: 13px; line-height: 1.65;">
+        <div class="formula formula-prose">
           On the Estimate sheet, the <span class="kw">type / color</span> field on each filament row is linked to this inventory: type a name that matches a spool, or use <span class="kw">Pick</span> to choose one. Cost auto-fills.<br><br>
           When you <span class="kw">Stamp &amp; Archive</span> an estimate, grams used are deducted from the linked spools. Spools below 50&nbsp;g are flagged as low. A consumption forecast (based on your last 30 days of archived prints) shows when each spool will run out.
         </div>
@@ -324,7 +324,7 @@
           <h2 class="block-title">How it links</h2>
           <div class="block-detail">Reference note<span class="id">B</span></div>
         </header>
-        <div class="formula" style="font-family: var(--sans); font-size: 13px; line-height: 1.65;">
+        <div class="formula formula-prose">
           On the Estimate sheet, <span class="kw">Pick printer</span> selects which printer this quote is for. That printer's <span class="kw">wattage</span>, <span class="kw">hourly rate</span>, <span class="kw">throughput</span>, and <span class="kw">multi-color overhead</span> drive the calculation.<br><br>
           The active selection is per-device — different members of a group can default to different machines. The list of printers is shared across the group.
         </div>
@@ -343,7 +343,7 @@
           <div class="count" id="product-count">— products in catalog</div>
         </div>
         <div id="products-grid"></div>
-        <div class="btn-row" id="products-actions" style="display: none; margin-top: var(--space-4);">
+        <div class="btn-row mt-s4" id="products-actions" style="display:none">
           <button class="btn" id="export-products-csv" data-hint="Download the catalog as a CSV — name, sell price, printer, time, filament summary, BOM total. Open in Excel / Sheets / Numbers.">Export CSV</button>
           <button class="btn" id="print-products-catalog" data-hint="Open a printable catalog page — every product on one sheet with its target price, printer, time, filament, and BOM count. For your records or a customer-facing list.">Print catalog</button>
         </div>
@@ -355,7 +355,7 @@
           <h2 class="block-title">How it links</h2>
           <div class="block-detail">Reference note<span class="id">B</span></div>
         </header>
-        <div class="formula" style="font-family: var(--sans); font-size: 13px; line-height: 1.65;">
+        <div class="formula formula-prose">
           A <span class="kw">product</span> is just a saved snapshot of the Estimate sheet — description, notes, target price, printer, print time, filaments, add-ons, and bill of materials.<br><br>
           To create one: fill out the Estimate sheet on layer&nbsp;01, then click <span class="kw">Save as Product</span>. To re-use one: come back here and click <span class="kw">Edit</span> on the catalog entry — the Estimate sheet loads with everything pre-filled, and an <span class="kw">EDITING&nbsp;PRODUCT</span> banner appears so you can <span class="kw">Update&nbsp;product</span> after making changes, or <span class="kw">Stamp &amp; Archive</span> a one-off quote.<br><br>
           The per-product <span class="kw">Print</span> button generates a workshop spec sheet — printer, time, filaments to load, BOM checklist — for use when you actually make the item.
@@ -373,7 +373,7 @@
         </header>
 
         <div id="group-content-loggedout">
-          <p style="font-family: var(--sans); font-size: 13px; color: var(--ink-mid); line-height: 1.55; margin-bottom: 14px;">
+          <p class="note-13">
             You're in <strong>Local mode</strong> — spools, printers, products, archive and defaults live only in this browser. Sign in to sync across devices and share with family/coworkers using the same printer.
           </p>
           <div class="btn-row">
@@ -394,7 +394,7 @@
           </div>
 
           <div id="group-no-group">
-            <p style="font-family: var(--sans); font-size: 13px; color: var(--ink-mid); line-height: 1.55; margin-bottom: 14px;">
+            <p class="note-13">
               A group lets multiple people share the same spool inventory, archive, and defaults — useful when you and family/coworkers are using the same printer.
             </p>
             <div class="input-row">
@@ -404,40 +404,40 @@
               </div>
               <div class="field">
                 <label for="group-join-code">Or join with code</label>
-                <input type="text" id="group-join-code" placeholder="ABCD-EFGH" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform: uppercase; letter-spacing: 3px; font-family: var(--mono); font-weight: 600;">
+                <input class="code-input" type="text" id="group-join-code" placeholder="ABCD-EFGH" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false">
               </div>
             </div>
-            <div class="btn-row" style="margin-top: 14px;">
+            <div class="btn-row mt-14">
               <button class="btn" id="btn-create-group">Create group</button>
               <button class="btn btn-ghost" id="btn-join-group">Join with code</button>
             </div>
           </div>
 
           <div id="group-in-group" style="display:none">
-            <div class="status-row" style="margin-top: 8px;">
+            <div class="status-row mt-8">
               <span class="status-label">Join code</span>
             </div>
             <div class="group-code" id="group-code-display" role="button" tabindex="0" aria-label="Copy join code" data-hint="Click to copy. Anyone signed in who pastes this code into 'Join with code' becomes a group member.">——————</div>
             <div class="group-code-hint">click to copy · share with anyone using the same printer</div>
             <p class="group-code-legacy" id="group-code-legacy" style="display:none">This is an older 6-character code. It still works, but the new 8-character codes are much harder to guess. Press <strong>Change join code</strong> to swap it; members already in stay in.</p>
 
-            <div class="status-row" style="margin-top: 14px;">
+            <div class="status-row mt-14">
               <span class="status-label">Members</span>
             </div>
             <ul class="member-list" id="group-member-list"></ul>
 
-            <div id="activity-wrap" style="display: none; margin-top: 18px; padding-top: 14px; border-top: 1px dotted var(--ink-faint);">
-              <div style="font-family: var(--condensed); font-size: 10px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--ink-faint); margin-bottom: 6px;">Recent activity</div>
+            <div class="mt-18 rule-top" id="activity-wrap" style="display:none">
+              <div class="mini-head">Recent activity</div>
               <div id="activity-list"></div>
             </div>
 
-            <div class="btn-row" style="margin-top: 16px;">
+            <div class="btn-row mt-16">
               <button class="btn" id="btn-rotate-code" style="display:none" data-hint="Owner only. Makes a new join code; the old one stops working. Members already in stay in.">Change join code</button>
               <button class="btn btn-danger" id="btn-leave-group">Leave group</button>
             </div>
           </div>
 
-          <div class="btn-row" style="margin-top: 16px; padding-top: 14px; border-top: 1px dotted var(--ink-faint);">
+          <div class="btn-row mt-16 rule-top">
             <button class="btn btn-ghost" id="btn-acct-signout">Sign out</button>
           </div>
         </div>
@@ -492,9 +492,9 @@
           </div>
         </div>
 
-        <div style="margin-top: 18px; padding-top: 14px; border-top: 1px dotted var(--ink-faint);">
-          <div style="font-family: var(--condensed); font-size: 10px; font-weight: 700; letter-spacing: 1.8px; text-transform: uppercase; color: var(--blueprint); margin-bottom: 4px;">Estimate factors</div>
-          <p style="font-family: var(--sans); font-size: 12px; color: var(--ink-mid); line-height: 1.5; margin-bottom: 12px;">
+        <div class="mt-18 rule-top">
+          <div class="mini-head mini-head-blue">Estimate factors</div>
+          <p class="note-12">
             Used when a model-only 3MF is dropped (no slicing data). Defaults are PLA on a typical FDM printer.
           </p>
           <div class="input-row">
@@ -513,12 +513,12 @@
               </div>
             </div>
           </div>
-          <p style="font-family: var(--sans); font-size: 11px; color: var(--ink-faint); margin-top: 8px; line-height: 1.5;">
+          <p class="note-11">
             <em>Throughput</em> and <em>multi-color time overhead</em> live on each printer in layer 03.
           </p>
         </div>
 
-        <div class="btn-row" style="margin-top: 18px;">
+        <div class="btn-row mt-18">
           <button class="btn" id="save-settings">Save defaults</button>
           <button class="btn btn-danger" id="reset-settings">Reset to blank</button>
         </div>
@@ -530,7 +530,7 @@
           <h2 class="block-title">Marketplace</h2>
           <div class="block-detail" id="block-detail-marketplace">Fee deduction<span class="id">C</span></div>
         </header>
-        <p style="font-family: var(--sans); font-size: var(--text-sm); color: var(--ink-mid); line-height: 1.55; margin-bottom: var(--space-4);">
+        <p class="note-sm">
           When set, listing &amp; payment-processing fees are subtracted from the estimated price to show "Net to you" — what you actually keep after the platform takes its cut.
         </p>
         <div class="field">
@@ -587,7 +587,7 @@
           <h2 class="block-title">Business Info</h2>
           <div class="block-detail">Customer quote header<span class="id">D</span></div>
         </header>
-        <p style="font-family: var(--sans); font-size: var(--text-sm); color: var(--ink-mid); line-height: 1.55; margin-bottom: var(--space-4);">
+        <p class="note-sm">
           Appears on the printable customer quote (Archive &rarr; Print). Optional — leave blank for an unsigned quote.
         </p>
         <div class="field">
@@ -675,9 +675,9 @@
         </div>
 
         <div id="history-list"></div>
-        <div class="btn-row" id="history-actions" style="display: none; margin-top: var(--space-4);">
+        <div class="btn-row mt-s4" id="history-actions" style="display:none">
           <button class="btn" id="export-csv" data-hint="Download the visible (filtered) archive as a CSV — date, name, printer, hours, grams, breakdown, total. Open in Excel / Sheets / Numbers for accounting.">Export CSV</button>
-          <button class="btn btn-danger" id="clear-history" data-hint="Permanently deletes every archived estimate. Cannot be undone — export first if you want a record." style="margin-left: auto;">Clear archive</button>
+          <button class="btn btn-danger ml-auto" id="clear-history" data-hint="Permanently deletes every archived estimate. Cannot be undone — export first if you want a record.">Clear archive</button>
         </div>
       </section>
     </div>
@@ -719,7 +719,7 @@
               <label for="auth-password">Password</label>
               <input type="password" id="auth-password" placeholder="Password" autocomplete="current-password">
             </div>
-            <div class="btn-row" style="margin-top: 16px;">
+            <div class="btn-row mt-16">
               <button class="btn" id="btn-signin">Sign in</button>
               <button class="btn btn-ghost" id="btn-stay-local">Stay local</button>
             </div>
@@ -735,7 +735,7 @@
               <label for="signup-password">Password (8+ chars)</label>
               <input type="password" id="signup-password" placeholder="At least 8 characters" autocomplete="new-password">
             </div>
-            <div class="btn-row" style="margin-top: 16px;">
+            <div class="btn-row mt-16">
               <button class="btn" id="btn-signup">Create account</button>
               <button class="btn btn-ghost" id="btn-stay-local-2">Stay local</button>
             </div>
@@ -883,6 +883,6 @@
 
   <datalist id="spool-list"></datalist>
 
-  <script type="module" src="js/main.js?v=54"></script>
+  <script type="module" src="js/main.js?v=55"></script>
 </body>
 </html>

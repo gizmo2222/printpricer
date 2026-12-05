@@ -15,7 +15,7 @@ describe('layout (B28)', () => {
 
   it('leaves Stamp & Archive as the only filled button in the Estimate action row', () => {
     const start = html.indexOf('id="save-quote"');
-    const row = html.slice(html.lastIndexOf('<div class="btn-row"', start), html.indexOf('</div>', start));
+    const row = html.slice(html.lastIndexOf('<div class="btn-row', start), html.indexOf('</div>', start));
     const classes = [...row.matchAll(/<button class="([^"]+)"/g)].map(m => m[1].split(' '));
     assert.equal(classes.length, 4);
     const filled = classes.filter(c => !c.includes('btn-ghost'));
