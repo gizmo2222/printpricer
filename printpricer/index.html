@@ -11,27 +11,27 @@
   <!-- Cache-buster query string is bumped on each meaningful release so
        browsers fetch the new module set instead of stale ES-module copies.
        Bump this when you ship CSS or JS changes. -->
-  <link rel="stylesheet" href="css/styles.css?v=55">
+  <link rel="stylesheet" href="css/styles.css?v=56">
   <!-- B26: fetch the whole module graph in parallel instead of import by import.
        Each href must carry the same ?v= as the imports or the module loads twice.
        The Firebase SDK is left out on purpose: it loads lazily after first paint. -->
-  <link rel="modulepreload" href="js/state.js?v=55">
-  <link rel="modulepreload" href="js/utils.js?v=55">
-  <link rel="modulepreload" href="js/ui.js?v=55">
-  <link rel="modulepreload" href="js/storage.js?v=55">
-  <link rel="modulepreload" href="js/calc.js?v=55">
-  <link rel="modulepreload" href="js/filaments.js?v=55">
-  <link rel="modulepreload" href="js/firebase.js?v=55">
-  <link rel="modulepreload" href="js/auth-ui.js?v=55">
-  <link rel="modulepreload" href="js/activity.js?v=55">
-  <link rel="modulepreload" href="js/spools.js?v=55">
-  <link rel="modulepreload" href="js/printers.js?v=55">
-  <link rel="modulepreload" href="js/products.js?v=55">
-  <link rel="modulepreload" href="js/archive.js?v=55">
-  <link rel="modulepreload" href="js/share.js?v=55">
-  <link rel="modulepreload" href="js/parser.js?v=55">
-  <link rel="modulepreload" href="js/onboarding.js?v=55">
-  <link rel="modulepreload" href="js/help.js?v=55">
+  <link rel="modulepreload" href="js/state.js?v=56">
+  <link rel="modulepreload" href="js/utils.js?v=56">
+  <link rel="modulepreload" href="js/ui.js?v=56">
+  <link rel="modulepreload" href="js/storage.js?v=56">
+  <link rel="modulepreload" href="js/calc.js?v=56">
+  <link rel="modulepreload" href="js/filaments.js?v=56">
+  <link rel="modulepreload" href="js/firebase.js?v=56">
+  <link rel="modulepreload" href="js/auth-ui.js?v=56">
+  <link rel="modulepreload" href="js/activity.js?v=56">
+  <link rel="modulepreload" href="js/spools.js?v=56">
+  <link rel="modulepreload" href="js/printers.js?v=56">
+  <link rel="modulepreload" href="js/products.js?v=56">
+  <link rel="modulepreload" href="js/archive.js?v=56">
+  <link rel="modulepreload" href="js/share.js?v=56">
+  <link rel="modulepreload" href="js/parser.js?v=56">
+  <link rel="modulepreload" href="js/onboarding.js?v=56">
+  <link rel="modulepreload" href="js/help.js?v=56">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js" defer integrity="sha512-/ICos1xr6gGjsbC2d7Z6D0hmKAnNbkCv5Pp803Q75xgHowbEcgI4CVOHMHUux/ZorCuod6dzuJOjfNoCKV0tRw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
@@ -141,7 +141,7 @@
               <label for="print-target-price">Target sell price <span class="label-muted">(optional)</span></label>
               <div class="suffix-wrap">
                 <input type="number" id="print-target-price" min="0" step="0.01" placeholder="0.00" data-hint="What you want to charge. Compared against the calculated price below — handy when you're trying to hit a marketplace price point and need to figure out where to cut cost.">
-                <span class="suffix">$</span>
+                <span class="suffix cur">$</span>
               </div>
             </div>
           </div>
@@ -186,14 +186,14 @@
             <label for="addon-packaging">Packaging</label>
             <div class="suffix-wrap">
               <input type="number" id="addon-packaging" min="0" step="0.01" placeholder="0.00" data-hint="Box, mailer, labels, padding — anything that goes with the print. Folded into COGS so failure markup and margin apply.">
-              <span class="suffix">$</span>
+              <span class="suffix cur">$</span>
             </div>
           </div>
           <div class="field">
             <label for="addon-shipping">Shipping</label>
             <div class="suffix-wrap">
               <input type="number" id="addon-shipping" min="0" step="0.01" placeholder="0.00" data-hint="Postage cost. Treated as a passthrough (added to the customer total but not marked up — you don't profit on shipping).">
-              <span class="suffix">$</span>
+              <span class="suffix cur">$</span>
             </div>
           </div>
         </div>
@@ -237,8 +237,12 @@
           <div class="breakdown-row" id="bd-shipping-row" hidden><span class="label">+ Shipping (passthrough)</span><span class="leader"></span><span class="value" id="bd-shipping">$0.00</span></div>
         </div>
         <div class="total-stamp">
-          <span class="label">Estimated price</span>
+          <span class="label" id="bd-total-label">Estimated price</span>
           <span class="value" id="bd-total">$0.00</span>
+        </div>
+        <div class="breakdown mt-s3" id="bd-vat-lines" hidden>
+          <div class="breakdown-row"><span class="label" id="bd-vat-label">VAT / sales tax (0%)</span><span class="leader"></span><span class="value" id="bd-vat">$0.00</span></div>
+          <div class="breakdown-row subtotal"><span class="label">Price incl. VAT</span><span class="leader"></span><span class="value fs-md" id="bd-gross">$0.00</span></div>
         </div>
         <div class="target-compare" id="target-compare" style="display:none">
           <span class="t-label">vs target</span>
@@ -454,7 +458,7 @@
           <label for="s-filament-cost">Default filament cost</label>
           <div class="suffix-wrap">
             <input type="number" id="s-filament-cost" min="0" step="0.01" placeholder="e.g. 25">
-            <span class="suffix">$ / kg</span>
+            <span class="suffix"><span class="cur">$</span> / kg</span>
           </div>
         </div>
 
@@ -463,14 +467,14 @@
             <label for="s-kwh">Electricity rate</label>
             <div class="suffix-wrap">
               <input type="number" id="s-kwh" min="0" step="0.001" placeholder="e.g. 0.15">
-              <span class="suffix">$ / kWh</span>
+              <span class="suffix"><span class="cur">$</span> / kWh</span>
             </div>
           </div>
           <div class="field">
             <label for="s-labor-rate">Labor hourly rate</label>
             <div class="suffix-wrap">
               <input type="number" id="s-labor-rate" min="0" step="0.01" placeholder="e.g. 20" data-hint="Your time. Setup, supports, post-processing, packaging, customer messaging — all the human minutes that aren't the printer running. Costed per estimate via the 'Labor minutes' field on the Estimate sheet.">
-              <span class="suffix">$ / hr</span>
+              <span class="suffix"><span class="cur">$</span> / hr</span>
             </div>
           </div>
         </div>
@@ -489,6 +493,20 @@
               <input type="number" id="s-margin" min="0" max="500" step="1" placeholder="e.g. 30">
               <span class="suffix">%</span>
             </div>
+          </div>
+        </div>
+
+        <div class="input-row">
+          <div class="field">
+            <label for="s-vat">VAT / sales tax</label>
+            <div class="suffix-wrap">
+              <input type="number" id="s-vat" min="0" max="100" step="0.1" placeholder="e.g. 20" data-hint="Added on top of the price, shipping included. Marketplace fees are worked out on the price with tax; the tax itself never counts as yours. Leave blank if you do not charge it.">
+              <span class="suffix">%</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="s-currency">Currency symbol</label>
+            <input type="text" id="s-currency" maxlength="4" placeholder="$" autocomplete="off" data-hint="Shown on every price, sheet and quote. Up to 4 characters, e.g. €, £, kr. Blank means $.">
           </div>
         </div>
 
@@ -551,7 +569,7 @@
               <label for="s-mp-listing">Listing fee (per item)</label>
               <div class="suffix-wrap">
                 <input type="number" id="s-mp-listing" min="0" step="0.01" placeholder="0.00">
-                <span class="suffix">$</span>
+                <span class="suffix cur">$</span>
               </div>
             </div>
             <div class="field">
@@ -574,7 +592,7 @@
               <label for="s-mp-pay-flat">Payment flat fee</label>
               <div class="suffix-wrap">
                 <input type="number" id="s-mp-pay-flat" min="0" step="0.01" placeholder="0.00">
-                <span class="suffix">$</span>
+                <span class="suffix cur">$</span>
               </div>
             </div>
           </div>
@@ -883,6 +901,6 @@
 
   <datalist id="spool-list"></datalist>
 
-  <script type="module" src="js/main.js?v=55"></script>
+  <script type="module" src="js/main.js?v=56"></script>
 </body>
 </html>

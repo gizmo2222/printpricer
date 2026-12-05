@@ -5,20 +5,34 @@ export function num(v) {
   return isFinite(n) ? n : 0;
 }
 
-// Dollars with 2 decimals, rounding half up on the decimal representation
+// Currency symbol used by fmt. utils.js imports nothing, so calc.js pushes
+// the setting in with setCurrencySymbol. Settings are group data, so the
+// symbol is cleaned here: no HTML characters, no digits, no spaces, at most
+// 4 characters (the rules limit), '$' when nothing is left.
+let currencySymbol = '$';
+export function cleanSymbol(s) {
+  const t = String(s ?? '').replace(/[<>&"'`=\\\s\d.,+-]/g, '').slice(0, 4);
+  return t || '$';
+}
+export function setCurrencySymbol(s) { currencySymbol = cleanSymbol(s); }
+export function getCurrencySymbol() { return currencySymbol; }
+
+// Money with 2 decimals, rounding half up on the decimal representation
 // (1.005 → $1.01, where toFixed gives $1.00). Negative amounts render as
 // "-$0.45". Callers must not add their own sign in front of a negative value.
-export function fmt(n) {
-  if (!isFinite(n)) return '$' + n.toFixed(2);
+// `sym` overrides the current symbol (archive entries keep their own).
+export function fmt(n, sym) {
+  const c = sym === undefined ? currencySymbol : cleanSymbol(sym);
+  if (!isFinite(n)) return c + n.toFixed(2);
   const abs = Math.abs(n);
   const cents = Math.round(Number(abs + 'e2'));
   // Exponent forms (tiny or huge magnitudes) fall back to toFixed.
   if (!isFinite(cents) || String(cents).includes('e')) {
-    return (n < 0 ? '-$' : '$') + abs.toFixed(2);
+    return (n < 0 ? '-' : '') + c + abs.toFixed(2);
   }
   const digits = String(cents).padStart(3, '0');
   const text = digits.slice(0, -2) + '.' + digits.slice(-2);
-  return (n < 0 && cents > 0 ? '-$' : '$') + text;
+  return (n < 0 && cents > 0 ? '-' : '') + c + text;
 }
 
 export function escapeHtml(s) {

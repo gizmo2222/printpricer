@@ -22,6 +22,7 @@ describe('state defaults', () => {
       marketplaceCustomListing: '', marketplaceCustomTxnPct: '',
       marketplaceCustomPaymentPct: '', marketplaceCustomPaymentFlat: '',
       businessName: '', businessEmail: '', businessNotes: '',
+      vatPct: '', currencySymbol: '',
     });
   });
 

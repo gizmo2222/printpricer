@@ -14,14 +14,14 @@
 // This module owns the editingProductId state and the catalog list. The
 // Estimate sheet's input wiring + smart save buttons live in main.js.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=55';
-import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=55';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=55';
-import { toast, switchToPane, openPrintSheet } from './ui.js?v=55';
-import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=55';
-import { recalc, computeCost } from './calc.js?v=55';
-import { updateActivePrinterDisplay } from './printers.js?v=55';
-import { logActivity } from './firebase.js?v=55';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=56';
+import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=56';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=56';
+import { toast, switchToPane, openPrintSheet } from './ui.js?v=56';
+import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=56';
+import { recalc, computeCost } from './calc.js?v=56';
+import { updateActivePrinterDisplay } from './printers.js?v=56';
+import { logActivity } from './firebase.js?v=56';
 
 // ---------- edit-mode state (module-private) ----------
 
@@ -145,7 +145,7 @@ export function renderProducts() {
         </div>
       </div>
       <div class="spool-actions">
-        ${(() => { const dp = productDisplayPrice(p); return dp.value > 0 ? `<div class="spool-cost">$${dp.value.toFixed(2)}<span class="unit">${dp.label}</span></div>` : ''; })()}
+        ${(() => { const dp = productDisplayPrice(p); return dp.value > 0 ? `<div class="spool-cost">${fmt(dp.value)}<span class="unit">${dp.label}</span></div>` : ''; })()}
         <div class="actions-row">
           <button class="link-btn" data-edit-product="${escapeHtml(String(p.id))}">${isEditing ? 'Editing…' : 'Edit'}</button>
           <button class="link-btn" data-print-product="${escapeHtml(String(p.id))}">Print</button>
@@ -364,7 +364,8 @@ export function computeProductBreakdown(p) {
   });
 
   const target = num(p.sellPrice);
-  const targetDelta = target > 0 && c.total > 0 ? (target - c.total) : null;
+  // The target is what the buyer pays, so it is compared with the price incl. VAT.
+  const targetDelta = target > 0 && c.total > 0 ? (target - c.gross) : null;
 
   return { printer, ...c, target, targetDelta };
 }
@@ -442,8 +443,8 @@ function printSpecSheet(p) {
     <tr>
       <td>${escapeHtml(f.name || 'Filament')}</td>
       <td style="text-align:right;font-variant-numeric:tabular-nums">${num(f.grams).toFixed(1)}&nbsp;g</td>
-      <td style="text-align:right;font-variant-numeric:tabular-nums">$${num(f.costPerKg).toFixed(2)}/kg</td>
-      <td style="text-align:right;font-variant-numeric:tabular-nums">$${((num(f.grams) / 1000) * num(f.costPerKg)).toFixed(2)}</td>
+      <td style="text-align:right;font-variant-numeric:tabular-nums">${fmt(num(f.costPerKg))}/kg</td>
+      <td style="text-align:right;font-variant-numeric:tabular-nums">${fmt(((num(f.grams) / 1000) * num(f.costPerKg)))}</td>
     </tr>
   `).join('');
 
@@ -452,8 +453,8 @@ function printSpecSheet(p) {
       <td style="width: 22px"><span class="check"></span></td>
       <td>${escapeHtml(b.name || '')}</td>
       <td style="text-align:right;font-variant-numeric:tabular-nums">${num(b.qty).toFixed(0)}</td>
-      <td style="text-align:right;font-variant-numeric:tabular-nums">$${num(b.unitCost).toFixed(2)}</td>
-      <td style="text-align:right;font-variant-numeric:tabular-nums">$${(num(b.qty) * num(b.unitCost)).toFixed(2)}</td>
+      <td style="text-align:right;font-variant-numeric:tabular-nums">${fmt(num(b.unitCost))}</td>
+      <td style="text-align:right;font-variant-numeric:tabular-nums">${fmt((num(b.qty) * num(b.unitCost)))}</td>
     </tr>
   `).join('');
 
@@ -463,38 +464,38 @@ function printSpecSheet(p) {
   const hasAddons = num(p.laborMinutes) > 0 || num(p.packagingCost) > 0 || num(p.shippingCost) > 0;
   const addonsRows = hasAddons ? [
     num(p.laborMinutes)  > 0 ? `<tr><td>Labor</td><td style="text-align:right;font-variant-numeric:tabular-nums">${num(p.laborMinutes).toFixed(0)} min</td></tr>` : '',
-    num(p.packagingCost) > 0 ? `<tr><td>Packaging</td><td style="text-align:right;font-variant-numeric:tabular-nums">$${num(p.packagingCost).toFixed(2)}</td></tr>` : '',
-    num(p.shippingCost)  > 0 ? `<tr><td>Default shipping (passthrough)</td><td style="text-align:right;font-variant-numeric:tabular-nums">$${num(p.shippingCost).toFixed(2)}</td></tr>` : '',
+    num(p.packagingCost) > 0 ? `<tr><td>Packaging</td><td style="text-align:right;font-variant-numeric:tabular-nums">${fmt(num(p.packagingCost))}</td></tr>` : '',
+    num(p.shippingCost)  > 0 ? `<tr><td>Default shipping (passthrough)</td><td style="text-align:right;font-variant-numeric:tabular-nums">${fmt(num(p.shippingCost))}</td></tr>` : '',
   ].filter(Boolean).join('') : '';
 
   // Cost breakdown rows — full math, mirrors the on-screen Estimate sheet.
   // Packaging/BOM/Shipping rows hidden when zero (matches bd-*-row hidden
   // behavior). Labor always shown when laborCost > 0.
   const breakdownRows = [
-    `<tr><td>Filament</td><td>$${r.filCost.toFixed(2)}</td></tr>`,
-    `<tr><td>Electricity</td><td>$${r.electricity.toFixed(2)}</td></tr>`,
-    `<tr><td>Machine time</td><td>$${r.timeCost.toFixed(2)}</td></tr>`,
-    r.laborCost     > 0 ? `<tr><td>Labor</td><td>$${r.laborCost.toFixed(2)}</td></tr>` : '',
-    r.packagingCost > 0 ? `<tr><td>Packaging</td><td>$${r.packagingCost.toFixed(2)}</td></tr>` : '',
-    r.bomCost       > 0 ? `<tr><td>Hardware / BOM</td><td>$${r.bomCost.toFixed(2)}</td></tr>` : '',
-    `<tr class="sub"><td>Subtotal</td><td>$${r.subtotal.toFixed(2)}</td></tr>`,
-    `<tr><td>Failure markup (${r.failurePct}%)</td><td>$${r.failureAmt.toFixed(2)}</td></tr>`,
-    `<tr><td>Profit margin (${r.marginPct}%)</td><td>$${r.marginAmt.toFixed(2)}</td></tr>`,
-    r.shippingCost  > 0 ? `<tr><td>+ Shipping (passthrough)</td><td>$${r.shippingCost.toFixed(2)}</td></tr>` : '',
+    `<tr><td>Filament</td><td>${fmt(r.filCost)}</td></tr>`,
+    `<tr><td>Electricity</td><td>${fmt(r.electricity)}</td></tr>`,
+    `<tr><td>Machine time</td><td>${fmt(r.timeCost)}</td></tr>`,
+    r.laborCost     > 0 ? `<tr><td>Labor</td><td>${fmt(r.laborCost)}</td></tr>` : '',
+    r.packagingCost > 0 ? `<tr><td>Packaging</td><td>${fmt(r.packagingCost)}</td></tr>` : '',
+    r.bomCost       > 0 ? `<tr><td>Hardware / BOM</td><td>${fmt(r.bomCost)}</td></tr>` : '',
+    `<tr class="sub"><td>Subtotal</td><td>${fmt(r.subtotal)}</td></tr>`,
+    `<tr><td>Failure markup (${r.failurePct}%)</td><td>${fmt(r.failureAmt)}</td></tr>`,
+    `<tr><td>Profit margin (${r.marginPct}%)</td><td>${fmt(r.marginAmt)}</td></tr>`,
+    r.shippingCost  > 0 ? `<tr><td>+ Shipping (passthrough)</td><td>${fmt(r.shippingCost)}</td></tr>` : '',
   ].filter(Boolean).join('');
 
   // Target comparison — only if user set a target sell price
   const targetCompare = (r.targetDelta != null) ? `
     <div class="target-cmp ${r.targetDelta >= 0 ? 'over' : 'under'}">
-      <span>Target $${r.target.toFixed(2)}</span>
-      <span>${r.targetDelta >= 0 ? '+' : '−'}$${Math.abs(r.targetDelta).toFixed(2)} ${r.targetDelta >= 0 ? 'over' : 'under'}</span>
+      <span>Target ${fmt(r.target)}</span>
+      <span>${r.targetDelta >= 0 ? '+' : '−'}${fmt(Math.abs(r.targetDelta))} ${r.targetDelta >= 0 ? 'over' : 'under'}</span>
     </div>` : '';
 
   // Marketplace net — only when a marketplace is selected and fees > 0
   const marketplacePanel = (r.presetKey !== 'none' && r.feeAmt > 0) ? `
     <table class="net-panel">
-      <tr><td>${escapeHtml(r.preset.label)} fees</td><td class="rust">−$${r.feeAmt.toFixed(2)}</td></tr>
-      <tr class="net-row"><td>Net to you</td><td>$${r.net.toFixed(2)}</td></tr>
+      <tr><td>${escapeHtml(r.preset.label)} fees</td><td class="rust">−${fmt(r.feeAmt)}</td></tr>
+      <tr class="net-row"><td>Net to you</td><td>${fmt(r.net)}</td></tr>
     </table>` : '';
 
   const biz = settings.businessName || '';
@@ -626,7 +627,7 @@ function printSpecSheet(p) {
     <div class="stamp">${String(p.id).startsWith('EST') ? 'Estimate · spec sheet' : 'Workshop spec · build sheet'}</div>
     <h1>${escapeHtml(p.name)}</h1>
   </div>
-  ${num(p.sellPrice) > 0 ? `<div class="target">$${(+p.sellPrice).toFixed(2)}<small>Target sell</small></div>` : ''}
+  ${num(p.sellPrice) > 0 ? `<div class="target">${fmt((+p.sellPrice))}<small>Target sell</small></div>` : ''}
 </div>
 
 ${(() => {
@@ -648,7 +649,7 @@ ${filRows ? `<h2>Filaments to load</h2>
 <table>
   <thead><tr><th>Color / type</th><th style="text-align:right">Grams</th><th style="text-align:right">$ / kg</th><th style="text-align:right">Cost</th></tr></thead>
   <tbody>${filRows}</tbody>
-  <tfoot><tr><td colspan="3" style="text-align:right">Filament total</td><td style="text-align:right">$${r.filCost.toFixed(2)}</td></tr></tfoot>
+  <tfoot><tr><td colspan="3" style="text-align:right">Filament total</td><td style="text-align:right">${fmt(r.filCost)}</td></tr></tfoot>
 </table>` : ''}
 
 ${addonsRows ? `<h2>Add-ons</h2>
@@ -660,7 +661,7 @@ ${bomRows ? `<h2>Bill of materials · kitting checklist</h2>
 <table>
   <thead><tr><th></th><th>Item</th><th style="text-align:right">Qty</th><th style="text-align:right">Unit $</th><th style="text-align:right">Total</th></tr></thead>
   <tbody>${bomRows}</tbody>
-  <tfoot><tr><td colspan="4" style="text-align:right">BOM total</td><td style="text-align:right">$${r.bomCost.toFixed(2)}</td></tr></tfoot>
+  <tfoot><tr><td colspan="4" style="text-align:right">BOM total</td><td style="text-align:right">${fmt(r.bomCost)}</td></tr></tfoot>
 </table>` : ''}
 
 <h2>Cost breakdown</h2>
@@ -670,7 +671,7 @@ ${bomRows ? `<h2>Bill of materials · kitting checklist</h2>
 
 <div class="estimated-stamp">
   <span class="label">Estimated price</span>
-  <span class="value">$${r.total.toFixed(2)}</span>
+  <span class="value">${fmt(r.total)}</span>
 </div>
 
 ${targetCompare}
@@ -712,7 +713,7 @@ function printProductCatalog() {
         <td style="text-align:right;font-variant-numeric:tabular-nums">${p.hours ? formatHours(+p.hours) : '—'}</td>
         <td style="text-align:right;font-variant-numeric:tabular-nums">${t.filGrams ? t.filGrams.toFixed(1) + ' g' : '—'}</td>
         <td style="text-align:right;font-variant-numeric:tabular-nums">${t.bomCount || '—'}</td>
-        <td style="text-align:right;font-variant-numeric:tabular-nums;font-weight:700">${num(p.sellPrice) > 0 ? '$' + (+p.sellPrice).toFixed(2) : '—'}</td>
+        <td style="text-align:right;font-variant-numeric:tabular-nums;font-weight:700">${num(p.sellPrice) > 0 ? fmt(+p.sellPrice) : '—'}</td>
       </tr>
     `;
   }).join('');
@@ -751,7 +752,7 @@ ${bizHeader}
   </thead>
   <tbody>${rows}</tbody>
   <tfoot>
-    <tr><td colspan="5" style="text-align:right">Catalog total (target prices)</td><td style="text-align:right">$${totalCatalogValue.toFixed(2)}</td></tr>
+    <tr><td colspan="5" style="text-align:right">Catalog total (target prices)</td><td style="text-align:right">${fmt(totalCatalogValue)}</td></tr>
   </tfoot>
 </table>
 
@@ -783,13 +784,13 @@ function exportProductsCsv() {
       hours: (+p.hours || 0).toFixed(3),
       total_grams: t.filGrams.toFixed(2),
       filament_cost: t.filCost.toFixed(2),
-      filaments: (p.filaments || []).map(f => `${f.name}:${num(f.grams).toFixed(1)}g@$${num(f.costPerKg).toFixed(2)}`).join('; '),
+      filaments: (p.filaments || []).map(f => `${f.name}:${num(f.grams).toFixed(1)}g@${fmt(num(f.costPerKg))}`).join('; '),
       labor_minutes: num(p.laborMinutes).toFixed(0),
       packaging: num(p.packagingCost).toFixed(2),
       shipping: num(p.shippingCost).toFixed(2),
       bom_count: t.bomCount,
       bom_total: t.bomCost.toFixed(2),
-      bom_items: (p.bom || []).map(b => `${b.name}:${num(b.qty).toFixed(0)}@$${num(b.unitCost).toFixed(2)}`).join('; '),
+      bom_items: (p.bom || []).map(b => `${b.name}:${num(b.qty).toFixed(0)}@${fmt(num(b.unitCost))}`).join('; '),
     };
   });
   const cols = [

@@ -1,0 +1,205 @@
+// B4: VAT / sales tax and the currency symbol.
+import { describe, it, beforeEach, afterEach, mock } from 'node:test';
+import assert from 'node:assert/strict';
+import { el } from './helpers/env.js';
+import { resetApp, setPrinters } from './helpers/reset.js';
+import { settings, filaments, HISTORY_KEY } from '../printpricer/js/state.js';
+import { recalc, computeCost, breakEvenPrice, displayedTotal, loadSettingsToForm } from '../printpricer/js/calc.js';
+import { fmt, cleanSymbol, setCurrencySymbol, getCurrencySymbol } from '../printpricer/js/utils.js';
+import { initArchive, exportArchiveCsv } from '../printpricer/js/archive.js';
+import { quotePayload, quoteBodyHtml, encodeQuote, decodeQuote } from '../printpricer/js/share.js';
+
+const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
+const text = id => el(id).textContent;
+const origCreate = document.createElement;
+
+beforeEach(() => {
+  resetApp();
+  setCurrencySymbol('');
+  mock.method(console, 'error', () => {});
+});
+afterEach(() => {
+  document.createElement = origCreate;
+  setCurrencySymbol('');
+});
+
+describe('currency symbol', () => {
+  it('fmt uses the current symbol, an override, and signs in front', () => {
+    assert.equal(fmt(12.5), '$12.50');
+    setCurrencySymbol('€');
+    assert.equal(fmt(12.5), '€12.50');
+    assert.equal(fmt(-0.45), '-€0.45');
+    assert.equal(fmt(3, 'kr'), 'kr3.00');
+    assert.equal(fmt(3, ''), '$3.00');
+  });
+
+  it('cleanSymbol strips HTML characters, digits, spaces and signs, caps at 4', () => {
+    assert.equal(cleanSymbol('<b>'), 'b');
+    assert.equal(cleanSymbol('"><img'), 'img');
+    assert.equal(cleanSymbol(' kr. '), 'kr');
+    assert.equal(cleanSymbol('US$1'), 'US$');
+    assert.equal(cleanSymbol('ABCDEFG'), 'ABCD');
+    assert.equal(cleanSymbol(''), '$');
+    assert.equal(cleanSymbol(null), '$');
+    assert.equal(cleanSymbol('<>&'), '$');
+  });
+
+  it('recalc and loadSettingsToForm push the setting into fmt', () => {
+    settings.currencySymbol = '£';
+    recalc();
+    assert.equal(getCurrencySymbol(), '£');
+    assert.equal(text('bd-total'), '£0.00');
+    settings.currencySymbol = '';
+    loadSettingsToForm();
+    assert.equal(getCurrencySymbol(), '$');
+  });
+
+  it('displayedTotal reads amounts behind any symbol', () => {
+    el('bd-total').textContent = 'kr12.50';
+    assert.equal(displayedTotal(), 12.5);
+    el('bd-total').textContent = '-€3.00';
+    assert.equal(displayedTotal(), -3);
+  });
+});
+
+describe('VAT in computeCost', () => {
+  const inputs = { hours: 0, filaments: [{ grams: 1000, costPerKg: 100 }] };
+
+  it('adds VAT on top, leaves total before VAT, keeps VAT out of net', () => {
+    settings.vatPct = '20';
+    const c = computeCost(inputs);
+    close(c.total, 100);
+    close(c.vatAmt, 20);
+    close(c.gross, 120);
+    close(c.net, 100);
+    close(c.profit, 0);
+  });
+
+  it('charges marketplace fees on the price incl. VAT', () => {
+    settings.vatPct = '20';
+    settings.marketplacePreset = 'custom';
+    settings.marketplaceCustomTxnPct = '10';
+    const c = computeCost(inputs);
+    close(c.feeAmt, 12);
+    close(c.net, 120 - 20 - 12);
+  });
+
+  it('negative or blank VAT counts as none', () => {
+    settings.vatPct = '-5';
+    close(computeCost(inputs).gross, 100);
+    settings.vatPct = '';
+    close(computeCost(inputs).vatAmt, 0);
+  });
+
+  it('break-even price leaves zero profit with VAT and fees', () => {
+    settings.vatPct = '25';
+    settings.marketplacePreset = 'custom';
+    settings.marketplaceCustomTxnPct = '6.5';
+    settings.marketplaceCustomPaymentFlat = '0.25';
+    settings.marginPct = '0';
+    const be = breakEvenPrice(100);
+    const gross = be * 1.25;
+    const fee = 0.25 + gross * 0.065;
+    close(be - fee, 100, 1e-6);
+  });
+});
+
+describe('VAT on the Estimate sheet', () => {
+  function seed() {
+    setPrinters([{ id: 'p1', name: 'P1', watts: 0 }]);
+    el('print-name').value = 'Widget';
+    el('time-h').value = '1';
+    filaments.length = 0;
+    filaments.push({ name: 'PLA', grams: '1000', costPerKg: '100' });
+  }
+
+  it('hides the VAT lines when no rate is set', () => {
+    seed();
+    recalc();
+    assert.equal(el('bd-vat-lines').hasAttribute('hidden'), true);
+    assert.equal(text('bd-total-label'), 'Estimated price');
+    assert.equal(text('sticky-total-value'), '$100.00');
+  });
+
+  it('shows VAT and the price incl. VAT; the sticky bar shows the gross', () => {
+    seed();
+    settings.vatPct = '20';
+    settings.currencySymbol = '€';
+    recalc();
+    assert.equal(el('bd-vat-lines').hasAttribute('hidden'), false);
+    assert.equal(text('bd-total-label'), 'Price before VAT');
+    assert.equal(text('bd-vat-label'), 'VAT / sales tax (20%)');
+    assert.equal(text('bd-total'), '€100.00');
+    assert.equal(text('bd-vat'), '€20.00');
+    assert.equal(text('bd-gross'), '€120.00');
+    assert.equal(text('sticky-total-value'), '€120.00');
+  });
+
+  it('stamping stores the rate, symbol, VAT and gross on the entry; CSV carries them', async () => {
+    seed();
+    settings.vatPct = '20';
+    settings.currencySymbol = '€';
+    let save;
+    el('save-quote').addEventListener = (t, fn) => { if (t === 'click') save = fn; };
+    initArchive();
+    await save();
+    const [e] = JSON.parse(localStorage.getItem(HISTORY_KEY));
+    assert.equal(e.vatPct, 20);
+    assert.equal(e.currencySymbol, '€');
+    close(e.breakdown.vat, 20);
+    close(e.breakdown.gross, 120);
+
+    let blob;
+    const origUrl = URL.createObjectURL;
+    URL.createObjectURL = b => { blob = b; return 'blob:x'; };
+    try { exportArchiveCsv(); } finally { URL.createObjectURL = origUrl; }
+    const [head, row] = (await blob.text()).replace(/^﻿/, '').split(/\r?\n/);
+    const cols = head.split(',');
+    const cells = row.split(',');
+    const at = k => cells[cols.indexOf(k)];
+    assert.equal(at('vat_pct'), '20.00');
+    assert.equal(at('vat'), '20.00');
+    assert.equal(at('total_incl_vat'), '120.00');
+    assert.equal(at('currency'), '€');
+  });
+});
+
+describe('VAT on the customer quote', () => {
+  const entry = (extra = {}) => ({
+    id: 1700000123456, name: 'Vase', date: '2026-12-01T10:00:00Z', hours: 2, grams: 50,
+    filaments: [], breakdown: { total: 100, shipping: 10, vat: 20, gross: 120 },
+    vatPct: 20, currencySymbol: '€', ...extra,
+  });
+
+  it('payload carries VAT, the gross total and the symbol', () => {
+    const p = quotePayload(entry());
+    assert.equal(p.total, 120);
+    assert.equal(p.vat, 20);
+    assert.equal(p.vatPct, 20);
+    assert.equal(p.cur, '€');
+    assert.equal(p.goods, 90);
+  });
+
+  it('entries from before B4 read as $ with no VAT', () => {
+    const p = quotePayload(entry({ vatPct: undefined, currencySymbol: undefined, breakdown: { total: 50 } }));
+    assert.equal(p.total, 50);
+    assert.equal(p.vat, 0);
+    assert.equal(p.cur, '$');
+    assert.doesNotMatch(quoteBodyHtml(p), /VAT/);
+  });
+
+  it('quote body shows the VAT line and money in the entry symbol', () => {
+    const html = quoteBodyHtml(quotePayload(entry()));
+    assert.match(html, /VAT \/ sales tax \(20%\)<\/td><td>€20\.00/);
+    assert.match(html, /Total<\/td><td>€120\.00/);
+    assert.match(html, /Shipping<\/td><td>€10\.00/);
+  });
+
+  it('decodeQuote cleans a hostile symbol and clamps VAT', () => {
+    const p = decodeQuote(encodeQuote({ ...quotePayload(entry()), cur: '<img>', vatPct: 900, vat: -4 }));
+    assert.equal(p.cur, 'img');
+    assert.equal(p.vatPct, 100);
+    assert.equal(p.vat, 0);
+    assert.doesNotMatch(quoteBodyHtml(p), /<img/);
+  });
+});

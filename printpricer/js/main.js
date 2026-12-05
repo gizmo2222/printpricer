@@ -1,21 +1,21 @@
 // Entry point: wire everything up after the DOM is ready.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=55';
-import { saveSettings, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=55';
-import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=55';
-import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=55';
-import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=55';
-import { renderSpools, initSpoolsUI } from './spools.js?v=55';
-import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=55';
-import { renderHistory, initArchive } from './archive.js?v=55';
-import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=55';
-import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=55';
-import { startAuthListener, logActivity } from './firebase.js?v=55';
-import { parseGcode, parse3mf, parseStl } from './parser.js?v=55';
-import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile } from './utils.js?v=55';
-import { initOnboarding } from './onboarding.js?v=55';
-import { initHelp } from './help.js?v=55';
-import { initSharedQuote } from './share.js?v=55';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=56';
+import { saveSettings, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=56';
+import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=56';
+import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=56';
+import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=56';
+import { renderSpools, initSpoolsUI } from './spools.js?v=56';
+import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=56';
+import { renderHistory, initArchive } from './archive.js?v=56';
+import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=56';
+import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=56';
+import { startAuthListener, logActivity } from './firebase.js?v=56';
+import { parseGcode, parse3mf, parseStl } from './parser.js?v=56';
+import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol } from './utils.js?v=56';
+import { initOnboarding } from './onboarding.js?v=56';
+import { initHelp } from './help.js?v=56';
+import { initSharedQuote } from './share.js?v=56';
 
 // ---- title-block date ----
 (function setDate() {
@@ -125,6 +125,8 @@ dropzone.addEventListener('drop', e => {
 });
 
 // ---- defaults form ----
+// A blank currency field stores '' (reads as $); anything else is cleaned.
+const currencyInput = v => (String(v).trim() ? cleanSymbol(v) : '');
 document.getElementById('save-settings').addEventListener('click', () => {
   Object.assign(settings, {
     filamentCost: document.getElementById('s-filament-cost').value,
@@ -142,7 +144,10 @@ document.getElementById('save-settings').addEventListener('click', () => {
     businessName:  document.getElementById('s-biz-name').value,
     businessEmail: document.getElementById('s-biz-email').value,
     businessNotes: document.getElementById('s-biz-notes').value,
+    vatPct:        document.getElementById('s-vat').value,
+    currencySymbol: currencyInput(document.getElementById('s-currency').value),
   });
+  loadSettingsToForm();
   saveSettings();
   recalc();
   toast('Settings committed');
