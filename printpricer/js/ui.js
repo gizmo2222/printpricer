@@ -60,13 +60,12 @@ let toastClickHandler = null;
 let undoHandler = null;
 let undoCloseFn = null;
 
-export function toast(msg, isError, variant) {
+export function toast(msg, isError) {
   const t = document.getElementById('toast');
   if (undoCloseFn) undoCloseFn();
   t.textContent = msg;
-  t.classList.remove('error', 'stamp', 'undo');
+  t.classList.remove('error', 'undo');
   if (isError) t.classList.add('error');
-  if (variant === 'stamp') t.classList.add('stamp');
   t.classList.add('show');
 
   if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
@@ -98,7 +97,7 @@ export function openPrintSheet(html) {
 export function toastWithUndo(msg, undoFn, windowMs = 5000) {
   const t = document.getElementById('toast');
   if (undoCloseFn) undoCloseFn();
-  t.classList.remove('error', 'stamp');
+  t.classList.remove('error');
   t.classList.add('show', 'undo');
   t.innerHTML = '';
   const text = document.createElement('span');

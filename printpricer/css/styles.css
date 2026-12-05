@@ -934,11 +934,6 @@ select.input {
   opacity: 0.85;
 }
 .toast.error:hover::after { opacity: 1; }
-.toast.stamp {
-  background: var(--rust); border-color: var(--rust);
-  transform: translate(-50%, 12px) rotate(-2deg);
-}
-.toast.stamp.show { transform: translate(-50%, 0) rotate(-2deg); }
 .toast-undo-btn {
   background: var(--paper); color: var(--ink);
   border: 1px solid var(--paper); padding: 3px 10px 2px;
@@ -2540,8 +2535,6 @@ select.input {
     width: auto; max-width: none;
   }
   .toast.show { transform: none; }
-  .toast.stamp { transform: rotate(-2deg); }
-  .toast.stamp.show { transform: rotate(-2deg); }
 }
 
 /* ---- Shared read-only quote (#quote= link) ---- */

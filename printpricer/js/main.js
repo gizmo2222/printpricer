@@ -1,21 +1,21 @@
 // Entry point: wire everything up after the DOM is ready.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=53';
-import { saveSettings, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=53';
-import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=53';
-import { recalc, loadSettingsToForm, initStickyTotal } from './calc.js?v=53';
-import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=53';
-import { renderSpools, initSpoolsUI } from './spools.js?v=53';
-import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=53';
-import { renderHistory, initArchive } from './archive.js?v=53';
-import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=53';
-import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=53';
-import { startAuthListener, logActivity } from './firebase.js?v=53';
-import { parseGcode, parse3mf, parseStl } from './parser.js?v=53';
-import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile } from './utils.js?v=53';
-import { initOnboarding } from './onboarding.js?v=53';
-import { initHelp } from './help.js?v=53';
-import { initSharedQuote } from './share.js?v=53';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=54';
+import { saveSettings, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=54';
+import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=54';
+import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=54';
+import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=54';
+import { renderSpools, initSpoolsUI } from './spools.js?v=54';
+import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=54';
+import { renderHistory, initArchive } from './archive.js?v=54';
+import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=54';
+import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=54';
+import { startAuthListener, logActivity } from './firebase.js?v=54';
+import { parseGcode, parse3mf, parseStl } from './parser.js?v=54';
+import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile } from './utils.js?v=54';
+import { initOnboarding } from './onboarding.js?v=54';
+import { initHelp } from './help.js?v=54';
+import { initSharedQuote } from './share.js?v=54';
 
 // ---- title-block date ----
 (function setDate() {
@@ -406,11 +406,9 @@ photoRow?.addEventListener('drop', e => {
   if (!cell || dragFromIdx === null) return;
   const toIdx = +cell.dataset.i;
   if (toIdx === dragFromIdx) return;
-  if (!Array.isArray(addons.photos)) return;
-  const [moved] = addons.photos.splice(dragFromIdx, 1);
-  addons.photos.splice(toIdx, 0, moved);
+  const fromIdx = dragFromIdx;
   dragFromIdx = null;
-  renderPhotos();
+  movePhoto(fromIdx, toIdx);
 });
 
 // Initial render so the "+ ADD PHOTO" cell is visible on first paint.
@@ -556,9 +554,7 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && (e.key === 'p' || e.key === 'P')) {
     const onEstimate = activePane() === 'calc';
     if (onEstimate) {
-      const totalText = document.getElementById('bd-total')?.textContent || '$0.00';
-      const total = parseFloat(totalText.replace(/[^0-9.\-]/g, '')) || 0;
-      if (total > 0) {
+      if (displayedTotal() > 0) {
         e.preventDefault();
         printEstimate();
         return;

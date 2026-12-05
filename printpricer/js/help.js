@@ -20,7 +20,7 @@ export function initHelp() {
   };
   // Bind every help affordance (top button next to the layer tabs is the
   // primary; older footer button stays supported if present).
-  document.querySelectorAll('#help-btn-top, #help-btn').forEach(b => {
+  document.querySelectorAll('#help-btn-top').forEach(b => {
     b.addEventListener('click', open);
   });
   close.addEventListener('click', shut);

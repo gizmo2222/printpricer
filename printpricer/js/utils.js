@@ -44,8 +44,8 @@ export function safeImageSrc(src) {
 }
 
 export function formatHours(h) {
-  const total = Math.round(h * 60);
-  return `${Math.floor(total / 60)}h ${total % 60}m`;
+  const { hrs, mins } = splitHours(h);
+  return `${hrs}h ${mins}m`;
 }
 
 // Parse "1d 2h 3m 4s" or "1:23:45" → hours.

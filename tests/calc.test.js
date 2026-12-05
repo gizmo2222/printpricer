@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { el } from './helpers/env.js';
 import { resetApp, setPrinters } from './helpers/reset.js';
 import { settings, filaments, addons } from '../printpricer/js/state.js';
-import { recalc, computeCost, computeFees, breakEvenPrice } from '../printpricer/js/calc.js';
+import { recalc, computeCost, computeFees, breakEvenPrice, displayedTotal } from '../printpricer/js/calc.js';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 const text = (id) => el(id).textContent;
@@ -432,5 +432,16 @@ describe('recalc: profit per print hour and break-even (B11)', () => {
     recalc();
     assert.equal(text('bd-breakeven'), '—');
     assert.equal(breakEvenPrice(10), Infinity);
+  });
+});
+
+describe('displayedTotal (B31)', () => {
+  it('reads #bd-total as a number, 0 when blank or unreadable', () => {
+    el('bd-total').textContent = '$1,234.50';
+    assert.equal(displayedTotal(), 1234.5);
+    el('bd-total').textContent = '';
+    assert.equal(displayedTotal(), 0);
+    el('bd-total').textContent = '—';
+    assert.equal(displayedTotal(), 0);
   });
 });
