@@ -108,3 +108,11 @@ after first paint, and make every module that reads `fb` tolerate "not loaded ye
 until ready). Local-only users stop waiting on the SDK. Step 2 (M): move the CDN imports from 10.13.0 to
 13.x, fix any API changes in `firebase.js` and `tests/stubs/firebase.js`, rerun `npm test`, `npm run
 test:rules` and a manual two-browser sync check (sign in, create group, join, edit, leave).
+
+## Orchestrator hand-off (2026-12-04)
+
+The first orchestrator session stopped at its context budget. State at 3cf6504:
+- Every unblocked row up to B32 is done and deployed (cache-bust v55, 825 tests). B30 and B34 were skipped by decision.
+- Last todo row: B33. Start it with `/backlog work`.
+- B3 is still pending: `firebase login:list` shows the account, but its credentials have expired. Nick runs `firebase login --reauth`, then the next orchestrator runs `firebase deploy --only firestore:rules --project printpricer`, marks B3 done and sets B4, B5, B7, B14, B15, B21 and B22 to todo. B8 needs its own rules change and a second deploy before its client merges.
+- At the end: check https://metacrystal.com/printpricer/ and decide whether a release is worth running.
