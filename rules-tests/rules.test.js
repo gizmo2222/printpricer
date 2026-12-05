@@ -319,7 +319,7 @@ describe('groups/{gid}/archive', () => {
     await ok(setDoc(gref(db, 'archive/n'), ARCH)); await ok(deleteDoc(gref(db, 'archive/a')));
   });
   it('only owner can update', async () => {
-    await no(updateDoc(gref(who.member(), 'archive/a'), ARCH));
+    await no(updateDoc(gref(who.member(), 'archive/a'), { ...ARCH, name: 'Other' }));
     await ok(updateDoc(gref(who.owner(), 'archive/a'), ARCH));
   });
   it('non-member denied get/list/create/update/delete', async () => {
@@ -700,4 +700,36 @@ describe('backlog B1 optional fields', () => {
     for (const b of spool) await no(setDoc(gref(m, 'spools/n'), { ...SPOOL, ...b }));
   });
   it('archive update stays owner-only with the new fields', () => no(updateDoc(gref(who.member(), 'archive/a'), { ...ARCH, ...X.archive })));
+});
+
+// B8: quote status on archive entries. Members may change only `status`.
+describe('backlog B8 archive status', () => {
+  const STATUSES = ['draft', 'sent', 'accepted', 'printed', 'paid'];
+  it('accepts every status on create and as a member status-only update', async () => {
+    for (const status of STATUSES) {
+      await ok(setDoc(gref(who.member(), 'archive/s' + status), { ...ARCH, status }));
+      await ok(updateDoc(gref(who.member(), 'archive/a'), { status }));
+    }
+  });
+  it('rejects an unknown or non-string status', async () => {
+    for (const status of ['Draft', 'lost', '', 3, null, ['paid']]) {
+      await no(setDoc(gref(who.member(), 'archive/n'), { ...ARCH, status }));
+      await no(updateDoc(gref(who.owner(), 'archive/a'), { status }));
+      await no(updateDoc(gref(who.member(), 'archive/a'), { status }));
+    }
+  });
+  it('member cannot change any other field alongside status', async () => {
+    await no(updateDoc(gref(who.member(), 'archive/a'), { status: 'paid', name: 'Changed' }));
+    await no(updateDoc(gref(who.member(), 'archive/a'), { status: 'paid', customerName: 'Eve' }));
+    await no(updateDoc(gref(who.member(), 'archive/a'), { name: 'Changed' }));
+  });
+  it('owner may change status with other fields; members may clear it', async () => {
+    await ok(updateDoc(gref(who.owner(), 'archive/a'), { status: 'sent', name: 'Renamed' }));
+    await ok(updateDoc(gref(who.member(), 'archive/a'), { status: deleteField() }));
+  });
+  it('outsiders cannot change status', async () => {
+    for (const db of [who.outsider(), who.anonMember(), who.unauth()]) {
+      await no(updateDoc(gref(db, 'archive/a'), { status: 'paid' }));
+    }
+  });
 });
