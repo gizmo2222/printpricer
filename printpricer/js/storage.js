@@ -7,9 +7,9 @@
 import {
   SETTINGS_KEY, HISTORY_KEY, SPOOLS_KEY, PRINTERS_KEY, PRODUCTS_KEY, ACTIVE_PRINTER_KEY,
   settings, defaultSettings, state, isInCloudMode,
-} from './state.js?v=54';
-import { updateSyncIndicator, toast } from './ui.js?v=54';
-import { fb } from './firebase.js?v=54';
+} from './state.js?v=55';
+import { updateSyncIndicator, toast } from './ui.js?v=55';
+import { fb } from './firebase.js?v=55';
 
 // ---------- read helpers ----------
 

@@ -2567,3 +2567,33 @@ body.is-shared-quote .shared-quote { display: block; max-width: 760px; margin: 0
   .shared-quote-bar { display: none; }
   .shared-quote-sheet { border: 0; padding: 0; }
 }
+
+/* ---- B32: the former inline style= attributes of index.html ----
+   Kept last so they win over earlier rules of equal weight, as the inline styles did.
+   display:none stays inline where a module toggles el.style.display. */
+.mt-8  { margin-top: 8px; }
+.mt-14 { margin-top: 14px; }
+.mt-16 { margin-top: 16px; }
+.mt-18 { margin-top: 18px; }
+.mt-s3 { margin-top: var(--space-3); }
+.mt-s4 { margin-top: var(--space-4); }
+.ml-auto { margin-left: auto; }
+.rule-top { padding-top: 14px; border-top: 1px dotted var(--ink-faint); }
+.c-rust, .breakdown-row .c-rust { color: var(--rust); }
+.c-moss, .breakdown-row .c-moss, .breakdown-row.subtotal .c-moss { color: var(--moss); }
+.fs-md  { font-size: var(--text-md); }
+.breakdown-row.subtotal-net { border-color: var(--moss); margin-top: 0; padding-top: var(--space-3); }
+.em-quiet { font-style: normal; color: var(--ink-faint); font-weight: 500; }
+.formula-prose { font-family: var(--sans); font-size: 13px; line-height: 1.65; }
+.note-11, .note-12, .note-13, .note-sm, .note-xs { font-family: var(--sans); }
+.note-11 { font-size: 11px; color: var(--ink-faint); margin-top: 8px; line-height: 1.5; }
+.note-12 { font-size: 12px; color: var(--ink-mid); line-height: 1.5; margin-bottom: 12px; }
+.note-13 { font-size: 13px; color: var(--ink-mid); line-height: 1.55; margin-bottom: 14px; }
+.note-sm { font-size: var(--text-sm); color: var(--ink-mid); line-height: 1.55; margin-bottom: var(--space-4); }
+.note-xs { font-size: var(--text-xs); color: var(--ink-faint); line-height: 1.5; margin-bottom: var(--space-3); }
+.mini-head {
+  font-family: var(--condensed); font-size: 10px; font-weight: 600; letter-spacing: 1.6px;
+  text-transform: uppercase; color: var(--ink-faint); margin-bottom: 6px;
+}
+.mini-head-blue { font-weight: 700; letter-spacing: 1.8px; color: var(--blueprint); margin-bottom: 4px; }
+.code-input, .field input.code-input { text-transform: uppercase; letter-spacing: 3px; font-family: var(--mono); font-weight: 600; }
