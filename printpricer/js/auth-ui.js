@@ -1,9 +1,9 @@
 // Account pill, sign-in modal, and the group section inside the Defaults pane.
 
-import { CLOUD_ENABLED, state } from './state.js?v=52';
-import { toast, trapFocus, focusFirstIn, friendlyError } from './ui.js?v=52';
-import { loadSpools, loadPrinters, loadProducts, loadHistory } from './storage.js?v=52';
-import { doSignIn, doSignUp, doSignOut, createGroup, joinGroupByCode, leaveGroup, rotateJoinCode, cloudLoadFailed, isFirebaseLoading } from './firebase.js?v=52';
+import { CLOUD_ENABLED, state } from './state.js?v=53';
+import { toast, trapFocus, focusFirstIn, friendlyError } from './ui.js?v=53';
+import { loadSpools, loadPrinters, loadProducts, loadHistory } from './storage.js?v=53';
+import { doSignIn, doSignUp, doSignOut, createGroup, joinGroupByCode, leaveGroup, rotateJoinCode, cloudLoadFailed, isFirebaseLoading } from './firebase.js?v=53';
 
 let sdkWaitDisabled = false;
 export function updateAccountUI() {
@@ -64,6 +64,11 @@ export function updateAccountUI() {
   }
 }
 
+// Codes from before the 8-character format look like ABC-DEF.
+export function isLegacyJoinCode(code) {
+  return String(code || '').replace(/[^A-Za-z0-9]/g, '').length === 6;
+}
+
 export function renderGroupSection() {
   const loggedOut = document.getElementById('group-content-loggedout');
   const loggedIn = document.getElementById('group-content-loggedin');
@@ -99,8 +104,11 @@ export function renderGroupSection() {
     noGroup.style.display = 'none';
     inGroup.style.display = '';
     document.getElementById('group-code-display').textContent = state.groupDoc.joinCode || '——';
-    document.getElementById('btn-rotate-code').style.display =
-      state.groupDoc.ownerUid === state.user.uid ? '' : 'none';
+    const isOwner = state.groupDoc.ownerUid === state.user.uid;
+    document.getElementById('btn-rotate-code').style.display = isOwner ? '' : 'none';
+    // B29: legacy 6-character codes stay valid; nudge the owner to rotate.
+    document.getElementById('group-code-legacy').style.display =
+      isOwner && isLegacyJoinCode(state.groupDoc.joinCode) ? '' : 'none';
     const list = document.getElementById('group-member-list');
     list.innerHTML = '';
     state.members.forEach(m => {

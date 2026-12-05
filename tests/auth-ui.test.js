@@ -4,7 +4,7 @@ import { resetApp } from './helpers/reset.js';
 import { el, fire } from './helpers/env.js';
 import { state, SPOOLS_KEY, PRINTERS_KEY, PRODUCTS_KEY, HISTORY_KEY } from '../printpricer/js/state.js';
 import { fb, loadFirebase } from '../printpricer/js/firebase.js';
-import { updateAccountUI, renderGroupSection, initAuthUI } from '../printpricer/js/auth-ui.js';
+import { updateAccountUI, renderGroupSection, initAuthUI, isLegacyJoinCode } from '../printpricer/js/auth-ui.js';
 
 // firebase.js loads the SDK lazily (B23); load it so `fb` is set.
 await loadFirebase();
@@ -183,6 +183,34 @@ describe('renderGroupSection', () => {
     renderGroupSection();
     assert.equal(el('btn-rotate-code').style.display, '');
     assert.match(el('block-detail-account').innerHTML, /^GROUP · 1 MEMBER<span/);
+  });
+
+  it('B29: owner with a legacy 6-character code sees the rotate hint', () => {
+    state.user = OWNER; state.groupId = 'g1';
+    state.groupDoc = { name: 'Old', joinCode: 'ABC-DEF', ownerUid: 'u1' };
+    state.members = [];
+    renderGroupSection();
+    assert.equal(el('group-code-legacy').style.display, '');
+  });
+
+  it('B29: no hint for an 8-character code, nor for a member with a legacy code', () => {
+    state.user = OWNER; state.groupId = 'g1';
+    state.groupDoc = { name: 'New', joinCode: 'ABCD-EFGH', ownerUid: 'u1' };
+    state.members = [];
+    renderGroupSection();
+    assert.equal(el('group-code-legacy').style.display, 'none');
+    state.user = { uid: 'u2', isAnonymous: false, email: 'm@x.io' };
+    state.groupDoc = { name: 'Old', joinCode: 'ABC-DEF', ownerUid: 'u1' };
+    renderGroupSection();
+    assert.equal(el('group-code-legacy').style.display, 'none');
+  });
+
+  it('B29: isLegacyJoinCode counts letters and digits only', () => {
+    assert.equal(isLegacyJoinCode('ABC-DEF'), true);
+    assert.equal(isLegacyJoinCode('abcdef'), true);
+    assert.equal(isLegacyJoinCode('ABCD-EFGH'), false);
+    assert.equal(isLegacyJoinCode(undefined), false);
+    assert.equal(isLegacyJoinCode(''), false);
   });
 
   it('zero members reads "0 MEMBERS" (plural)', () => {
