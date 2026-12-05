@@ -14,6 +14,7 @@ export function resetApp() {
   Object.assign(addons, {
     laborMinutes: '', packagingCost: '', shippingCost: '',
     bom: [], notes: '', sellPrice: '', photos: [],
+    customerName: '', customerContact: '',
   });
   state.user = null;
   state.groupId = null;

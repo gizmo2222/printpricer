@@ -1,15 +1,15 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
-import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=56';
-import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=56';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol } from './utils.js?v=56';
-import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=56';
-import { markOnboardingComplete } from './onboarding.js?v=56';
-import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=56';
-import { recalc } from './calc.js?v=56';
-import { logActivity } from './firebase.js?v=56';
-import { clearEditingMode } from './products.js?v=56';
-import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=56';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=57';
+import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=57';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol } from './utils.js?v=57';
+import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=57';
+import { markOnboardingComplete } from './onboarding.js?v=57';
+import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=57';
+import { recalc } from './calc.js?v=57';
+import { logActivity } from './firebase.js?v=57';
+import { clearEditingMode } from './products.js?v=57';
+import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=57';
 
 let lastStampAt = 0; // double-tap guard: taps within STAMP_DEBOUNCE_MS of the last stamp are ignored
 let lastEntryId = 0; // keeps archive ids unique even within one millisecond
@@ -288,6 +288,10 @@ export function applyEntryToSheet(e) {
   if (notesEl) notesEl.value = addons.notes;
   const targetEl = document.getElementById('print-target-price');
   if (targetEl) targetEl.value = addons.sellPrice;
+  addons.customerName    = e.customerName    ? String(e.customerName)    : '';
+  addons.customerContact = e.customerContact ? String(e.customerContact) : '';
+  document.getElementById('customer-name').value    = addons.customerName;
+  document.getElementById('customer-contact').value = addons.customerContact;
   renderFilaments();
   document.dispatchEvent(new CustomEvent('bom:render'));
   document.dispatchEvent(new CustomEvent('photo:render'));
@@ -339,6 +343,10 @@ export function initArchive() {
     addons.shippingCost  = '';
     addons.notes     = '';
     addons.sellPrice = '';
+    addons.customerName    = '';
+    addons.customerContact = '';
+    document.getElementById('customer-name').value = '';
+    document.getElementById('customer-contact').value = '';
     addons.photos    = [];
     addons.bom = [];
     setFilaments([newFilament()]);
@@ -443,6 +451,11 @@ async function stampAndArchive() {
       vatPct: result.vatPct || 0,
       currencySymbol: getCurrencySymbol(),
     };
+    // B5: the customer goes on the printed quote; stored only when given.
+    const customerName = String(addons.customerName || '').trim().slice(0, 200);
+    const customerContact = String(addons.customerContact || '').trim().slice(0, 500);
+    if (customerName) entry.customerName = customerName;
+    if (customerContact) entry.customerContact = customerContact;
 
     if (isInCloudMode()) {
       const bytes = new Blob([JSON.stringify(entry)]).size;
@@ -532,6 +545,8 @@ export function exportArchiveCsv() {
   const rows = h.map(e => ({
     date: localYmd(new Date(e.date)),
     name: e.name,
+    customer: e.customerName || '',
+    customer_contact: e.customerContact || '',
     notes: e.addons?.notes || '',
     printer: e.printerName || '',
     hours: num(e.hours).toFixed(3),
@@ -560,7 +575,7 @@ export function exportArchiveCsv() {
   const cols = ['date','name','notes','printer','hours','grams','filaments',
     'filament_cost','electricity_cost','machine_time','labor','packaging','bom_cost','bom_items','shipping',
     'subtotal','failure_markup','margin','total','vat_pct','vat','total_incl_vat','currency',
-    'target_price','marketplace_fees','net'];
+    'target_price','marketplace_fees','net','customer','customer_contact'];
   const csv = toCsv(rows, cols);
   const filename = `printpricer-archive-${localYmd(new Date())}.csv`;
   downloadFile(filename, csv, 'text/csv;charset=utf-8');
@@ -577,7 +592,7 @@ export function printQuote(id) {
   // clean quote, not your internal margin math. The settings snapshot on
   // the entry is read from when available; fall back to current settings
   // (this matters when looking at an old archive after editing biz info).
-  const payload = quotePayload(e);
+  const payload = quotePayload(e, { customer: true });
 
   openPrintSheet(printShell({ title: `Quote · ${payload.name}`, css: `
   h1 { font-size: 26px; letter-spacing: 1px; margin-bottom: 4px; }
@@ -589,6 +604,10 @@ export function printQuote(id) {
   .totals tr td:last-child { text-align: right; }
   .total-row { font-size: 20px; font-weight: 700; border-top: 2px solid #16202d; }
   .meta { font-size: 12px; color: #6a7585; margin-top: 32px; }
+  .quote-label { font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; color: #6a7585; margin-bottom: 4px; }
+  .quote-to { margin: 0 0 18px; line-height: 1.5; }
+  .quote-to-name { font-weight: 700; }
+  .quote-terms { margin-top: 24px; font-size: 13px; line-height: 1.5; }
   @media print { body { margin: 12mm; } }
 `, body: quoteBodyHtml(payload) }));
 }

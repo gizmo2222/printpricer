@@ -43,7 +43,7 @@ describe('quotePayload', () => {
   it('holds customer-facing keys only', () => {
     const p = quotePayload(entry());
     assert.deepEqual(Object.keys(p).sort(),
-      ['biz', 'cur', 'date', 'filaments', 'goods', 'grams', 'hours', 'name', 'no', 'printer', 'shipping', 'total', 'v', 'vat', 'vatPct']);
+      ['biz', 'cur', 'date', 'filaments', 'goods', 'grams', 'hours', 'name', 'no', 'printer', 'shipping', 'terms', 'total', 'v', 'valid', 'vat', 'vatPct']);
     assert.deepEqual(Object.keys(p.biz).sort(), ['email', 'name', 'notes']);
     assert.deepEqual(Object.keys(p.filaments[0]).sort(), ['grams', 'name']);
     assert.equal(p.no, '123456');

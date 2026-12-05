@@ -4,10 +4,10 @@
 //   - sticky total bar visibility
 //   - earned block-detail callouts on Estimate sheet headers
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=56';
-import { getActivePrinter } from './storage.js?v=56';
-import { num, fmt, formatHours, escapeHtml, setCurrencySymbol, getCurrencySymbol } from './utils.js?v=56';
-import { activePane } from './ui.js?v=56';
+import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=57';
+import { getActivePrinter } from './storage.js?v=57';
+import { num, fmt, formatHours, escapeHtml, setCurrencySymbol, getCurrencySymbol } from './utils.js?v=57';
+import { activePane } from './ui.js?v=57';
 
 // Set the symbol before any module renders money.
 setCurrencySymbol(settings.currencySymbol);
@@ -347,6 +347,8 @@ export function loadSettingsToForm() {
   document.getElementById('s-biz-name').value      = settings.businessName || '';
   document.getElementById('s-biz-email').value     = settings.businessEmail || '';
   document.getElementById('s-biz-notes').value     = settings.businessNotes || '';
+  document.getElementById('s-quote-valid').value   = settings.quoteValidDays ?? '';
+  document.getElementById('s-pay-terms').value     = settings.paymentTerms || '';
   // Toggle visibility of the custom marketplace inputs
   document.getElementById('marketplace-custom').style.display =
     settings.marketplacePreset === 'custom' ? '' : 'none';

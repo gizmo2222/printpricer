@@ -1,21 +1,21 @@
 // Entry point: wire everything up after the DOM is ready.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=56';
-import { saveSettings, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=56';
-import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=56';
-import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=56';
-import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=56';
-import { renderSpools, initSpoolsUI } from './spools.js?v=56';
-import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=56';
-import { renderHistory, initArchive } from './archive.js?v=56';
-import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=56';
-import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=56';
-import { startAuthListener, logActivity } from './firebase.js?v=56';
-import { parseGcode, parse3mf, parseStl } from './parser.js?v=56';
-import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol } from './utils.js?v=56';
-import { initOnboarding } from './onboarding.js?v=56';
-import { initHelp } from './help.js?v=56';
-import { initSharedQuote } from './share.js?v=56';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=57';
+import { saveSettings, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=57';
+import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=57';
+import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=57';
+import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=57';
+import { renderSpools, initSpoolsUI } from './spools.js?v=57';
+import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=57';
+import { renderHistory, initArchive } from './archive.js?v=57';
+import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=57';
+import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=57';
+import { startAuthListener, logActivity } from './firebase.js?v=57';
+import { parseGcode, parse3mf, parseStl } from './parser.js?v=57';
+import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol } from './utils.js?v=57';
+import { initOnboarding } from './onboarding.js?v=57';
+import { initHelp } from './help.js?v=57';
+import { initSharedQuote } from './share.js?v=57';
 
 // ---- title-block date ----
 (function setDate() {
@@ -146,6 +146,8 @@ document.getElementById('save-settings').addEventListener('click', () => {
     businessNotes: document.getElementById('s-biz-notes').value,
     vatPct:        document.getElementById('s-vat').value,
     currencySymbol: currencyInput(document.getElementById('s-currency').value),
+    quoteValidDays: document.getElementById('s-quote-valid').value,
+    paymentTerms:   document.getElementById('s-pay-terms').value.slice(0, 1000),
   });
   loadSettingsToForm();
   saveSettings();
@@ -230,6 +232,12 @@ document.getElementById('print-notes')?.addEventListener('input', e => {
 document.getElementById('print-target-price')?.addEventListener('input', e => {
   addons.sellPrice = e.target.value; recalc();
 });
+document.getElementById('customer-name').addEventListener('input', e => {
+  addons.customerName = e.target.value;
+});
+document.getElementById('customer-contact').addEventListener('input', e => {
+  addons.customerContact = e.target.value;
+});
 
 // ---- estimate sheet photos (multiple) ----
 //
@@ -295,7 +303,8 @@ function maybeExpandDetails() {
   const hasPhotos = Array.isArray(addons.photos) && addons.photos.length > 0;
   const hasNotes  = (addons.notes || '').trim().length > 0;
   const hasTarget = (+addons.sellPrice || 0) > 0;
-  if (hasPhotos || hasNotes || hasTarget) expandDetails();
+  const hasCustomer = !!(String(addons.customerName || '').trim() || String(addons.customerContact || '').trim());
+  if (hasPhotos || hasNotes || hasTarget || hasCustomer) expandDetails();
   else                                    collapseDetails();
 }
 detailsToggle?.addEventListener('click', expandDetails);
