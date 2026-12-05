@@ -47,6 +47,7 @@ Takes the inputs that determine the real cost of a 3D print and gives you a quot
 - **Profit margin** — % added on top of subtotal plus failure.
 - **Shipping** — added to the price after margin.
 - **Marketplace fees** — listing fee + transaction % + payment % + flat payment fee, taken off the price to show what you net.
+- **Quantity** — units in the order. Filament, electricity, machine time, packaging and hardware count per unit; labour and shipping are setup costs counted once. The breakdown shows the per-unit price, and saved quotes carry a 1 / 5 / 10 / 25 price-break table.
 
 The full formula is on the **05 Defaults** tab and in the help (?) panel.
 

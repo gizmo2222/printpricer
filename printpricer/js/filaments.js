@@ -2,11 +2,11 @@
 // Supports linking to a saved Spool (auto-fills $/kg, shows color swatch),
 // undoable row delete, and is the input source for cost calculation.
 
-import { settings, filaments, LOW_STOCK_THRESHOLD } from './state.js?v=57';
-import { loadSpools } from './storage.js?v=57';
-import { escapeHtml, num, safeColor, fmt } from './utils.js?v=57';
-import { recalc } from './calc.js?v=57';
-import { toastWithUndo, openPicker } from './ui.js?v=57';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD } from './state.js?v=58';
+import { loadSpools } from './storage.js?v=58';
+import { escapeHtml, num, safeColor, fmt } from './utils.js?v=58';
+import { recalc, clampQuantity } from './calc.js?v=58';
+import { toastWithUndo, openPicker } from './ui.js?v=58';
 
 export function newFilament() {
   return {
@@ -38,9 +38,10 @@ function findSpoolByName(name) {
 // Returns [{spool, need, have, short}] for each spool the rows would overdraw.
 export function spoolShortfalls(spools = loadSpools()) {
   const need = new Map();
+  const qty = clampQuantity(addons.quantity); // B7: the order prints every unit
   filaments.forEach(f => {
     if (!f.spoolId) return;
-    need.set(f.spoolId, (need.get(f.spoolId) || 0) + Math.max(0, num(f.grams)));
+    need.set(f.spoolId, (need.get(f.spoolId) || 0) + Math.max(0, num(f.grams)) * qty);
   });
   const out = [];
   need.forEach((n, id) => {

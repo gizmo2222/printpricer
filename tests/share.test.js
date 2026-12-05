@@ -198,3 +198,62 @@ describe('initSharedQuote', () => {
     assert.equal(el('toast').textContent, '');
   });
 });
+
+describe('quantity and price breaks (B7)', () => {
+  const breaks = [
+    { qty: 1, unitGross: 30, gross: 30 },
+    { qty: 5, unitGross: 22.5, gross: 112.5 },
+    { qty: 10, unitGross: 20, gross: 200 },
+    { qty: 25, unitGross: 18.4, gross: 460 },
+  ];
+
+  it('payload carries qty above 1 and the stamped breaks; old entries add neither', () => {
+    const p = quotePayload(entry({ quantity: 5, breakdown: { total: 112.5, gross: 112.5, shipping: 5, breaks } }));
+    assert.equal(p.qty, 5);
+    assert.deepEqual(p.breaks, breaks);
+    const one = quotePayload(entry({ quantity: 1 }));
+    assert.equal('qty' in one, false);
+    assert.equal('breaks' in one, false);
+  });
+
+  it('round-trips through a link', () => {
+    const p = quotePayload(entry({ quantity: 10, breakdown: { total: 200, shipping: 0, breaks } }));
+    const d = decodeQuote(encodeQuote(p));
+    assert.equal(d.qty, 10);
+    assert.deepEqual(d.breaks, breaks);
+  });
+
+  it('drops malformed qty and break rows from untrusted links, max 8 rows', () => {
+    const base = decodeQuote(encodeQuote(quotePayload(entry())));
+    const bad = [
+      { qty: 'x', unitGross: 1, gross: 1 }, { qty: 2.5, unitGross: 1, gross: 1 }, { qty: 0, unitGross: 1, gross: 1 },
+      { qty: 3, unitGross: -1, gross: 1 }, { qty: 3, unitGross: '1', gross: 1 }, { qty: 3, unitGross: 1, gross: null },
+      null, 'row', [1, 2, 3], { qty: 4, unitGross: 2, gross: 8, extra: '<script>' },
+    ];
+    const d = decodeQuote(b64url({ ...base, qty: '<img>', breaks: bad }));
+    assert.equal('qty' in d, false);
+    assert.deepEqual(d.breaks, [{ qty: 4, unitGross: 2, gross: 8 }]);
+    const many = Array.from({ length: 20 }, (_, i) => ({ qty: i + 1, unitGross: 1, gross: i + 1 }));
+    assert.equal(decodeQuote(b64url({ ...base, breaks: many })).breaks.length, 8);
+    assert.equal('breaks' in decodeQuote(b64url({ ...base, breaks: 'nope' })), false);
+    assert.equal('qty' in decodeQuote(b64url({ ...base, qty: 1 })), false);
+    assert.equal(decodeQuote(b64url({ ...base, qty: 3 })).qty, 3);
+  });
+
+  it('renders the quantity line and the break table in the quote currency', () => {
+    const p = decodeQuote(encodeQuote(quotePayload(entry({ currencySymbol: '€', quantity: 5,
+      breakdown: { total: 112.5, gross: 112.5, shipping: 0, breaks } }))));
+    const html = quoteBodyHtml(p);
+    assert.match(html, /Quantity 5, €22\.50 per unit/);
+    assert.match(html, /Quantity pricing/);
+    assert.match(html, /<td>25<\/td><td[^>]*>€18\.40<\/td><td[^>]*>€460\.00<\/td>/);
+    assert.ok(!html.includes('$'));
+  });
+
+  it('leaves an old entry without the quantity bits', () => {
+    const html = quoteBodyHtml(quotePayload(entry()));
+    assert.ok(!html.includes('Quantity'));
+    assert.ok(!html.includes('quote-breaks'));
+    assert.match(html, /class="totals">[\s\S]*?<\/table>\n\n/);
+  });
+});

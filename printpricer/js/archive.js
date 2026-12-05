@@ -1,15 +1,15 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
-import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=57';
-import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=57';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol } from './utils.js?v=57';
-import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=57';
-import { markOnboardingComplete } from './onboarding.js?v=57';
-import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=57';
-import { recalc } from './calc.js?v=57';
-import { logActivity } from './firebase.js?v=57';
-import { clearEditingMode } from './products.js?v=57';
-import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=57';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=58';
+import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=58';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol } from './utils.js?v=58';
+import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=58';
+import { markOnboardingComplete } from './onboarding.js?v=58';
+import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=58';
+import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=58';
+import { logActivity } from './firebase.js?v=58';
+import { clearEditingMode } from './products.js?v=58';
+import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=58';
 
 let lastStampAt = 0; // double-tap guard: taps within STAMP_DEBOUNCE_MS of the last stamp are ignored
 let lastEntryId = 0; // keeps archive ids unique even within one millisecond
@@ -81,7 +81,7 @@ export function summarizeArchive(entries, { months = 12, now = new Date() } = {}
     if (isNaN(d.getTime())) continue;
     const row = byYm.get(localYm(d));
     if (!row) continue;
-    const hours = num(e.hours);
+    const hours = num(e.hours) * clampQuantity(e.quantity); // B7: e.hours is per unit
     const kwh = entryKwh(e);
     row.quotes += 1;
     row.revenue += num(e.breakdown?.total);
@@ -290,6 +290,8 @@ export function applyEntryToSheet(e) {
   if (targetEl) targetEl.value = addons.sellPrice;
   addons.customerName    = e.customerName    ? String(e.customerName)    : '';
   addons.customerContact = e.customerContact ? String(e.customerContact) : '';
+  addons.quantity = clampQuantity(e.quantity);
+  document.getElementById('quantity').value = addons.quantity;
   document.getElementById('customer-name').value    = addons.customerName;
   document.getElementById('customer-contact').value = addons.customerContact;
   renderFilaments();
@@ -345,6 +347,8 @@ export function initArchive() {
     addons.sellPrice = '';
     addons.customerName    = '';
     addons.customerContact = '';
+    addons.quantity = 1;
+    document.getElementById('quantity').value = 1;
     document.getElementById('customer-name').value = '';
     document.getElementById('customer-contact').value = '';
     addons.photos    = [];
@@ -388,6 +392,9 @@ async function stampAndArchive() {
   btn.classList.add('busy');
   try {
     const result = recalc();
+    // B7: the same sheet inputs, for the quantity, unit price and break table.
+    const inputs = sheetInputs();
+    const order = computeCost(inputs);
     if (result.total <= 0) {
       toast(`Nothing to stamp yet: the price is ${fmt(0)}. Add print time, filament grams and $/kg, or set rates in 05 Defaults.`, true);
       return;
@@ -446,6 +453,8 @@ async function stampAndArchive() {
         gross: result.gross,
         fees: result.feeAmt || 0,
         net: result.net,
+        unitGross: order.unitGross,
+        breaks: quantityBreaks(inputs),
       },
       settingsSnapshot: { ...settings },
       vatPct: result.vatPct || 0,
@@ -456,6 +465,8 @@ async function stampAndArchive() {
     const customerContact = String(addons.customerContact || '').trim().slice(0, 500);
     if (customerName) entry.customerName = customerName;
     if (customerContact) entry.customerContact = customerContact;
+    // B7: quantity only when more than one unit was priced.
+    if (order.quantity > 1) entry.quantity = order.quantity;
 
     if (isInCloudMode()) {
       const bytes = new Blob([JSON.stringify(entry)]).size;
@@ -484,7 +495,8 @@ async function stampAndArchive() {
       if (!f.spoolId) return;
       const spool = spools.find(s => s.id === f.spoolId);
       if (!spool) return;
-      const used = Math.max(0, num(f.grams));
+      // B7: the order prints every unit, so deduct grams × quantity.
+      const used = Math.max(0, num(f.grams)) * order.quantity;
       if (!touched.some(t => t.id === spool.id)) touched.push({ id: spool.id, before: spool.remainingGrams });
       const wasAbove = spool.remainingGrams >= LOW_STOCK_THRESHOLD;
       spool.remainingGrams = Math.max(0, +(spool.remainingGrams - used).toFixed(2));
@@ -571,11 +583,12 @@ export function exportArchiveCsv() {
     target_price: num(e.addons?.sellPrice).toFixed(2),
     marketplace_fees: num(e.breakdown?.fees).toFixed(2),
     net: num(e.breakdown?.net != null ? e.breakdown.net : e.breakdown?.total).toFixed(2),
+    quantity: clampQuantity(e.quantity),
   }));
   const cols = ['date','name','notes','printer','hours','grams','filaments',
     'filament_cost','electricity_cost','machine_time','labor','packaging','bom_cost','bom_items','shipping',
     'subtotal','failure_markup','margin','total','vat_pct','vat','total_incl_vat','currency',
-    'target_price','marketplace_fees','net','customer','customer_contact'];
+    'target_price','marketplace_fees','net','customer','customer_contact','quantity'];
   const csv = toCsv(rows, cols);
   const filename = `printpricer-archive-${localYmd(new Date())}.csv`;
   downloadFile(filename, csv, 'text/csv;charset=utf-8');

@@ -58,7 +58,8 @@ describe('state defaults', () => {
     assert.deepEqual(state.pending, { spools: 0, history: 0, printers: 0, products: 0, settings: 0 });
     assert.ok(Array.isArray(filaments));
     assert.deepEqual(Object.keys(addons).sort(),
-      ['bom', 'customerContact', 'customerName', 'laborMinutes', 'notes', 'packagingCost', 'photos', 'sellPrice', 'shippingCost']);
+      ['bom', 'customerContact', 'customerName', 'laborMinutes', 'notes', 'packagingCost', 'photos', 'quantity', 'sellPrice', 'shippingCost']);
+    assert.equal(addons.quantity, 1);
   });
 });
 

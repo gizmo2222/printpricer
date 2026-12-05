@@ -406,6 +406,7 @@ body.first-load .pane.active .block:nth-child(4) { animation-delay: 0.22s; }
 .field input[type="text"] { font-family: var(--sans); }
 .input-row    { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-5); }
 .input-row-3  { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: var(--space-4); }
+.input-row.input-row-qty { grid-template-columns: 1fr 1fr 1fr; }
 .suffix-wrap { position: relative; }
 .suffix {
   position: absolute; right: 0; bottom: 7px;
@@ -2464,7 +2465,8 @@ select.input {
     grid-template-columns: 1fr 70px 70px 32px;
     gap: var(--space-3);
   }
-  .input-row    { grid-template-columns: 1fr; gap: var(--space-4); }
+  .input-row,
+  .input-row.input-row-qty { grid-template-columns: 1fr; gap: var(--space-4); }
   .input-row-3  { grid-template-columns: 1fr; gap: var(--space-3); }
   .layer {
     padding: var(--space-3) var(--space-2) var(--space-2);

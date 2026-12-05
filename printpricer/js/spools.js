@@ -3,12 +3,12 @@
 // Each spool keeps a refillHistory array of { date, grams, afterGrams, op }
 // (optional note) entries, one per refill, so consumption can be audited.
 
-import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=57';
-import { loadSpools, saveSpools, loadHistory } from './storage.js?v=57';
-import { escapeHtml, num, safeColor, fmt } from './utils.js?v=57';
-import { toast, toastWithUndo, friendlyError } from './ui.js?v=57';
-import { renderFilaments } from './filaments.js?v=57';
-import { logActivity } from './firebase.js?v=57';
+import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=58';
+import { loadSpools, saveSpools, loadHistory } from './storage.js?v=58';
+import { escapeHtml, num, safeColor, fmt } from './utils.js?v=58';
+import { toast, toastWithUndo, friendlyError } from './ui.js?v=58';
+import { renderFilaments } from './filaments.js?v=58';
+import { logActivity } from './firebase.js?v=58';
 
 /** Clamp raw spool form strings to non-negative numbers. */
 export function normalizeSpoolInput(f) {
@@ -259,9 +259,10 @@ export function forecastSpoolDays(spool) {
     const ts = entry.id || 0;
     if (ts < cutoff) return;
     earliest = Math.min(earliest, ts);
+    const qty = Math.max(1, Math.floor(+entry.quantity) || 1); // B7: grams are per unit
     (entry.filaments || []).forEach(f => {
       if (f.spoolId === spool.id) {
-        gramsForThisSpool += +f.grams || 0;
+        gramsForThisSpool += (+f.grams || 0) * qty;
       }
     });
   });

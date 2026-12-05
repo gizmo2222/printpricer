@@ -11,27 +11,27 @@
   <!-- Cache-buster query string is bumped on each meaningful release so
        browsers fetch the new module set instead of stale ES-module copies.
        Bump this when you ship CSS or JS changes. -->
-  <link rel="stylesheet" href="css/styles.css?v=57">
+  <link rel="stylesheet" href="css/styles.css?v=58">
   <!-- B26: fetch the whole module graph in parallel instead of import by import.
        Each href must carry the same ?v= as the imports or the module loads twice.
        The Firebase SDK is left out on purpose: it loads lazily after first paint. -->
-  <link rel="modulepreload" href="js/state.js?v=57">
-  <link rel="modulepreload" href="js/utils.js?v=57">
-  <link rel="modulepreload" href="js/ui.js?v=57">
-  <link rel="modulepreload" href="js/storage.js?v=57">
-  <link rel="modulepreload" href="js/calc.js?v=57">
-  <link rel="modulepreload" href="js/filaments.js?v=57">
-  <link rel="modulepreload" href="js/firebase.js?v=57">
-  <link rel="modulepreload" href="js/auth-ui.js?v=57">
-  <link rel="modulepreload" href="js/activity.js?v=57">
-  <link rel="modulepreload" href="js/spools.js?v=57">
-  <link rel="modulepreload" href="js/printers.js?v=57">
-  <link rel="modulepreload" href="js/products.js?v=57">
-  <link rel="modulepreload" href="js/archive.js?v=57">
-  <link rel="modulepreload" href="js/share.js?v=57">
-  <link rel="modulepreload" href="js/parser.js?v=57">
-  <link rel="modulepreload" href="js/onboarding.js?v=57">
-  <link rel="modulepreload" href="js/help.js?v=57">
+  <link rel="modulepreload" href="js/state.js?v=58">
+  <link rel="modulepreload" href="js/utils.js?v=58">
+  <link rel="modulepreload" href="js/ui.js?v=58">
+  <link rel="modulepreload" href="js/storage.js?v=58">
+  <link rel="modulepreload" href="js/calc.js?v=58">
+  <link rel="modulepreload" href="js/filaments.js?v=58">
+  <link rel="modulepreload" href="js/firebase.js?v=58">
+  <link rel="modulepreload" href="js/auth-ui.js?v=58">
+  <link rel="modulepreload" href="js/activity.js?v=58">
+  <link rel="modulepreload" href="js/spools.js?v=58">
+  <link rel="modulepreload" href="js/printers.js?v=58">
+  <link rel="modulepreload" href="js/products.js?v=58">
+  <link rel="modulepreload" href="js/archive.js?v=58">
+  <link rel="modulepreload" href="js/share.js?v=58">
+  <link rel="modulepreload" href="js/parser.js?v=58">
+  <link rel="modulepreload" href="js/onboarding.js?v=58">
+  <link rel="modulepreload" href="js/help.js?v=58">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js" defer integrity="sha512-/ICos1xr6gGjsbC2d7Z6D0hmKAnNbkCv5Pp803Q75xgHowbEcgI4CVOHMHUux/ZorCuod6dzuJOjfNoCKV0tRw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
@@ -156,7 +156,7 @@
             </div>
           </div>
         </div>
-        <div class="input-row">
+        <div class="input-row input-row-qty">
           <div class="field">
             <label for="time-h">Print time — hours</label>
             <input type="number" id="time-h" min="0" step="1" placeholder="0">
@@ -164,6 +164,10 @@
           <div class="field">
             <label for="time-m">Print time — minutes</label>
             <input type="number" id="time-m" min="0" max="59" step="1" placeholder="0">
+          </div>
+          <div class="field">
+            <label for="quantity" data-hint="Units in this order. Filament, power, machine time, packaging and hardware count per unit; labour and shipping count once.">Quantity</label>
+            <input type="number" id="quantity" min="1" step="1" value="1" inputmode="numeric">
           </div>
         </div>
       </section>
@@ -253,6 +257,9 @@
         <div class="breakdown mt-s3" id="bd-vat-lines" hidden>
           <div class="breakdown-row"><span class="label" id="bd-vat-label">VAT / sales tax (0%)</span><span class="leader"></span><span class="value" id="bd-vat">$0.00</span></div>
           <div class="breakdown-row subtotal"><span class="label">Price incl. VAT</span><span class="leader"></span><span class="value fs-md" id="bd-gross">$0.00</span></div>
+        </div>
+        <div class="breakdown mt-s3" id="bd-unit-row" hidden>
+          <div class="breakdown-row"><span class="label" id="bd-unit-label">Per unit (×1)</span><span class="leader"></span><span class="value" id="bd-unit">$0.00</span></div>
         </div>
         <div class="target-compare" id="target-compare" style="display:none">
           <span class="t-label">vs target</span>
@@ -922,6 +929,6 @@
 
   <datalist id="spool-list"></datalist>
 
-  <script type="module" src="js/main.js?v=57"></script>
+  <script type="module" src="js/main.js?v=58"></script>
 </body>
 </html>
