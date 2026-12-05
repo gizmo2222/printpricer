@@ -54,6 +54,9 @@ export const defaultSettings = {
   // used everywhere money is shown ('' reads as $).
   vatPct: '',
   currencySymbol: '',
+  // B5: printed quote. Blank valid days reads as 14; 0 drops the line.
+  quoteValidDays: '',
+  paymentTerms: '',
 };
 
 // ---- Material list (used by spool form) ----
@@ -155,6 +158,10 @@ export const addons = {
   bom: [],
   notes: '',
   sellPrice: '',
+  // B5: who the quote is for. Stored on the archive entry as customerName and
+  // customerContact (not in its addons), never on products or share links.
+  customerName: '',
+  customerContact: '',
   // Optional product photos — array of JPEG data URLs, each resized to
   // ~800px on the long edge. Saved with archive entries and product
   // templates. Backward compat: older entries may carry a single `photo`

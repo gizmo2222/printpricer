@@ -2563,6 +2563,8 @@ body.is-shared-quote .shared-quote { display: block; max-width: 760px; margin: 0
 .shared-quote-sheet .biz-name { font-size: var(--text-lg); font-weight: 700; margin-bottom: 2px; }
 .shared-quote-sheet .biz-notes { color: var(--ink-faint); font-size: var(--text-sm); line-height: 1.5; }
 .shared-quote-sheet .biz-email { color: var(--blueprint); font-size: var(--text-sm); margin-top: 4px; }
+.shared-quote-sheet .quote-label { font-size: var(--text-xxs); letter-spacing: 1.4px; text-transform: uppercase; color: var(--ink-faint); margin-bottom: 4px; }
+.shared-quote-sheet .quote-terms { margin-top: 24px; font-size: var(--text-sm); line-height: 1.5; }
 @media print {
   .shared-quote-bar { display: none; }
   .shared-quote-sheet { border: 0; padding: 0; }

@@ -11,27 +11,27 @@
   <!-- Cache-buster query string is bumped on each meaningful release so
        browsers fetch the new module set instead of stale ES-module copies.
        Bump this when you ship CSS or JS changes. -->
-  <link rel="stylesheet" href="css/styles.css?v=56">
+  <link rel="stylesheet" href="css/styles.css?v=57">
   <!-- B26: fetch the whole module graph in parallel instead of import by import.
        Each href must carry the same ?v= as the imports or the module loads twice.
        The Firebase SDK is left out on purpose: it loads lazily after first paint. -->
-  <link rel="modulepreload" href="js/state.js?v=56">
-  <link rel="modulepreload" href="js/utils.js?v=56">
-  <link rel="modulepreload" href="js/ui.js?v=56">
-  <link rel="modulepreload" href="js/storage.js?v=56">
-  <link rel="modulepreload" href="js/calc.js?v=56">
-  <link rel="modulepreload" href="js/filaments.js?v=56">
-  <link rel="modulepreload" href="js/firebase.js?v=56">
-  <link rel="modulepreload" href="js/auth-ui.js?v=56">
-  <link rel="modulepreload" href="js/activity.js?v=56">
-  <link rel="modulepreload" href="js/spools.js?v=56">
-  <link rel="modulepreload" href="js/printers.js?v=56">
-  <link rel="modulepreload" href="js/products.js?v=56">
-  <link rel="modulepreload" href="js/archive.js?v=56">
-  <link rel="modulepreload" href="js/share.js?v=56">
-  <link rel="modulepreload" href="js/parser.js?v=56">
-  <link rel="modulepreload" href="js/onboarding.js?v=56">
-  <link rel="modulepreload" href="js/help.js?v=56">
+  <link rel="modulepreload" href="js/state.js?v=57">
+  <link rel="modulepreload" href="js/utils.js?v=57">
+  <link rel="modulepreload" href="js/ui.js?v=57">
+  <link rel="modulepreload" href="js/storage.js?v=57">
+  <link rel="modulepreload" href="js/calc.js?v=57">
+  <link rel="modulepreload" href="js/filaments.js?v=57">
+  <link rel="modulepreload" href="js/firebase.js?v=57">
+  <link rel="modulepreload" href="js/auth-ui.js?v=57">
+  <link rel="modulepreload" href="js/activity.js?v=57">
+  <link rel="modulepreload" href="js/spools.js?v=57">
+  <link rel="modulepreload" href="js/printers.js?v=57">
+  <link rel="modulepreload" href="js/products.js?v=57">
+  <link rel="modulepreload" href="js/archive.js?v=57">
+  <link rel="modulepreload" href="js/share.js?v=57">
+  <link rel="modulepreload" href="js/parser.js?v=57">
+  <link rel="modulepreload" href="js/onboarding.js?v=57">
+  <link rel="modulepreload" href="js/help.js?v=57">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js" defer integrity="sha512-/ICos1xr6gGjsbC2d7Z6D0hmKAnNbkCv5Pp803Q75xgHowbEcgI4CVOHMHUux/ZorCuod6dzuJOjfNoCKV0tRw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
@@ -125,7 +125,7 @@
           <label for="print-name">Description</label>
           <input type="text" id="print-name" placeholder="e.g. Articulated dragon">
         </div>
-        <button type="button" class="print-details-toggle" id="print-details-toggle">+ Add details — photos, notes, target sell price</button>
+        <button type="button" class="print-details-toggle" id="print-details-toggle">+ Add details — photos, notes, customer, target sell price</button>
         <div class="print-details collapsed" id="print-details">
           <div class="field photo-field">
             <label for="photo-input">Photos <span class="label-muted">(optional · multiple allowed)</span></label>
@@ -135,7 +135,7 @@
           <div class="input-row">
             <div class="field">
               <label for="print-notes">Notes <span class="label-muted">(optional)</span></label>
-              <input type="text" id="print-notes" placeholder="customer name · special instructions" data-hint="Free-form note attached to this estimate. Saved with archive entries and product templates. Useful for customer name, deadline, or special instructions.">
+              <input type="text" id="print-notes" placeholder="deadline · special instructions" data-hint="Free-form note attached to this estimate. Saved with archive entries and product templates. Useful for a deadline or special instructions.">
             </div>
             <div class="field">
               <label for="print-target-price">Target sell price <span class="label-muted">(optional)</span></label>
@@ -143,6 +143,16 @@
                 <input type="number" id="print-target-price" min="0" step="0.01" placeholder="0.00" data-hint="What you want to charge. Compared against the calculated price below — handy when you're trying to hit a marketplace price point and need to figure out where to cut cost.">
                 <span class="suffix cur">$</span>
               </div>
+            </div>
+          </div>
+          <div class="input-row">
+            <div class="field">
+              <label for="customer-name">Customer <span class="label-muted">(optional)</span></label>
+              <input type="text" id="customer-name" maxlength="200" autocomplete="off" placeholder="e.g. Sam Rivera" data-hint="Printed on the customer quote under Prepared for. Saved with the archive entry; never put in a share link.">
+            </div>
+            <div class="field">
+              <label for="customer-contact">Customer contact <span class="label-muted">(optional)</span></label>
+              <input type="text" id="customer-contact" maxlength="500" autocomplete="off" placeholder="email, phone or address" data-hint="Printed on the customer quote under the customer's name. Saved with the archive entry; never put in a share link.">
             </div>
           </div>
         </div>
@@ -620,6 +630,17 @@
           <label for="s-biz-notes">Tagline / address / notes</label>
           <input type="text" id="s-biz-notes" placeholder="e.g. Custom 3D prints · Portland, OR">
         </div>
+        <div class="field">
+          <label for="s-quote-valid">Quote valid for</label>
+          <div class="suffix-wrap">
+            <input type="number" id="s-quote-valid" min="0" max="3650" step="1" placeholder="14" data-hint="Days from issue. The printed quote shows the valid-until date. Blank means 14; 0 leaves the line off.">
+            <span class="suffix">days</span>
+          </div>
+        </div>
+        <div class="field">
+          <label for="s-pay-terms">Payment terms</label>
+          <input type="text" id="s-pay-terms" maxlength="1000" placeholder="e.g. 50% deposit, balance before shipping" data-hint="Printed at the foot of the customer quote. Blank leaves it off.">
+        </div>
       </section>
 
       <section class="block">
@@ -901,6 +922,6 @@
 
   <datalist id="spool-list"></datalist>
 
-  <script type="module" src="js/main.js?v=56"></script>
+  <script type="module" src="js/main.js?v=57"></script>
 </body>
 </html>

@@ -4,10 +4,10 @@
 // margin, spool ids or customer fields. Anything decoded from a link is
 // untrusted and validated before it reaches the page.
 
-import { settings } from './state.js?v=56';
-import { loadHistory } from './storage.js?v=56';
-import { num, fmt, escapeHtml, formatHours, printBizHeader, cleanSymbol } from './utils.js?v=56';
-import { toast } from './ui.js?v=56';
+import { settings } from './state.js?v=57';
+import { loadHistory } from './storage.js?v=57';
+import { num, fmt, escapeHtml, formatHours, printBizHeader, cleanSymbol } from './utils.js?v=57';
+import { toast } from './ui.js?v=57';
 
 const MAX_ENCODED = 16384;
 const MAX_FILAMENTS = 20;
@@ -16,12 +16,26 @@ const HASH_PREFIX = '#quote=';
 const clip = (v, n) => String(v ?? '').slice(0, n);
 const nonNeg = v => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : 0; };
 
-// Customer-facing data only, built from an archive entry.
-export function quotePayload(e) {
+// B5: days a quote stays valid. Blank (or missing, as on links made before
+// B5) reads as the old fixed 14; 0 drops the line.
+const DEFAULT_VALID_DAYS = 14;
+export function validDays(v) {
+  if (v == null || String(v).trim() === '') return DEFAULT_VALID_DAYS;
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 3650) : DEFAULT_VALID_DAYS;
+}
+
+// Escaped text with line breaks kept.
+const multiline = s => escapeHtml(s).replace(/\r?\n/g, '<br>');
+
+// Customer-facing data only, built from an archive entry. The customer's name
+// and contact go only on the printed quote ({ customer: true }), never into a
+// share link.
+export function quotePayload(e, { customer = false } = {}) {
   const snap = e.settingsSnapshot || {};
   const b = e.breakdown || {};
   const shipping = num(b.shipping);
-  return {
+  const p = {
     v: 1,
     name: clip(e.name, 200),
     date: num(new Date(e.date).getTime()),
@@ -38,12 +52,19 @@ export function quotePayload(e) {
     vat: num(b.vat),
     total: b.gross != null ? num(b.gross) : num(b.total),
     cur: e.currencySymbol ? cleanSymbol(e.currencySymbol) : '$',
+    // B5: validity and payment terms as they were when the quote was stamped.
+    valid: validDays(snap.quoteValidDays ?? settings.quoteValidDays),
+    terms: clip((snap.paymentTerms ?? settings.paymentTerms) || '', 1000),
     biz: {
       name: clip((snap.businessName ?? settings.businessName) || '', 200),
       email: clip((snap.businessEmail ?? settings.businessEmail) || '', 200),
       notes: clip((snap.businessNotes ?? settings.businessNotes) || '', 1000),
     },
   };
+  const cName = clip(e.customerName, 200).trim();
+  const cContact = clip(e.customerContact, 500).trim();
+  if (customer && (cName || cContact)) p.customer = { name: cName, contact: cContact };
+  return p;
 }
 
 export function encodeQuote(payload) {
@@ -85,6 +106,8 @@ export function decodeQuote(str) {
       vat: nonNeg(o.vat),
       total: nonNeg(o.total),
       cur: typeof o.cur === 'string' ? cleanSymbol(o.cur) : '$',
+      valid: validDays(o.valid),
+      terms: clip(o.terms, 1000),
       biz: {
         name: clip(biz.name, 200),
         email: clip(biz.email, 200),
@@ -112,11 +135,20 @@ export function quoteBodyHtml(p) {
   if (shipping > 0) lines.push(`<tr><td>Shipping</td><td>${money(shipping)}</td></tr>`);
   if (num(p.vat) > 0) lines.push(`<tr><td>VAT / sales tax (${num(p.vatPct)}%)</td><td>${money(p.vat)}</td></tr>`);
   const biz = p.biz || {};
+  const days = validDays(p.valid);
+  const until = new Date(num(p.date));
+  until.setDate(until.getDate() + days);
+  const c = p.customer || {};
+  const customer = c.name || c.contact
+    ? `<div class="quote-to"><div class="quote-label">Prepared for</div>${c.name ? `<div class="quote-to-name">${escapeHtml(c.name)}</div>` : ''}${c.contact ? `<div>${multiline(c.contact)}</div>` : ''}</div>`
+    : '';
+  const terms = p.terms ? `<div class="quote-terms"><div class="quote-label">Payment terms</div><div>${multiline(p.terms)}</div></div>` : '';
   return `
 ${printBizHeader(biz)}
 
 <h1>Quote · ${escapeHtml(p.name)}</h1>
-<div class="sub">${new Date(num(p.date)).toLocaleDateString()} · Quote #${escapeHtml(p.no)}${p.printer ? ' · ' + escapeHtml(p.printer) : ''}</div>
+<div class="sub">Quote #${escapeHtml(p.no)} · Issued ${new Date(num(p.date)).toLocaleDateString()}${days ? ' · Valid until ' + until.toLocaleDateString() : ''}${p.printer ? ' · ' + escapeHtml(p.printer) : ''}</div>
+${customer}
 
 ${fil ? `<table>
   <thead><tr><th>Filament</th><th style="text-align:right">Used</th></tr></thead>
@@ -129,7 +161,8 @@ ${fil ? `<table>
   <tr class="total-row"><td>Total</td><td>${money(p.total)}</td></tr>
 </table>
 
-<div class="meta">Quote valid 14 days from issue.${biz.name ? '' : ' Quoted via Print Pricer.'}</div>
+${terms}
+<div class="meta">${days ? `Quote valid ${days} day${days === 1 ? '' : 's'} from issue.` : ''}${biz.name ? '' : ' Quoted via Print Pricer.'}</div>
 `;
 }
 
