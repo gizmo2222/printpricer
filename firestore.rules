@@ -286,7 +286,7 @@ service cloud.firestore {
       function validArchive(d) {
         let addons = d.get('addons', {});
         return d.keys().hasOnly(['id', 'name', 'date', 'hours', 'grams', 'printerId', 'printerName', 'filaments', 'addons', 'breakdown', 'settingsSnapshot',
-              'vatPct', 'currencySymbol', 'quantity', 'customerName', 'customerContact'])
+              'vatPct', 'currencySymbol', 'quantity', 'customerName', 'customerContact', 'status'])
           && (!('id' in d) || d.id is number)
           && str(d.get('name', ''), 500)
           && str(d.get('date', ''), 64)
@@ -305,12 +305,18 @@ service cloud.firestore {
           && str(d.get('currencySymbol', ''), 4)
           && strOrNum(d.get('quantity', 1))
           && str(d.get('customerName', ''), 200)
-          && str(d.get('customerContact', ''), 500);
+          && str(d.get('customerContact', ''), 500)
+          && d.get('status', 'draft') in ['draft', 'sent', 'accepted', 'printed', 'paid'];
       }
       match /archive/{id} {
         allow read, delete: if isMember(gid);
         allow create: if isMember(gid) && okId(id) && validArchive(request.resource.data);
-        allow update: if isGroupOwner(gid) && validArchive(request.resource.data);
+        // B8: members may move a quote along (status only); the owner may
+        // still edit every field.
+        allow update: if (isGroupOwner(gid)
+              || (isMember(gid)
+                  && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])))
+            && validArchive(request.resource.data);
       }
 
       // Settings: the single `main` doc. Never deleted by the app. Keys are
