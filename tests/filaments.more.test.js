@@ -2,7 +2,7 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { el, fire, resetElListeners } from './helpers/env.js';
 import { resetApp } from './helpers/reset.js';
-import { filaments, settings, SPOOLS_KEY } from '../printpricer/js/state.js';
+import { filaments, settings, addons, SPOOLS_KEY } from '../printpricer/js/state.js';
 import { renderFilaments, initFilamentsUI, spoolShortfalls } from '../printpricer/js/filaments.js';
 
 const realCreate = document.createElement;
@@ -102,6 +102,17 @@ describe('spool shortage warning (B9)', () => {
     assert.ok(!row(0).classList.contains('is-short'));
     assert.ok(!row(1).innerHTML.includes('spool-short-tag'));
     assert.deepEqual(spoolShortfalls(), []);
+  });
+
+  it('B7: counts grams for every unit in the order', () => {
+    seedSpools();
+    filaments[0] = { name: 'Red PLA', grams: '500', costPerKg: '22.5', spoolId: 's1' };
+    assert.deepEqual(spoolShortfalls(), []);
+    addons.quantity = 2;
+    const [s] = spoolShortfalls();
+    assert.equal(s.need, 1000);
+    assert.equal(s.short, 200);
+    addons.quantity = 1;
   });
 
   it('re-checks in place when grams change, without re-rendering', () => {

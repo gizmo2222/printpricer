@@ -227,6 +227,7 @@ document.getElementById('time-m').addEventListener('input', recalc);
 // B7: units in this order (clamped to a whole number >= 1 by computeCost)
 document.getElementById('quantity')?.addEventListener('input', e => {
   addons.quantity = e.target.value;
+  renderFilaments(); // B7: spool shortages count every unit
   recalc();
 });
 
