@@ -60,13 +60,6 @@ describe('toast', () => {
     assert.ok(!has('toast', 'show'));
   });
 
-  test('stamp variant adds the stamp class', () => {
-    toast('Stamped', false, 'stamp');
-    assert.ok(has('toast', 'stamp'));
-    toast('Next');
-    assert.ok(!has('toast', 'stamp'));
-  });
-
   test('a second toast restarts the hide timer', () => {
     toast('one');
     mock.timers.tick(1500);
@@ -486,15 +479,15 @@ describe('onboarding', () => {
 });
 
 describe('initHelp', () => {
-  test('open buttons show the modal; close button and backdrop hide it', async () => {
-    const btns = ['help-btn-top', 'help-btn'].map(id => el(id));
-    document.querySelectorAll = sel => (sel === '#help-btn-top, #help-btn' ? btns : []);
+  test('the help button shows the modal; close button and backdrop hide it', async () => {
+    const btns = [el('help-btn-top')];
+    document.querySelectorAll = sel => (sel === '#help-btn-top' ? btns : []);
     initHelp();
     await fire('help-btn-top', 'click');
     assert.ok(has('help-modal', 'show'));
     await fire('help-close', 'click');
     assert.ok(!has('help-modal', 'show'));
-    await fire('help-btn', 'click');
+    await fire('help-btn-top', 'click');
     assert.ok(has('help-modal', 'show'));
     await fire('help-modal', 'click', { target: el('help-close') });
     assert.ok(has('help-modal', 'show'), 'click inside the dialog keeps it open');

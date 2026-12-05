@@ -3,12 +3,12 @@
 // Each spool keeps a refillHistory array of { date, grams, afterGrams, op }
 // (optional note) entries, one per refill, so consumption can be audited.
 
-import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=53';
-import { loadSpools, saveSpools, loadHistory } from './storage.js?v=53';
-import { escapeHtml, num, safeColor } from './utils.js?v=53';
-import { toast, toastWithUndo, friendlyError } from './ui.js?v=53';
-import { renderFilaments } from './filaments.js?v=53';
-import { logActivity } from './firebase.js?v=53';
+import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=54';
+import { loadSpools, saveSpools, loadHistory } from './storage.js?v=54';
+import { escapeHtml, num, safeColor } from './utils.js?v=54';
+import { toast, toastWithUndo, friendlyError } from './ui.js?v=54';
+import { renderFilaments } from './filaments.js?v=54';
+import { logActivity } from './firebase.js?v=54';
 
 /** Clamp raw spool form strings to non-negative numbers. */
 export function normalizeSpoolInput(f) {

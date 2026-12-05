@@ -7,9 +7,9 @@
 import {
   SETTINGS_KEY, HISTORY_KEY, SPOOLS_KEY, PRINTERS_KEY, PRODUCTS_KEY, ACTIVE_PRINTER_KEY,
   settings, defaultSettings, state, isInCloudMode,
-} from './state.js?v=53';
-import { updateSyncIndicator, toast } from './ui.js?v=53';
-import { fb } from './firebase.js?v=53';
+} from './state.js?v=54';
+import { updateSyncIndicator, toast } from './ui.js?v=54';
+import { fb } from './firebase.js?v=54';
 
 // ---------- read helpers ----------
 
@@ -83,15 +83,22 @@ function failedSet(name) {
 export function saveSettings() {
   writeLocal(SETTINGS_KEY, JSON.stringify(settings));
   if (!isInCloudMode() || state.isApplyingRemote) return;
-  bumpPending('settings', +1);
-  fb.setDoc(fb.doc(fb.db, 'groups', state.groupId, 'settings', 'main'), { ...settings })
-    .then(() => { settingsFailed = false; })
-    .catch(err => {
-      settingsFailed = true;
-      console.warn('cloud push (settings):', err);
-      toast(syncFailText('settings', err), true);
+  pushInBackground('settings',
+    fb.setDoc(fb.doc(fb.db, 'groups', state.groupId, 'settings', 'main'), { ...settings }),
+    ok => { settingsFailed = !ok; });
+}
+
+// Track one background push on the sync indicator; toast on failure.
+// `onSettled(ok)` runs before the pending count drops.
+function pushInBackground(kind, push, onSettled) {
+  bumpPending(kind, +1);
+  push
+    .then(() => onSettled?.(true), err => {
+      onSettled?.(false);
+      console.warn(`cloud push (${kind}):`, err);
+      toast(syncFailText(kind, err), true);
     })
-    .finally(() => bumpPending('settings', -1));
+    .finally(() => bumpPending(kind, -1));
 }
 
 // Generic per-doc-diff push. `before` is the previous array (from
@@ -137,13 +144,7 @@ function makeCollectionSaver(key, collectionName, kind) {
     const before = readJson(key, []);
     writeLocal(key, JSON.stringify(after));
     if (!isInCloudMode() || state.isApplyingRemote) return;
-    bumpPending(kind, +1);
-    pushDiff(collectionName, before, after)
-      .catch(err => {
-        console.warn(`cloud push (${kind}):`, err);
-        toast(syncFailText(kind, err), true);
-      })
-      .finally(() => bumpPending(kind, -1));
+    pushInBackground(kind, pushDiff(collectionName, before, after));
   };
 }
 

@@ -4,10 +4,10 @@
 //   - sticky total bar visibility
 //   - earned block-detail callouts on Estimate sheet headers
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=53';
-import { getActivePrinter } from './storage.js?v=53';
-import { num, fmt, formatHours, escapeHtml } from './utils.js?v=53';
-import { activePane } from './ui.js?v=53';
+import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=54';
+import { getActivePrinter } from './storage.js?v=54';
+import { num, fmt, formatHours, escapeHtml } from './utils.js?v=54';
+import { activePane } from './ui.js?v=54';
 
 const lastValues = {};
 
@@ -257,6 +257,13 @@ function updateBlockCallouts({ printer, hours, totalGrams, total, bomCost }) {
 // Sticky total bar at the bottom — only shown on Estimate pane, when total > 0,
 // and when the main .total-stamp is offscreen.
 let stampInView = true;
+
+// The total as shown in #bd-total, as a number (0 when blank or unreadable).
+export function displayedTotal() {
+  const text = document.getElementById('bd-total')?.textContent || '';
+  return parseFloat(text.replace(/[^0-9.\-]/g, '')) || 0;
+}
+
 function updateStickyTotal(total) {
   const bar = document.getElementById('sticky-total');
   if (!bar) return;
@@ -270,10 +277,7 @@ export function initStickyTotal() {
   if (!stamp || !('IntersectionObserver' in window)) return;
   const stampObserver = new IntersectionObserver(entries => {
     entries.forEach(entry => { stampInView = entry.isIntersecting; });
-    // Re-evaluate visibility with current total
-    const totalText = document.getElementById('bd-total')?.textContent || '$0.00';
-    const total = parseFloat(totalText.replace(/[^0-9.\-]/g, '')) || 0;
-    updateStickyTotal(total);
+    updateStickyTotal(displayedTotal());
   }, { threshold: 0.1, rootMargin: '0px 0px -40px 0px' });
   stampObserver.observe(stamp);
 }

@@ -4,10 +4,10 @@
 // margin, spool ids or customer fields. Anything decoded from a link is
 // untrusted and validated before it reaches the page.
 
-import { settings } from './state.js?v=53';
-import { loadHistory } from './storage.js?v=53';
-import { num, escapeHtml, formatHours, printBizHeader } from './utils.js?v=53';
-import { toast } from './ui.js?v=53';
+import { settings } from './state.js?v=54';
+import { loadHistory } from './storage.js?v=54';
+import { num, escapeHtml, formatHours, printBizHeader } from './utils.js?v=54';
+import { toast } from './ui.js?v=54';
 
 const MAX_ENCODED = 16384;
 const MAX_FILAMENTS = 20;

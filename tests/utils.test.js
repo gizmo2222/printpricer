@@ -98,6 +98,11 @@ describe('formatHours', () => {
     assert.equal(formatHours(1 + 29.6 / 60), '1h 30m');
   });
 
+  it('reads a missing or bad value as 0h 0m (B31: built on splitHours)', () => {
+    assert.equal(formatHours(NaN), '0h 0m');
+    assert.equal(formatHours(undefined), '0h 0m');
+  });
+
   it('carries 60 minutes into the hour',() => {
     assert.equal(formatHours(1.9999), '2h 0m');
   });

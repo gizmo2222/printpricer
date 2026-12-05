@@ -9,8 +9,8 @@
 //
 // Steps are click-to-jump links to the relevant layers.
 
-import { loadPrinters, loadSpools } from './storage.js?v=53';
-import { switchToPane } from './ui.js?v=53';
+import { loadPrinters, loadSpools } from './storage.js?v=54';
+import { switchToPane } from './ui.js?v=54';
 
 const ONBOARD_KEY = 'printpricer:onboarded';
 
