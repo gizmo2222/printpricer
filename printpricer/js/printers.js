@@ -5,12 +5,12 @@
 // On delete, if the deleted printer was active, the next remaining printer
 // becomes active automatically.
 
-import { settings, PRINTER_PRESETS } from './state.js?v=55';
-import { loadPrinters, savePrinters, loadActivePrinterId, saveActivePrinterId, getActivePrinter, saveSettings } from './storage.js?v=55';
-import { escapeHtml, num, fmt } from './utils.js?v=55';
-import { toast, openPicker } from './ui.js?v=55';
-import { recalc } from './calc.js?v=55';
-import { logActivity } from './firebase.js?v=55';
+import { settings, PRINTER_PRESETS } from './state.js?v=56';
+import { loadPrinters, savePrinters, loadActivePrinterId, saveActivePrinterId, getActivePrinter, saveSettings } from './storage.js?v=56';
+import { escapeHtml, num, fmt, getCurrencySymbol } from './utils.js?v=56';
+import { toast, openPicker } from './ui.js?v=56';
+import { recalc } from './calc.js?v=56';
+import { logActivity } from './firebase.js?v=56';
 
 let editingPrinterId = null;
 let isAddingPrinter = false;
@@ -64,7 +64,7 @@ export function activateIfNoneActive(printer) {
 function printerRateBits(p) {
   const bits = [];
   if (p.watts) bits.push(`${p.watts} W`);
-  if (p.hourlyRate) bits.push(`$${(+p.hourlyRate).toFixed(2)}/hr`);
+  if (p.hourlyRate) bits.push(`${fmt((+p.hourlyRate))}/hr`);
   if (p.gramsPerHour) bits.push(`${p.gramsPerHour} g/hr`);
   return bits;
 }
@@ -148,7 +148,7 @@ export function renderPrinters() {
         <div class="spool-meta">
           ${p.preset ? '<span class="material-badge"></span>' : ''}
           ${p.watts ? `<span>${escapeHtml(p.watts)} W</span>` : ''}
-          ${p.hourlyRate ? `<span>· $${(+p.hourlyRate).toFixed(2)}/hr</span>` : ''}
+          ${p.hourlyRate ? `<span>· ${fmt((+p.hourlyRate))}/hr</span>` : ''}
           ${p.gramsPerHour ? `<span>· ${escapeHtml(p.gramsPerHour)} g/hr</span>` : ''}
           ${p.swapPct ? `<span>· ${escapeHtml(p.swapPct)}%/color</span>` : ''}
         </div>
@@ -275,7 +275,7 @@ function buildPrinterForm(editing) {
       <div class="rate-helper-grid">
         <div class="field">
           <label for="pf-dep-price">Printer price</label>
-          <div class="suffix-wrap"><input type="number" id="pf-dep-price" min="0" step="1" placeholder="1200"><span class="suffix">$</span></div>
+          <div class="suffix-wrap"><input type="number" id="pf-dep-price" min="0" step="1" placeholder="1200"><span class="suffix">${getCurrencySymbol()}</span></div>
         </div>
         <div class="field">
           <label for="pf-dep-life">Lifetime</label>

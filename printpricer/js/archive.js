@@ -1,15 +1,15 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
-import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=55';
-import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=55';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=55';
-import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=55';
-import { markOnboardingComplete } from './onboarding.js?v=55';
-import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=55';
-import { recalc } from './calc.js?v=55';
-import { logActivity } from './firebase.js?v=55';
-import { clearEditingMode } from './products.js?v=55';
-import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=55';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=56';
+import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=56';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol } from './utils.js?v=56';
+import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=56';
+import { markOnboardingComplete } from './onboarding.js?v=56';
+import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=56';
+import { recalc } from './calc.js?v=56';
+import { logActivity } from './firebase.js?v=56';
+import { clearEditingMode } from './products.js?v=56';
+import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=56';
 
 let lastStampAt = 0; // double-tap guard: taps within STAMP_DEBOUNCE_MS of the last stamp are ignored
 let lastEntryId = 0; // keeps archive ids unique even within one millisecond
@@ -178,7 +178,7 @@ export function renderHistory() {
     if (h.length > 0) {
       const totalRevenue = h.reduce((s, e) => s + num(e.breakdown?.total), 0);
       callout.classList.add('active-info');
-      callout.innerHTML = `${h.length} · $${totalRevenue.toFixed(2)} TOTAL<span class="id">A</span>`;
+      callout.innerHTML = `${h.length} · ${escapeHtml(fmt(totalRevenue))} TOTAL<span class="id">A</span>`;
     } else {
       callout.classList.remove('active-info');
       callout.innerHTML = `Saved estimates<span class="id">A</span>`;
@@ -217,7 +217,7 @@ export function renderHistory() {
       meta.textContent = `${h.length} entries`;
     } else {
       const filteredTotal = visible.reduce((s, e) => s + num(e.breakdown?.total), 0);
-      meta.textContent = `${visible.length} of ${h.length} · $${filteredTotal.toFixed(2)}`;
+      meta.textContent = `${visible.length} of ${h.length} · ${fmt(filteredTotal)}`;
     }
   }
 
@@ -243,7 +243,7 @@ export function renderHistory() {
           <button class="link-btn danger" data-del="${escapeHtml(String(e.id))}">Delete</button>
         </div>
       </div>
-      <div class="history-price">${fmt(num(e.breakdown?.total))}</div>
+      <div class="history-price">${escapeHtml(fmt(num(e.breakdown?.total), e.currencySymbol))}</div>
     `;
     item.querySelector('.history-name').textContent = e.name;
     item.querySelector('.history-meta').textContent =
@@ -381,7 +381,7 @@ async function stampAndArchive() {
   try {
     const result = recalc();
     if (result.total <= 0) {
-      toast('Nothing to stamp yet: the price is $0. Add print time, filament grams and $/kg, or set rates in 05 Defaults.', true);
+      toast(`Nothing to stamp yet: the price is ${fmt(0)}. Add print time, filament grams and $/kg, or set rates in 05 Defaults.`, true);
       return;
     }
     const printer = getActivePrinter();
@@ -434,10 +434,14 @@ async function stampAndArchive() {
         failure: result.failureAmt,
         margin: result.marginAmt,
         total: result.total,
+        vat: result.vatAmt || 0,
+        gross: result.gross,
         fees: result.feeAmt || 0,
         net: result.net,
       },
       settingsSnapshot: { ...settings },
+      vatPct: result.vatPct || 0,
+      currencySymbol: getCurrencySymbol(),
     };
 
     if (isInCloudMode()) {
@@ -539,19 +543,24 @@ export function exportArchiveCsv() {
     labor: num(e.breakdown?.labor).toFixed(2),
     packaging: num(e.breakdown?.packaging).toFixed(2),
     bom_cost: num(e.breakdown?.bom).toFixed(2),
-    bom_items: (e.addons?.bom || []).map(b => `${b.name}:${num(b.qty).toFixed(0)}@$${num(b.unitCost).toFixed(2)}`).join('; '),
+    bom_items: (e.addons?.bom || []).map(b => `${b.name}:${num(b.qty).toFixed(0)}@${num(b.unitCost).toFixed(2)}`).join('; '),
     shipping: num(e.breakdown?.shipping).toFixed(2),
     subtotal: num(e.breakdown?.subtotal).toFixed(2),
     failure_markup: num(e.breakdown?.failure).toFixed(2),
     margin: num(e.breakdown?.margin).toFixed(2),
     total: num(e.breakdown?.total).toFixed(2),
+    vat_pct: num(e.vatPct).toFixed(2),
+    vat: num(e.breakdown?.vat).toFixed(2),
+    total_incl_vat: num(e.breakdown?.gross != null ? e.breakdown.gross : e.breakdown?.total).toFixed(2),
+    currency: e.currencySymbol ? cleanSymbol(e.currencySymbol) : '$',
     target_price: num(e.addons?.sellPrice).toFixed(2),
     marketplace_fees: num(e.breakdown?.fees).toFixed(2),
     net: num(e.breakdown?.net != null ? e.breakdown.net : e.breakdown?.total).toFixed(2),
   }));
   const cols = ['date','name','notes','printer','hours','grams','filaments',
     'filament_cost','electricity_cost','machine_time','labor','packaging','bom_cost','bom_items','shipping',
-    'subtotal','failure_markup','margin','total','target_price','marketplace_fees','net'];
+    'subtotal','failure_markup','margin','total','vat_pct','vat','total_incl_vat','currency',
+    'target_price','marketplace_fees','net'];
   const csv = toCsv(rows, cols);
   const filename = `printpricer-archive-${localYmd(new Date())}.csv`;
   downloadFile(filename, csv, 'text/csv;charset=utf-8');

@@ -3,12 +3,12 @@
 // Each spool keeps a refillHistory array of { date, grams, afterGrams, op }
 // (optional note) entries, one per refill, so consumption can be audited.
 
-import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=55';
-import { loadSpools, saveSpools, loadHistory } from './storage.js?v=55';
-import { escapeHtml, num, safeColor } from './utils.js?v=55';
-import { toast, toastWithUndo, friendlyError } from './ui.js?v=55';
-import { renderFilaments } from './filaments.js?v=55';
-import { logActivity } from './firebase.js?v=55';
+import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=56';
+import { loadSpools, saveSpools, loadHistory } from './storage.js?v=56';
+import { escapeHtml, num, safeColor, fmt } from './utils.js?v=56';
+import { toast, toastWithUndo, friendlyError } from './ui.js?v=56';
+import { renderFilaments } from './filaments.js?v=56';
+import { logActivity } from './firebase.js?v=56';
 
 /** Clamp raw spool form strings to non-negative numbers. */
 export function normalizeSpoolInput(f) {
@@ -210,7 +210,7 @@ export function renderSpools() {
         </div>
       </div>
       <div class="spool-actions">
-        <div class="spool-cost">$${(+s.costPerKg).toFixed(2)}<span class="unit">/ kg</span></div>
+        <div class="spool-cost">${fmt((+s.costPerKg))}<span class="unit">/ kg</span></div>
         <div class="actions-row">
           <button class="link-btn" data-edit="${escapeHtml(String(s.id))}">Edit</button>
           <button class="link-btn danger" data-del-spool="${escapeHtml(String(s.id))}">Delete</button>

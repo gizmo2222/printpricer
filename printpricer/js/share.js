@@ -4,10 +4,10 @@
 // margin, spool ids or customer fields. Anything decoded from a link is
 // untrusted and validated before it reaches the page.
 
-import { settings } from './state.js?v=55';
-import { loadHistory } from './storage.js?v=55';
-import { num, escapeHtml, formatHours, printBizHeader } from './utils.js?v=55';
-import { toast } from './ui.js?v=55';
+import { settings } from './state.js?v=56';
+import { loadHistory } from './storage.js?v=56';
+import { num, fmt, escapeHtml, formatHours, printBizHeader, cleanSymbol } from './utils.js?v=56';
+import { toast } from './ui.js?v=56';
 
 const MAX_ENCODED = 16384;
 const MAX_FILAMENTS = 20;
@@ -33,7 +33,11 @@ export function quotePayload(e) {
     grams: num(e.grams),
     goods: num(b.total) - shipping,
     shipping,
-    total: num(b.total),
+    // B4: tax on top; entries from before B4 have no vat or gross.
+    vatPct: num(e.vatPct),
+    vat: num(b.vat),
+    total: b.gross != null ? num(b.gross) : num(b.total),
+    cur: e.currencySymbol ? cleanSymbol(e.currencySymbol) : '$',
     biz: {
       name: clip((snap.businessName ?? settings.businessName) || '', 200),
       email: clip((snap.businessEmail ?? settings.businessEmail) || '', 200),
@@ -77,7 +81,10 @@ export function decodeQuote(str) {
       grams: nonNeg(o.grams),
       goods: nonNeg(o.goods),
       shipping: nonNeg(o.shipping),
+      vatPct: Math.min(100, nonNeg(o.vatPct)),
+      vat: nonNeg(o.vat),
       total: nonNeg(o.total),
+      cur: typeof o.cur === 'string' ? cleanSymbol(o.cur) : '$',
       biz: {
         name: clip(biz.name, 200),
         email: clip(biz.email, 200),
@@ -99,8 +106,11 @@ export function quoteBodyHtml(p) {
     `<tr><td>${escapeHtml(f.name || 'Filament')}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${num(f.grams).toFixed(1)}&nbsp;g</td></tr>`
   ).join('');
   const shipping = num(p.shipping);
-  const lines = [`<tr><td>3D printed item</td><td>$${num(p.goods).toFixed(2)}</td></tr>`];
-  if (shipping > 0) lines.push(`<tr><td>Shipping</td><td>$${shipping.toFixed(2)}</td></tr>`);
+  // The symbol is cleaned (no HTML characters), escaped anyway.
+  const money = n => escapeHtml(fmt(num(n), p.cur || '$'));
+  const lines = [`<tr><td>3D printed item</td><td>${money(p.goods)}</td></tr>`];
+  if (shipping > 0) lines.push(`<tr><td>Shipping</td><td>${money(shipping)}</td></tr>`);
+  if (num(p.vat) > 0) lines.push(`<tr><td>VAT / sales tax (${num(p.vatPct)}%)</td><td>${money(p.vat)}</td></tr>`);
   const biz = p.biz || {};
   return `
 ${printBizHeader(biz)}
@@ -116,7 +126,7 @@ ${fil ? `<table>
 
 <table class="totals">
   ${lines.join('\n')}
-  <tr class="total-row"><td>Total</td><td>$${num(p.total).toFixed(2)}</td></tr>
+  <tr class="total-row"><td>Total</td><td>${money(p.total)}</td></tr>
 </table>
 
 <div class="meta">Quote valid 14 days from issue.${biz.name ? '' : ' Quoted via Print Pricer.'}</div>

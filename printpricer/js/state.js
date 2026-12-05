@@ -50,6 +50,10 @@ export const defaultSettings = {
   businessName: '',
   businessEmail: '',
   businessNotes: '',
+  // B4: VAT / sales tax added on top of the price, and the currency symbol
+  // used everywhere money is shown ('' reads as $).
+  vatPct: '',
+  currencySymbol: '',
 };
 
 // ---- Material list (used by spool form) ----

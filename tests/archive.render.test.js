@@ -382,7 +382,7 @@ describe('stampAndArchive', () => {
   it('refuses an empty estimate with an error toast and re-enables the button', async () => {
     wire();
     await fire('save-quote', 'click');
-    assert.equal(toastEl().textContent, 'Nothing to stamp yet: the price is $0. Add print time, filament grams and $/kg, or set rates in 05 Defaults.');
+    assert.equal(toastEl().textContent, 'Nothing to stamp yet: the price is $0.00. Add print time, filament grams and $/kg, or set rates in 05 Defaults.');
     assert.ok(toastEl().classList.contains('error'));
     assert.deepEqual(history(), []);
     assert.equal(el('save-quote').disabled, false);

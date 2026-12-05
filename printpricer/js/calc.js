@@ -4,10 +4,13 @@
 //   - sticky total bar visibility
 //   - earned block-detail callouts on Estimate sheet headers
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=55';
-import { getActivePrinter } from './storage.js?v=55';
-import { num, fmt, formatHours, escapeHtml } from './utils.js?v=55';
-import { activePane } from './ui.js?v=55';
+import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=56';
+import { getActivePrinter } from './storage.js?v=56';
+import { num, fmt, formatHours, escapeHtml, setCurrencySymbol, getCurrencySymbol } from './utils.js?v=56';
+import { activePane } from './ui.js?v=56';
+
+// Set the symbol before any module renders money.
+setCurrencySymbol(settings.currencySymbol);
 
 const lastValues = {};
 
@@ -49,14 +52,21 @@ export function computeFees(price) {
   return { fee, preset, presetKey };
 }
 
-// Lowest price whose net after marketplace fees covers `cost`. Fees are
-// fixed + price * rate, so price - fee(price) = cost solves directly.
-// Infinity when the percentage fees reach 100% (no price breaks even).
+// VAT / sales tax rate from settings, as a fraction (never negative).
+export function vatRate() {
+  return Math.max(0, num(settings.vatPct)) / 100;
+}
+
+// Lowest price (before VAT) whose net after marketplace fees covers `cost`.
+// Fees are charged on the gross price, P * (1 + vat), so
+// P - fixed - rate * P * (1 + vat) = cost solves directly.
+// Infinity when the percentage fees eat the whole price (no price breaks even).
 export function breakEvenPrice(cost) {
   const { fee: fixed, preset } = computeFees(0);
   const rate = (preset.txnPct + preset.paymentPct) / 100;
-  if (rate >= 1) return Infinity;
-  return (cost + fixed) / (1 - rate);
+  const k = 1 - rate * (1 + vatRate());
+  if (k <= 0) return Infinity;
+  return (cost + fixed) / k;
 }
 
 // User-entered magnitudes can never be negative.
@@ -103,9 +113,16 @@ export function computeCost({
   // Shipping is a passthrough — added at the end, not marked up
   const total = afterFailure + marginAmt + ship;
 
-  // Marketplace fees subtract from net (what you actually keep)
-  const { fee: feeAmt, preset, presetKey } = computeFees(total);
-  const net = total - feeAmt;
+  // VAT / sales tax goes on top of the price (shipping included) and is paid
+  // on, so it never counts as yours. `total` stays the price before VAT.
+  const vatPct = Math.max(0, num(settings.vatPct));
+  const vatAmt = total * (vatPct / 100);
+  const gross = total + vatAmt;
+
+  // Marketplace fees are charged on what the buyer pays and subtract from
+  // net (what you actually keep)
+  const { fee: feeAmt, preset, presetKey } = computeFees(gross);
+  const net = gross - vatAmt - feeAmt;
 
   // Profit is what is left after every cost: the failure provision counts as
   // a cost (expected reprints), shipping is paid out. Break-even is the price
@@ -120,6 +137,7 @@ export function computeCost({
     filGrams, filCost, bomCost, bomCount: bomList.length,
     electricity, timeCost, laborCost, packagingCost: pack, shippingCost: ship,
     subtotal, failurePct, failureAmt, marginPct, marginAmt, total,
+    vatPct, vatAmt, gross,
     presetKey, preset, feeAmt, net,
     cost, profit, profitPerHour, breakEven,
   };
@@ -137,7 +155,9 @@ export function recalc() {
     bom: addons.bom,
   });
   const { hours, electricity, timeCost, laborCost, packagingCost, shippingCost, bomCost,
-          subtotal, failurePct, failureAmt, marginPct, marginAmt, total, preset, presetKey, feeAmt, net } = c;
+          subtotal, failurePct, failureAmt, marginPct, marginAmt, total, preset, presetKey, feeAmt, net,
+          vatPct, vatAmt, gross } = c;
+  applyCurrency();
   const filamentCost = c.filCost;
 
   setValue('bd-filament',  fmt(filamentCost));
@@ -151,17 +171,25 @@ export function recalc() {
   setValue('bd-failure',   fmt(failureAmt));
   setValue('bd-margin',    fmt(marginAmt));
   setValue('bd-total',     fmt(total));
+  setValue('bd-vat',       fmt(vatAmt));
+  setValue('bd-gross',     fmt(gross));
   // fmt() signs negatives itself, so only prefix a real fee; a negative fee
   // (credit) shows as +$x instead of a double sign.
   setValue('bd-fees',      feeAmt < 0 ? '+' + fmt(-feeAmt) : '−' + fmt(feeAmt));
   setValue('bd-net',       fmt(net));
-  setValue('sticky-total-value', fmt(total));
+  setValue('sticky-total-value', fmt(gross));
   setValue('bd-profit-hour', c.profitPerHour === null ? '—' : fmt(c.profitPerHour) + '/h');
   setValue('bd-breakeven',   Number.isFinite(c.breakEven) ? fmt(c.breakEven) : '—');
 
   document.getElementById('bd-failure-label').textContent = `Failure markup (${failurePct}%)`;
   document.getElementById('bd-margin-label').textContent  = `Profit margin (${marginPct}%)`;
   document.getElementById('bd-fees-label').textContent    = `${preset.label} fees`;
+  // VAT lines only when a rate is set; the stamp then reads "before VAT".
+  const vatLabel = document.getElementById('bd-vat-label');
+  if (vatLabel) vatLabel.textContent = `VAT / sales tax (${vatPct}%)`;
+  document.getElementById('bd-vat-lines')?.toggleAttribute('hidden', !(vatPct > 0));
+  const totalLabel = document.getElementById('bd-total-label');
+  if (totalLabel) totalLabel.textContent = vatPct > 0 ? 'Price before VAT' : 'Estimated price';
 
   // Show/hide rows that have zero values to keep the breakdown tidy
   document.getElementById('bd-labor-row')?.toggleAttribute('hidden', laborCost === 0);
@@ -186,7 +214,8 @@ export function recalc() {
   const cmpVal = document.getElementById('target-delta');
   if (cmp && cmpVal) {
     if (target > 0 && total > 0) {
-      const delta = target - total;
+      // The target is what the buyer pays, so compare it with the price incl. VAT.
+      const delta = target - gross;
       const sign  = delta >= 0 ? '+' : '−';
       cmpVal.textContent = `Target ${fmt(target)} · ${sign}${fmt(Math.abs(delta))}`;
       cmp.classList.toggle('over',  delta >= 0);
@@ -202,7 +231,7 @@ export function recalc() {
   updateStickyTotal(total);
 
   return { hours, filamentCost, electricity, timeCost, laborCost, packagingCost, shippingCost, bomCost,
-           subtotal, failureAmt, marginAmt, total, feeAmt, net };
+           subtotal, failureAmt, marginAmt, total, vatPct, vatAmt, gross, feeAmt, net };
 }
 
 // Callouts on the right side of each block header — earned, not decorative.
@@ -259,9 +288,13 @@ function updateBlockCallouts({ printer, hours, totalGrams, total, bomCost }) {
 let stampInView = true;
 
 // The total as shown in #bd-total, as a number (0 when blank or unreadable).
+// The currency symbol holds no digits (cleanSymbol), so the first number in
+// the text is the amount; fmt puts a minus sign in front of everything.
 export function displayedTotal() {
-  const text = document.getElementById('bd-total')?.textContent || '';
-  return parseFloat(text.replace(/[^0-9.\-]/g, '')) || 0;
+  const text = (document.getElementById('bd-total')?.textContent || '').trim().replace(/,/g, '');
+  const m = text.match(/\d+(?:\.\d+)?/);
+  if (!m) return 0;
+  return (text.startsWith('-') ? -1 : 1) * parseFloat(m[0]);
 }
 
 function updateStickyTotal(total) {
@@ -282,7 +315,23 @@ export function initStickyTotal() {
   stampObserver.observe(stamp);
 }
 
+// Push the currency setting into fmt and onto the static `.cur` labels in
+// index.html ($ / kg and the like). Cheap when the symbol has not changed.
+let shownSymbol = '$';
+export function applyCurrency() {
+  setCurrencySymbol(settings.currencySymbol);
+  const sym = getCurrencySymbol();
+  if (sym === shownSymbol) return;
+  shownSymbol = sym;
+  document.querySelectorAll('.cur').forEach(n => { n.textContent = sym; });
+}
+
 export function loadSettingsToForm() {
+  applyCurrency();
+  const vat = document.getElementById('s-vat');
+  if (vat) vat.value = settings.vatPct || '';
+  const cur = document.getElementById('s-currency');
+  if (cur) cur.value = settings.currencySymbol || '';
   document.getElementById('s-filament-cost').value = settings.filamentCost;
   document.getElementById('s-kwh').value           = settings.kwh;
   document.getElementById('s-labor-rate').value    = settings.laborRate || '';

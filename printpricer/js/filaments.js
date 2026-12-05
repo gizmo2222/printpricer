@@ -2,11 +2,11 @@
 // Supports linking to a saved Spool (auto-fills $/kg, shows color swatch),
 // undoable row delete, and is the input source for cost calculation.
 
-import { settings, filaments, LOW_STOCK_THRESHOLD } from './state.js?v=55';
-import { loadSpools } from './storage.js?v=55';
-import { escapeHtml, num, safeColor } from './utils.js?v=55';
-import { recalc } from './calc.js?v=55';
-import { toastWithUndo, openPicker } from './ui.js?v=55';
+import { settings, filaments, LOW_STOCK_THRESHOLD } from './state.js?v=56';
+import { loadSpools } from './storage.js?v=56';
+import { escapeHtml, num, safeColor, fmt } from './utils.js?v=56';
+import { recalc } from './calc.js?v=56';
+import { toastWithUndo, openPicker } from './ui.js?v=56';
 
 export function newFilament() {
   return {
@@ -72,7 +72,7 @@ export function updateSpoolDatalist() {
   if (!dl) return;
   const spools = loadSpools();
   dl.innerHTML = spools.map(s =>
-    `<option value="${escapeHtml(s.name)}">${escapeHtml(s.material || '')} · $${(+s.costPerKg).toFixed(2)}/kg · ${num(s.remainingGrams)}g left</option>`
+    `<option value="${escapeHtml(s.name)}">${escapeHtml(s.material || '')} · ${fmt((+s.costPerKg))}/kg · ${num(s.remainingGrams)}g left</option>`
   ).join('');
 }
 
@@ -196,7 +196,7 @@ function openSpoolPicker(filamentIndex) {
       swatchColor: safeColor(s.color, 'var(--paper-dim)'),
       name: s.name,
       meta: `${s.material || 'Other'} · ${num(s.remainingGrams)}g left${isLow ? ' · low' : ''}`,
-      costLabel: `$${(+s.costPerKg).toFixed(2)}/kg`,
+      costLabel: `${fmt((+s.costPerKg))}/kg`,
       onPick: () => {
         const f = filaments[filamentIndex];
         f.spoolId = s.id;
