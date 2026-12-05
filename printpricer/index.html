@@ -11,27 +11,27 @@
   <!-- Cache-buster query string is bumped on each meaningful release so
        browsers fetch the new module set instead of stale ES-module copies.
        Bump this when you ship CSS or JS changes. -->
-  <link rel="stylesheet" href="css/styles.css?v=52">
+  <link rel="stylesheet" href="css/styles.css?v=53">
   <!-- B26: fetch the whole module graph in parallel instead of import by import.
        Each href must carry the same ?v= as the imports or the module loads twice.
        The Firebase SDK is left out on purpose: it loads lazily after first paint. -->
-  <link rel="modulepreload" href="js/state.js?v=52">
-  <link rel="modulepreload" href="js/utils.js?v=52">
-  <link rel="modulepreload" href="js/ui.js?v=52">
-  <link rel="modulepreload" href="js/storage.js?v=52">
-  <link rel="modulepreload" href="js/calc.js?v=52">
-  <link rel="modulepreload" href="js/filaments.js?v=52">
-  <link rel="modulepreload" href="js/firebase.js?v=52">
-  <link rel="modulepreload" href="js/auth-ui.js?v=52">
-  <link rel="modulepreload" href="js/activity.js?v=52">
-  <link rel="modulepreload" href="js/spools.js?v=52">
-  <link rel="modulepreload" href="js/printers.js?v=52">
-  <link rel="modulepreload" href="js/products.js?v=52">
-  <link rel="modulepreload" href="js/archive.js?v=52">
-  <link rel="modulepreload" href="js/share.js?v=52">
-  <link rel="modulepreload" href="js/parser.js?v=52">
-  <link rel="modulepreload" href="js/onboarding.js?v=52">
-  <link rel="modulepreload" href="js/help.js?v=52">
+  <link rel="modulepreload" href="js/state.js?v=53">
+  <link rel="modulepreload" href="js/utils.js?v=53">
+  <link rel="modulepreload" href="js/ui.js?v=53">
+  <link rel="modulepreload" href="js/storage.js?v=53">
+  <link rel="modulepreload" href="js/calc.js?v=53">
+  <link rel="modulepreload" href="js/filaments.js?v=53">
+  <link rel="modulepreload" href="js/firebase.js?v=53">
+  <link rel="modulepreload" href="js/auth-ui.js?v=53">
+  <link rel="modulepreload" href="js/activity.js?v=53">
+  <link rel="modulepreload" href="js/spools.js?v=53">
+  <link rel="modulepreload" href="js/printers.js?v=53">
+  <link rel="modulepreload" href="js/products.js?v=53">
+  <link rel="modulepreload" href="js/archive.js?v=53">
+  <link rel="modulepreload" href="js/share.js?v=53">
+  <link rel="modulepreload" href="js/parser.js?v=53">
+  <link rel="modulepreload" href="js/onboarding.js?v=53">
+  <link rel="modulepreload" href="js/help.js?v=53">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js" defer integrity="sha512-/ICos1xr6gGjsbC2d7Z6D0hmKAnNbkCv5Pp803Q75xgHowbEcgI4CVOHMHUux/ZorCuod6dzuJOjfNoCKV0tRw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
@@ -419,6 +419,7 @@
             </div>
             <div class="group-code" id="group-code-display" role="button" tabindex="0" aria-label="Copy join code" data-hint="Click to copy. Anyone signed in who pastes this code into 'Join with code' becomes a group member.">——————</div>
             <div class="group-code-hint">click to copy · share with anyone using the same printer</div>
+            <p class="group-code-legacy" id="group-code-legacy" style="display:none">This is an older 6-character code. It still works, but the new 8-character codes are much harder to guess. Press <strong>Change join code</strong> to swap it; members already in stay in.</p>
 
             <div class="status-row" style="margin-top: 14px;">
               <span class="status-label">Members</span>
@@ -882,6 +883,6 @@
 
   <datalist id="spool-list"></datalist>
 
-  <script type="module" src="js/main.js?v=52"></script>
+  <script type="module" src="js/main.js?v=53"></script>
 </body>
 </html>
