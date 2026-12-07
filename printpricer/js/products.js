@@ -14,14 +14,14 @@
 // This module owns the editingProductId state and the catalog list. The
 // Estimate sheet's input wiring + smart save buttons live in main.js.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=58';
-import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=58';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=58';
-import { toast, switchToPane, openPrintSheet } from './ui.js?v=58';
-import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=58';
-import { recalc, computeCost, clampQuantity } from './calc.js?v=58';
-import { updateActivePrinterDisplay } from './printers.js?v=58';
-import { logActivity } from './firebase.js?v=58';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=59';
+import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=59';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=59';
+import { toast, switchToPane, openPrintSheet } from './ui.js?v=59';
+import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=59';
+import { recalc, computeCost, clampQuantity } from './calc.js?v=59';
+import { updateActivePrinterDisplay } from './printers.js?v=59';
+import { logActivity } from './firebase.js?v=59';
 
 // ---------- edit-mode state (module-private) ----------
 

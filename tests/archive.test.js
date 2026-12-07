@@ -301,8 +301,8 @@ describe('quantity on the archive (B7)', () => {
     URL.createObjectURL = b => { blob = b; return 'blob:x'; };
     try { exportArchiveCsv(); } finally { URL.createObjectURL = origUrl; }
     const [head, many, one] = (await blob.text()).split(/\r?\n/);
-    assert.match(head, /^date,name,notes,.*,customer,customer_contact,quantity$/);
-    assert.match(many, /,5$/);
-    assert.match(one, /,1$/);
+    assert.match(head, /^date,name,notes,.*,customer,customer_contact,quantity,status$/);
+    assert.match(many, /,5,draft$/);
+    assert.match(one, /,1,draft$/);
   });
 });

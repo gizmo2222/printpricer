@@ -1,21 +1,28 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
-import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=58';
-import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=58';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol } from './utils.js?v=58';
-import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=58';
-import { markOnboardingComplete } from './onboarding.js?v=58';
-import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=58';
-import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=58';
-import { logActivity } from './firebase.js?v=58';
-import { clearEditingMode } from './products.js?v=58';
-import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=58';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=59';
+import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=59';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol } from './utils.js?v=59';
+import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=59';
+import { markOnboardingComplete } from './onboarding.js?v=59';
+import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=59';
+import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=59';
+import { logActivity } from './firebase.js?v=59';
+import { clearEditingMode } from './products.js?v=59';
+import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=59';
 
 let lastStampAt = 0; // double-tap guard: taps within STAMP_DEBOUNCE_MS of the last stamp are ignored
 let lastEntryId = 0; // keeps archive ids unique even within one millisecond
 const STAMP_DEBOUNCE_MS = 700;
 const FILTER_THRESHOLD = 10;
-const filter = { search: '', month: '', sort: 'date-desc' };
+const filter = { search: '', month: '', status: '', customer: '', sort: 'date-desc' };
+
+// B8: quote status. Absent reads as draft; the rules allow exactly these values.
+export const QUOTE_STATUSES = ['draft', 'sent', 'accepted', 'printed', 'paid'];
+const STATUS_LABELS = { draft: 'Draft', sent: 'Sent', accepted: 'Accepted', printed: 'Printed', paid: 'Paid' };
+export function entryStatus(e) {
+  return QUOTE_STATUSES.includes(e?.status) ? e.status : 'draft';
+}
 
 function applyFilter(rows) {
   let out = rows.slice();
@@ -24,6 +31,8 @@ function applyFilter(rows) {
   if (filter.month) {
     out = out.filter(e => localYm(new Date(e.date)) === filter.month);
   }
+  if (filter.status) out = out.filter(e => entryStatus(e) === filter.status);
+  if (filter.customer) out = out.filter(e => (e.customerName || '') === filter.customer);
   out.sort((a, b) => {
     if (filter.sort === 'date-asc')   return new Date(a.date) - new Date(b.date);
     if (filter.sort === 'total-desc') return (b.breakdown?.total || 0) - (a.breakdown?.total || 0);
@@ -45,6 +54,39 @@ function rebuildMonthDropdown(allRows) {
     const label = new Date(+y, +m - 1, 1).toLocaleString([], { month: 'short', year: 'numeric' });
     return `<option value="${ym}" ${ym === current ? 'selected' : ''}>${label}</option>`;
   }).join('');
+}
+
+function rebuildCustomerDropdown(allRows) {
+  const sel = document.getElementById('archive-customer');
+  if (!sel) return;
+  const names = [...new Set(allRows.map(e => e.customerName || '').filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b));
+  // A customer that vanished (entry deleted) stops filtering.
+  if (filter.customer && !names.includes(filter.customer)) filter.customer = '';
+  sel.innerHTML = '<option value="">All customers</option>' + names.map(n =>
+    `<option value="${escapeHtml(n)}" ${n === filter.customer ? 'selected' : ''}>${escapeHtml(n)}</option>`
+  ).join('');
+}
+
+function statusSelectHtml(e) {
+  const cur = entryStatus(e);
+  const id = escapeHtml(String(e.id));
+  return `<select class="history-status is-${cur}" data-status="${id}" aria-label="Quote status" data-hint="Where this quote stands. Group members can change it.">` +
+    QUOTE_STATUSES.map(s => `<option value="${s}" ${s === cur ? 'selected' : ''}>${STATUS_LABELS[s]}</option>`).join('') +
+    '</select>';
+}
+
+// Change only `status`: group members may update an entry when nothing else differs.
+export function setEntryStatus(id, status) {
+  if (!QUOTE_STATUSES.includes(status)) return false;
+  const h = loadHistory();
+  const e = h.find(x => x.id === id);
+  if (!e || entryStatus(e) === status) return false;
+  e.status = status;
+  saveHistory(h);
+  logActivity(`marked "${e.name || 'quote'}" ${STATUS_LABELS[status].toLowerCase()}`);
+  renderHistory();
+  return true;
 }
 
 // kWh an entry used: electricity cost over the $/kWh rate it was priced at.
@@ -190,12 +232,17 @@ export function renderHistory() {
     if (h.length >= FILTER_THRESHOLD) {
       filterEl.style.display = '';
       rebuildMonthDropdown(h);
+      rebuildCustomerDropdown(h);
     } else {
       filterEl.style.display = 'none';
       // Reset filter state so filter doesn't silently apply when bar is hidden
       filter.search = '';
       filter.month = '';
+      filter.status = '';
+      filter.customer = '';
       filter.sort = 'date-desc';
+      const statusEl = document.getElementById('archive-status');
+      if (statusEl) statusEl.value = '';
       const searchEl = document.getElementById('archive-search');
       if (searchEl) searchEl.value = '';
       const sortEl = document.getElementById('archive-sort');
@@ -223,7 +270,7 @@ export function renderHistory() {
 
   list.innerHTML = '';
   if (visible.length === 0) {
-    list.innerHTML = '<div class="empty" style="padding:18px 22px"><strong>No matches</strong>Try clearing the search or month filter.</div>';
+    list.innerHTML = '<div class="empty" style="padding:18px 22px"><strong>No matches</strong>Try clearing the search, month, status or customer filter.</div>';
     return;
   }
   visible.forEach(e => {
@@ -243,12 +290,16 @@ export function renderHistory() {
           <button class="link-btn danger" data-del="${escapeHtml(String(e.id))}">Delete</button>
         </div>
       </div>
-      <div class="history-price">${escapeHtml(fmt(num(e.breakdown?.total), e.currencySymbol))}</div>
+      <div class="history-side">
+        <div class="history-price">${escapeHtml(fmt(num(e.breakdown?.total), e.currencySymbol))}</div>
+        ${statusSelectHtml(e)}
+      </div>
     `;
     item.querySelector('.history-name').textContent = e.name;
     item.querySelector('.history-meta').textContent =
       `${dateStr} · ${num(e.grams).toFixed(1)} g · ${formatHours(num(e.hours))}` +
-      (e.printerName ? ' · ' + e.printerName : '');
+      (e.printerName ? ' · ' + e.printerName : '') +
+      (e.customerName ? ' · ' + e.customerName : '');
     list.appendChild(item);
   });
   list.querySelectorAll('[data-load]').forEach(btn => btn.addEventListener('click', e => loadFromHistory(+e.target.dataset.load)));
@@ -256,6 +307,7 @@ export function renderHistory() {
   list.querySelectorAll('[data-print]').forEach(btn => btn.addEventListener('click', e => printQuote(+e.target.dataset.print)));
   list.querySelectorAll('[data-share]').forEach(btn => btn.addEventListener('click', e => copyShareLink(+e.target.dataset.share)));
   list.querySelectorAll('[data-del]').forEach(btn => btn.addEventListener('click', e => deleteFromHistory(+e.target.dataset.del)));
+  list.querySelectorAll('[data-status]').forEach(sel => sel.addEventListener('change', e => setEntryStatus(+e.target.dataset.status, e.target.value)));
 }
 
 export function applyEntryToSheet(e) {
@@ -375,6 +427,14 @@ export function initArchive() {
   });
   document.getElementById('archive-month')?.addEventListener('change', e => {
     filter.month = e.target.value;
+    renderHistory();
+  });
+  document.getElementById('archive-status')?.addEventListener('change', e => {
+    filter.status = e.target.value;
+    renderHistory();
+  });
+  document.getElementById('archive-customer')?.addEventListener('change', e => {
+    filter.customer = e.target.value;
     renderHistory();
   });
   document.getElementById('archive-sort')?.addEventListener('change', e => {
@@ -584,11 +644,12 @@ export function exportArchiveCsv() {
     marketplace_fees: num(e.breakdown?.fees).toFixed(2),
     net: num(e.breakdown?.net != null ? e.breakdown.net : e.breakdown?.total).toFixed(2),
     quantity: clampQuantity(e.quantity),
+    status: entryStatus(e),
   }));
   const cols = ['date','name','notes','printer','hours','grams','filaments',
     'filament_cost','electricity_cost','machine_time','labor','packaging','bom_cost','bom_items','shipping',
     'subtotal','failure_markup','margin','total','vat_pct','vat','total_incl_vat','currency',
-    'target_price','marketplace_fees','net','customer','customer_contact','quantity'];
+    'target_price','marketplace_fees','net','customer','customer_contact','quantity','status'];
   const csv = toCsv(rows, cols);
   const filename = `printpricer-archive-${localYmd(new Date())}.csv`;
   downloadFile(filename, csv, 'text/csv;charset=utf-8');
