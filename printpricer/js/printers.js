@@ -5,12 +5,12 @@
 // On delete, if the deleted printer was active, the next remaining printer
 // becomes active automatically.
 
-import { settings, PRINTER_PRESETS } from './state.js?v=61';
-import { loadPrinters, savePrinters, loadActivePrinterId, saveActivePrinterId, getActivePrinter, saveSettings } from './storage.js?v=61';
-import { escapeHtml, num, fmt, getCurrencySymbol } from './utils.js?v=61';
-import { toast, openPicker } from './ui.js?v=61';
-import { recalc } from './calc.js?v=61';
-import { logActivity } from './firebase.js?v=61';
+import { settings, PRINTER_PRESETS } from './state.js?v=62';
+import { loadPrinters, savePrinters, loadActivePrinterId, saveActivePrinterId, getActivePrinter, saveSettings, loadHistory } from './storage.js?v=62';
+import { escapeHtml, num, fmt, getCurrencySymbol, formatHours } from './utils.js?v=62';
+import { toast, openPicker } from './ui.js?v=62';
+import { recalc, clampQuantity } from './calc.js?v=62';
+import { logActivity } from './firebase.js?v=62';
 
 let editingPrinterId = null;
 let isAddingPrinter = false;
@@ -52,7 +52,57 @@ export function normalizePrinterInput(f) {
     hourlyRate: optNonNeg(f.hourlyRate),
     gramsPerHour: optNonNeg(f.gramsPerHour),
     swapPct: optNonNeg(f.swapPct),
+    ...(f.maintIntervalHours !== undefined && { maintIntervalHours: optNonNeg(f.maintIntervalHours) }),
+    ...(f.maintLastHours !== undefined && { maintLastHours: optNonNeg(f.maintLastHours) }),
   };
+}
+
+// ---- B21 maintenance reminders ----
+// A printer's print hours are summed from the archive (hours are per unit, so
+// times quantity). `maintLastHours` is that total when it was last serviced;
+// `maintIntervalHours` is how often it needs a service. Both optional.
+
+/** Total archived print hours for one printer id. */
+export function printerPrintHours(printerId, history = loadHistory()) {
+  if (printerId == null || printerId === '') return 0;
+  let total = 0;
+  for (const e of history || []) {
+    if (e && e.printerId != null && String(e.printerId) === String(printerId)) {
+      total += Math.max(0, num(e.hours)) * clampQuantity(e.quantity);
+    }
+  }
+  return total;
+}
+
+/**
+ * Service state for a printer: null when it has no interval set, otherwise
+ * hours since the last service, hours left (negative when overdue) and `due`.
+ */
+export function maintStatus(p, totalHours = printerPrintHours(p?.id)) {
+  const interval = num(p?.maintIntervalHours);
+  if (!(interval > 0)) return null;
+  const since = Math.max(0, num(totalHours) - Math.max(0, num(p.maintLastHours)));
+  const left = interval - since;
+  return { interval, since, left, due: left <= 0 };
+}
+
+/** One-line service text for cards and the Estimate sheet. */
+export function maintText(m) {
+  if (!m) return '';
+  return m.due
+    ? `Service due · ${formatHours(m.since)} since last`
+    : `Service in ${formatHours(m.left)}`;
+}
+
+/** Record a service now: the printer's current archive hours become `maintLastHours`. */
+export function markPrinterServiced(id) {
+  const all = loadPrinters();
+  const p = all.find(x => String(x.id) === String(id));
+  if (!p) return false;
+  p.maintLastHours = String(Math.round(printerPrintHours(p.id) * 100) / 100);
+  savePrinters(all);
+  logActivity(`serviced printer "${p.name || ''}"`);
+  return true;
 }
 
 /** Make a newly added printer active unless a valid active printer exists. */
@@ -79,10 +129,14 @@ export function updateActivePrinterDisplay() {
     display.classList.remove('empty');
     const bits = printerRateBits(p);
     if (p.swapPct) bits.push(`${p.swapPct}%/color`);
+    const m = maintStatus(p);
+    if (m?.due) bits.push('service due');
     meta.textContent = bits.join(' · ');
+    meta.classList.toggle('is-due', !!m?.due);
   } else {
     display.textContent = '— none selected —';
     display.classList.add('empty');
+    meta.classList.remove('is-due');
     meta.textContent = loadPrinters().length === 0
       ? 'Add a printer in layer 03 first.'
       : 'Pick a printer to use its rates.';
@@ -136,8 +190,10 @@ export function renderPrinters() {
     return;
   }
 
+  const history = loadHistory();
   printers.forEach(p => {
     const isActive = String(p.id) === String(activeId);
+    const maint = maintStatus(p, printerPrintHours(p.id, history));
     const isEditing = String(p.id) === String(editingPrinterId);
     const item = document.createElement('div');
     item.className = 'spool-item' + (isEditing ? ' editing' : '');
@@ -152,10 +208,12 @@ export function renderPrinters() {
           ${p.gramsPerHour ? `<span>· ${escapeHtml(p.gramsPerHour)} g/hr</span>` : ''}
           ${p.swapPct ? `<span>· ${escapeHtml(p.swapPct)}%/color</span>` : ''}
         </div>
+        ${maint ? `<div class="printer-maint${maint.due ? ' is-due' : ''}">${escapeHtml(maintText(maint))}</div>` : ''}
       </div>
       <div class="spool-actions">
         <div class="actions-row">
           ${isActive ? '' : `<button class="link-btn" data-set-active="${escapeHtml(String(p.id))}">Set active</button>`}
+          ${maint ? `<button class="link-btn" data-serviced="${escapeHtml(String(p.id))}">Mark serviced</button>` : ''}
           <button class="link-btn" data-edit-printer="${escapeHtml(String(p.id))}">Edit</button>
           <button class="link-btn danger" data-del-printer="${escapeHtml(String(p.id))}">Delete</button>
         </div>
@@ -175,6 +233,14 @@ export function renderPrinters() {
       updateActivePrinterDisplay();
       recalc();
       toast('Active printer set');
+    });
+  });
+  container.querySelectorAll('[data-serviced]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      if (!markPrinterServiced(e.target.dataset.serviced)) return;
+      renderPrinters();
+      updateActivePrinterDisplay();
+      toast('Service recorded');
     });
   });
   container.querySelectorAll('[data-edit-printer]').forEach(btn => {
@@ -227,6 +293,7 @@ function buildPrinterForm(editing) {
   const wrap = document.createElement('div');
   wrap.className = 'spool-form' + (editing ? '' : ' adding');
   const p = editing || { name: '', preset: '', watts: '', hourlyRate: '', gramsPerHour: '', swapPct: '' };
+  const printed = editing ? printerPrintHours(editing.id) : 0;
   let presetOptions = '<option value="">— Custom (no preset) —</option>';
   PRINTER_PRESETS.forEach(g => {
     presetOptions += `<optgroup label="${escapeHtml(g.group)}">`;
@@ -302,6 +369,22 @@ function buildPrinterForm(editing) {
         <span class="suffix">% / color</span>
       </div>
     </div>
+    <div class="spool-form-row two">
+      <div class="field">
+        <label for="pf-maint">Service every (blank: no reminder)</label>
+        <div class="suffix-wrap">
+          <input type="number" id="pf-maint" min="0" step="10" value="${escapeHtml(p.maintIntervalHours ?? '')}" placeholder="200">
+          <span class="suffix">print hr</span>
+        </div>
+      </div>
+      <div class="field">
+        <label for="pf-maint-last">Last serviced at (archive total ${escapeHtml(formatHours(printed))})</label>
+        <div class="suffix-wrap">
+          <input type="number" id="pf-maint-last" min="0" step="1" value="${escapeHtml(p.maintLastHours ?? '')}" placeholder="${escapeHtml(String(Math.round(printed * 10) / 10))}">
+          <span class="suffix">print hr</span>
+        </div>
+      </div>
+    </div>
     <div class="btn-row" style="margin-top: 12px;">
       <button class="btn" id="pf-save">${editing ? 'Save changes' : 'Add printer'}</button>
       <button class="btn btn-ghost" id="pf-cancel">Cancel</button>
@@ -349,7 +432,17 @@ function buildPrinterForm(editing) {
       hourlyRate: wrap.querySelector('#pf-rate').value,
       gramsPerHour: wrap.querySelector('#pf-gph').value,
       swapPct: wrap.querySelector('#pf-swap').value,
+      maintIntervalHours: wrap.querySelector('#pf-maint').value,
+      maintLastHours: wrap.querySelector('#pf-maint-last').value,
     });
+    // A new reminder with no last-service figure counts from the hours printed so far.
+    if (data.maintIntervalHours !== '' && data.maintLastHours === '') {
+      data.maintLastHours = String(Math.round(printed * 100) / 100);
+    }
+    // Printers without a reminder keep their old shape; a cleared field overwrites.
+    for (const k of ['maintIntervalHours', 'maintLastHours']) {
+      if (data[k] === '' && !(editing && k in editing)) delete data[k];
+    }
     const all = loadPrinters();
     if (editing) {
       const idx = all.findIndex(x => String(x.id) === String(editing.id));

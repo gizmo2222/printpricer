@@ -11,27 +11,27 @@
   <!-- Cache-buster query string is bumped on each meaningful release so
        browsers fetch the new module set instead of stale ES-module copies.
        Bump this when you ship CSS or JS changes. -->
-  <link rel="stylesheet" href="css/styles.css?v=61">
+  <link rel="stylesheet" href="css/styles.css?v=62">
   <!-- B26: fetch the whole module graph in parallel instead of import by import.
        Each href must carry the same ?v= as the imports or the module loads twice.
        The Firebase SDK is left out on purpose: it loads lazily after first paint. -->
-  <link rel="modulepreload" href="js/state.js?v=61">
-  <link rel="modulepreload" href="js/utils.js?v=61">
-  <link rel="modulepreload" href="js/ui.js?v=61">
-  <link rel="modulepreload" href="js/storage.js?v=61">
-  <link rel="modulepreload" href="js/calc.js?v=61">
-  <link rel="modulepreload" href="js/filaments.js?v=61">
-  <link rel="modulepreload" href="js/firebase.js?v=61">
-  <link rel="modulepreload" href="js/auth-ui.js?v=61">
-  <link rel="modulepreload" href="js/activity.js?v=61">
-  <link rel="modulepreload" href="js/spools.js?v=61">
-  <link rel="modulepreload" href="js/printers.js?v=61">
-  <link rel="modulepreload" href="js/products.js?v=61">
-  <link rel="modulepreload" href="js/archive.js?v=61">
-  <link rel="modulepreload" href="js/share.js?v=61">
-  <link rel="modulepreload" href="js/parser.js?v=61">
-  <link rel="modulepreload" href="js/onboarding.js?v=61">
-  <link rel="modulepreload" href="js/help.js?v=61">
+  <link rel="modulepreload" href="js/state.js?v=62">
+  <link rel="modulepreload" href="js/utils.js?v=62">
+  <link rel="modulepreload" href="js/ui.js?v=62">
+  <link rel="modulepreload" href="js/storage.js?v=62">
+  <link rel="modulepreload" href="js/calc.js?v=62">
+  <link rel="modulepreload" href="js/filaments.js?v=62">
+  <link rel="modulepreload" href="js/firebase.js?v=62">
+  <link rel="modulepreload" href="js/auth-ui.js?v=62">
+  <link rel="modulepreload" href="js/activity.js?v=62">
+  <link rel="modulepreload" href="js/spools.js?v=62">
+  <link rel="modulepreload" href="js/printers.js?v=62">
+  <link rel="modulepreload" href="js/products.js?v=62">
+  <link rel="modulepreload" href="js/archive.js?v=62">
+  <link rel="modulepreload" href="js/share.js?v=62">
+  <link rel="modulepreload" href="js/parser.js?v=62">
+  <link rel="modulepreload" href="js/onboarding.js?v=62">
+  <link rel="modulepreload" href="js/help.js?v=62">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js" defer integrity="sha512-/ICos1xr6gGjsbC2d7Z6D0hmKAnNbkCv5Pp803Q75xgHowbEcgI4CVOHMHUux/ZorCuod6dzuJOjfNoCKV0tRw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
@@ -357,7 +357,8 @@
         </header>
         <div class="formula formula-prose">
           On the Estimate sheet, <span class="kw">Pick printer</span> selects which printer this quote is for. That printer's <span class="kw">wattage</span>, <span class="kw">hourly rate</span>, <span class="kw">throughput</span>, and <span class="kw">multi-color overhead</span> drive the calculation.<br><br>
-          The active selection is per-device — different members of a group can default to different machines. The list of printers is shared across the group.
+          The active selection is per-device — different members of a group can default to different machines. The list of printers is shared across the group.<br><br>
+          <span class="kw">Service every</span> sets a maintenance reminder in print hours. Hours are added up from the archive; <span class="kw">Mark serviced</span> starts the count again.
         </div>
       </section>
     </div>
@@ -984,6 +985,6 @@
 
   <datalist id="spool-list"></datalist>
 
-  <script type="module" src="js/main.js?v=61"></script>
+  <script type="module" src="js/main.js?v=62"></script>
 </body>
 </html>
