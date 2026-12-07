@@ -52,7 +52,7 @@ One file:
 node --import ./tests/setup.js --test tests/parser.test.js
 ```
 
-Expected: 904 tests, 206 suites, all pass, in about 5 s.
+Expected: 940 tests, 220 suites, all pass, in about 5 s.
 `tests/setup.js` is preloaded via `--import`: it maps Firebase CDN imports to `tests/stubs/firebase.js`,
 strips the `?v=N` cache-bust from app imports so every test shares one module instance, installs a stub
 `JSZip`, and loads `tests/helpers/env.js` (fake `document`, `localStorage`, `requestAnimationFrame`).
@@ -400,6 +400,9 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `state.test.js` | 104 | 9 | defaults, `loadSettings`, `isInCloudMode` |
 | `storage.test.js` | 52 | 2 | savers |
 | `storage.more.test.js` | 358 | 30 | `pushDiff`, failures, quota |
+| `maintenance.test.js` | 110 | 11 | B21 printer hours from the archive, service status, Mark serviced |
+| `spool-details.test.js` | 55 | 6 | B22 detail cleaning, stock value, dried age, CSV vendor/location |
+| `crosscheck.test.js` | 95 | 11 | B33 slicer cost/length/volume lines, `parseWarnings`, red toast |
 | `ui.test.js` | 17 | 1 | toast |
 | `ui.more.test.js` | 504 | 38 | picker, tabs, focus trap, sync indicator |
 | `utils.test.js` | 285 | 43 | one describe per helper |
