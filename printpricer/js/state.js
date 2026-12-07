@@ -57,6 +57,10 @@ export const defaultSettings = {
   // B5: printed quote. Blank valid days reads as 14; 0 drops the line.
   quoteValidDays: '',
   paymentTerms: '',
+  // B14: rush surcharge % (applied when the sheet marks a job as rush) and
+  // price rounding: '' off, 'whole' next whole unit, '99' next x.99.
+  rushPct: '',
+  roundTo: '',
 };
 
 // ---- Material list (used by spool form) ----
@@ -165,6 +169,8 @@ export const addons = {
   // customerContact (not in its addons), never on products or share links.
   customerName: '',
   customerContact: '',
+  // B14: rush job (surcharge from settings.rushPct). Stored in entry.addons.
+  rush: false,
   // Optional product photos — array of JPEG data URLs, each resized to
   // ~800px on the long edge. Saved with archive entries and product
   // templates. Backward compat: older entries may carry a single `photo`

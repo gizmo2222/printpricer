@@ -11,27 +11,27 @@
   <!-- Cache-buster query string is bumped on each meaningful release so
        browsers fetch the new module set instead of stale ES-module copies.
        Bump this when you ship CSS or JS changes. -->
-  <link rel="stylesheet" href="css/styles.css?v=59">
+  <link rel="stylesheet" href="css/styles.css?v=60">
   <!-- B26: fetch the whole module graph in parallel instead of import by import.
        Each href must carry the same ?v= as the imports or the module loads twice.
        The Firebase SDK is left out on purpose: it loads lazily after first paint. -->
-  <link rel="modulepreload" href="js/state.js?v=59">
-  <link rel="modulepreload" href="js/utils.js?v=59">
-  <link rel="modulepreload" href="js/ui.js?v=59">
-  <link rel="modulepreload" href="js/storage.js?v=59">
-  <link rel="modulepreload" href="js/calc.js?v=59">
-  <link rel="modulepreload" href="js/filaments.js?v=59">
-  <link rel="modulepreload" href="js/firebase.js?v=59">
-  <link rel="modulepreload" href="js/auth-ui.js?v=59">
-  <link rel="modulepreload" href="js/activity.js?v=59">
-  <link rel="modulepreload" href="js/spools.js?v=59">
-  <link rel="modulepreload" href="js/printers.js?v=59">
-  <link rel="modulepreload" href="js/products.js?v=59">
-  <link rel="modulepreload" href="js/archive.js?v=59">
-  <link rel="modulepreload" href="js/share.js?v=59">
-  <link rel="modulepreload" href="js/parser.js?v=59">
-  <link rel="modulepreload" href="js/onboarding.js?v=59">
-  <link rel="modulepreload" href="js/help.js?v=59">
+  <link rel="modulepreload" href="js/state.js?v=60">
+  <link rel="modulepreload" href="js/utils.js?v=60">
+  <link rel="modulepreload" href="js/ui.js?v=60">
+  <link rel="modulepreload" href="js/storage.js?v=60">
+  <link rel="modulepreload" href="js/calc.js?v=60">
+  <link rel="modulepreload" href="js/filaments.js?v=60">
+  <link rel="modulepreload" href="js/firebase.js?v=60">
+  <link rel="modulepreload" href="js/auth-ui.js?v=60">
+  <link rel="modulepreload" href="js/activity.js?v=60">
+  <link rel="modulepreload" href="js/spools.js?v=60">
+  <link rel="modulepreload" href="js/printers.js?v=60">
+  <link rel="modulepreload" href="js/products.js?v=60">
+  <link rel="modulepreload" href="js/archive.js?v=60">
+  <link rel="modulepreload" href="js/share.js?v=60">
+  <link rel="modulepreload" href="js/parser.js?v=60">
+  <link rel="modulepreload" href="js/onboarding.js?v=60">
+  <link rel="modulepreload" href="js/help.js?v=60">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js" defer integrity="sha512-/ICos1xr6gGjsbC2d7Z6D0hmKAnNbkCv5Pp803Q75xgHowbEcgI4CVOHMHUux/ZorCuod6dzuJOjfNoCKV0tRw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
@@ -169,6 +169,13 @@
             <label for="quantity" data-hint="Units in this order. Filament, power, machine time, packaging and hardware count per unit; labour and shipping count once.">Quantity</label>
             <input type="number" id="quantity" min="1" step="1" value="1" inputmode="numeric">
           </div>
+          <div class="field">
+            <label for="rush-job" data-hint="A rush job adds the rush surcharge from Defaults to the price after margin. Shipping is not marked up.">Turnaround</label>
+            <select id="rush-job">
+              <option value="">Standard</option>
+              <option value="rush" id="rush-opt">Rush (set % in Defaults)</option>
+            </select>
+          </div>
         </div>
       </section>
 
@@ -248,7 +255,9 @@
           <div class="breakdown-row subtotal"><span class="label">Subtotal</span><span class="leader"></span><span class="value" id="bd-subtotal">$0.00</span></div>
           <div class="breakdown-row"><span class="label" id="bd-failure-label">Failure markup (0%)</span><span class="leader"></span><span class="value" id="bd-failure">$0.00</span></div>
           <div class="breakdown-row"><span class="label" id="bd-margin-label">Profit margin (0%)</span><span class="leader"></span><span class="value" id="bd-margin">$0.00</span></div>
+          <div class="breakdown-row" id="bd-rush-row" hidden><span class="label" id="bd-rush-label">Rush surcharge (0%)</span><span class="leader"></span><span class="value" id="bd-rush">$0.00</span></div>
           <div class="breakdown-row" id="bd-shipping-row" hidden><span class="label">+ Shipping (passthrough)</span><span class="leader"></span><span class="value" id="bd-shipping">$0.00</span></div>
+          <div class="breakdown-row" id="bd-round-row" hidden><span class="label">Rounding</span><span class="leader"></span><span class="value" id="bd-round">$0.00</span></div>
         </div>
         <div class="total-stamp">
           <span class="label" id="bd-total-label">Estimated price</span>
@@ -510,6 +519,24 @@
               <input type="number" id="s-margin" min="0" max="500" step="1" placeholder="e.g. 30">
               <span class="suffix">%</span>
             </div>
+          </div>
+        </div>
+
+        <div class="input-row">
+          <div class="field">
+            <label for="s-rush">Rush surcharge</label>
+            <div class="suffix-wrap">
+              <input type="number" id="s-rush" min="0" max="500" step="1" placeholder="e.g. 25" data-hint="Added to the price after margin when an estimate is marked Rush. Shipping is not marked up.">
+              <span class="suffix">%</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="s-round">Round prices</label>
+            <select id="s-round" data-hint="Rounds the price per unit the buyer pays (VAT included) up, never down. The difference shows as a Rounding line.">
+              <option value="">No rounding</option>
+              <option value="whole">Up to a whole unit</option>
+              <option value="99">Up to .99</option>
+            </select>
           </div>
         </div>
 
@@ -938,6 +965,6 @@
 
   <datalist id="spool-list"></datalist>
 
-  <script type="module" src="js/main.js?v=59"></script>
+  <script type="module" src="js/main.js?v=60"></script>
 </body>
 </html>

@@ -183,7 +183,7 @@ describe('stamp, load, reset and print with a customer', () => {
     URL.createObjectURL = b => { blob = b; return 'blob:x'; };
     try { exportArchiveCsv(); } finally { URL.createObjectURL = origUrl; }
     const [head, row] = (await blob.text()).split(/\r?\n/);
-    assert.match(head, /,net,customer,customer_contact,quantity,status$/);
+    assert.match(head, /,net,customer,customer_contact,quantity,status,rush,rounding$/);
     assert.match(row, /Sam <Rivera>/);
   });
 });
