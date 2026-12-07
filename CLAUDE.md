@@ -52,7 +52,7 @@ One file:
 node --import ./tests/setup.js --test tests/parser.test.js
 ```
 
-Expected: 871 tests, 199 suites, all pass, in about 5 s.
+Expected: 904 tests, 206 suites, all pass, in about 5 s.
 `tests/setup.js` is preloaded via `--import`: it maps Firebase CDN imports to `tests/stubs/firebase.js`,
 strips the `?v=N` cache-bust from app imports so every test shares one module instance, installs a stub
 `JSZip`, and loads `tests/helpers/env.js` (fake `document`, `localStorage`, `requestAnimationFrame`).
