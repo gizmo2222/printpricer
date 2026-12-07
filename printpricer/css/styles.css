@@ -1234,6 +1234,7 @@ select.input {
   margin-bottom: var(--space-3);
 }
 .spool-form-row.three { grid-template-columns: 1fr 1fr 1fr; }
+.spool-form-row.two { grid-template-columns: 1fr 1fr; }
 .spool-form-row .field { margin-bottom: 0; }
 /* Depreciation helper on the printer form (B12) */
 .rate-helper { margin: 0 0 var(--space-3); border: 1px dashed var(--ink-mid); padding: var(--space-2) var(--space-3); }
@@ -2010,6 +2011,18 @@ select.input {
   margin-top: var(--space-2); /* breathe slightly off the printer name above */
   font-variant-numeric: tabular-nums;
 }
+.printer-meta-line.is-due { color: var(--rust); }
+/* B21: service reminder on a printer card */
+.printer-maint {
+  font-family: var(--condensed);
+  font-size: var(--text-xxs);
+  font-weight: var(--w-semibold);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-mid);
+  margin-top: 4px;
+}
+.printer-maint.is-due { color: var(--rust); }
 
 /* ---------- sticky total — stamped corner footer ----------
    Styled as a miniature of the main .total-stamp: paper-cream background,

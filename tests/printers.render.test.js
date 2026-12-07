@@ -2,7 +2,7 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { el, fire, resetElListeners } from './helpers/env.js';
 import { resetApp, setPrinters, enterCloudMode } from './helpers/reset.js';
-import { PRINTERS_KEY, ACTIVE_PRINTER_KEY, PRINTER_PRESETS, settings } from '../printpricer/js/state.js';
+import { PRINTERS_KEY, ACTIVE_PRINTER_KEY, PRINTER_PRESETS, settings, HISTORY_KEY } from '../printpricer/js/state.js';
 import { fb, loadFirebase } from '../printpricer/js/firebase.js';
 import { renderPrinters, initPrintersUI, getEditingPrinterId, depreciationRate } from '../printpricer/js/printers.js';
 
@@ -458,5 +458,61 @@ describe('depreciation helper (B12)', () => {
     f.byId['pf-rate'].value = '3';
     await f.byId['pf-dep-use'].fire('click');
     assert.equal(f.byId['pf-rate'].value, '3');
+  });
+});
+
+describe('maintenance reminders (B21)', () => {
+  const setHistory = h => localStorage.setItem(HISTORY_KEY, JSON.stringify(h));
+
+  it('cards without an interval show no reminder or Mark serviced', () => {
+    setPrinters([P()]);
+    renderPrinters();
+    assert.doesNotMatch(card(0).innerHTML, /printer-maint|data-serviced/);
+  });
+
+  it('shows hours left, then due in rust, and Mark serviced resets it', async () => {
+    enterCloudMode();
+    setPrinters([P({ maintIntervalHours: '10', maintLastHours: '0' })], 1);
+    setHistory([{ id: 1, printerId: 1, hours: 4 }]);
+    renderPrinters();
+    assert.match(card(0).innerHTML, /<div class="printer-maint">Service in 6h 0m<\/div>/);
+    setHistory([{ id: 1, printerId: 1, hours: 4 }, { id: 2, printerId: 1, hours: 3, quantity: 3 }]);
+    renderPrinters();
+    assert.match(card(0).innerHTML, /printer-maint is-due">Service due · 13h 0m since last/);
+    await btn('serviced', 1).fire('click');
+    assert.equal(printers()[0].maintLastHours, '13');
+    assert.match(card(0).innerHTML, /Service in 10h 0m/);
+    assert.equal(el('toast').textContent, 'Service recorded');
+    assert.deepEqual(activity, ['serviced printer "X1C"']);
+  });
+
+  it('form saves an interval; a blank last-service counts from hours printed so far', async () => {
+    setPrinters([P()]);
+    setHistory([{ id: 1, printerId: 1, hours: 2.5, quantity: 2 }]);
+    renderPrinters();
+    await btn('edit-printer', 1).fire('click');
+    const f = form();
+    assert.match(f.innerHTML, /archive total 5h 0m/);
+    assert.equal(f.byId['pf-maint'].value, '');
+    f.byId['pf-maint'].value = '200';
+    await f.byId['pf-save'].fire('click');
+    assert.equal(printers()[0].maintIntervalHours, '200');
+    assert.equal(printers()[0].maintLastHours, '5');
+  });
+
+  it('clearing the interval overwrites it; untouched printers gain no fields', async () => {
+    setPrinters([P({ maintIntervalHours: '50', maintLastHours: '1' }), P({ id: 2, name: 'Two' })]);
+    renderPrinters();
+    await btn('edit-printer', 1).fire('click');
+    assert.equal(form().byId['pf-maint'].value, '50');
+    assert.equal(form().byId['pf-maint-last'].value, '1');
+    form().byId['pf-maint'].value = '';
+    form().byId['pf-maint-last'].value = '';
+    await form().byId['pf-save'].fire('click');
+    assert.equal(printers()[0].maintIntervalHours, '');
+    assert.equal(printers()[0].maintLastHours, '');
+    await btn('edit-printer', 2).fire('click');
+    await form().byId['pf-save'].fire('click');
+    assert.equal('maintIntervalHours' in printers()[1], false);
   });
 });
