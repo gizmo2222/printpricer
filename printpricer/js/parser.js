@@ -6,9 +6,9 @@
 // using either per-triangle paint_color/extruder/pindex attributes, or
 // part-level extruder mappings from model_settings.config.
 
-import { settings } from './state.js?v=63';
-import { getActivePrinter } from './storage.js?v=63';
-import { parseTimeStr } from './utils.js?v=63';
+import { settings } from './state.js?v=64';
+import { getActivePrinter } from './storage.js?v=64';
+import { parseTimeStr, fmt, formatHours } from './utils.js?v=64';
 
 // ---------- regex literals (module-scope so they aren't re-compiled) ----------
 
@@ -129,7 +129,59 @@ export function parseGcode(text) {
     .filter(({ w }) => isFinite(w) && w > 0)
     .map(({ w, name }) => filamentRow(name, w));
 
+  const slicer = slicerFigures(search);
+  if (slicer) result.slicer = slicer;
   return result;
+}
+
+// ---------- B33 cross-checks ----------
+// The slicer's own cost, length and volume lines, summed over extruders.
+const sumList = s => s.split(',').map(x => parseFloat(x.trim())).filter(isFinite).reduce((a, b) => a + b, 0);
+function slicerFigures(search) {
+  const out = {};
+  const cost = search.match(/;\s*total\s+filament\s+cost\s*[:=]\s*([\d.]+)/i)
+            || search.match(/;\s*filament\s+cost\s*[:=]\s*([\d.,\s]+)/i);
+  const mm = search.match(/;\s*total\s+filament\s+length\s*\[mm\]\s*[:=]\s*([\d.]+)/i)
+          || search.match(/;\s*filament[\s_]used\s*\[mm\]\s*[:=]\s*([\d.,\s]+)/i);
+  const cm3 = search.match(/;\s*(?:total\s+)?filament[\s_]used\s*\[cm3\]\s*[:=]\s*([\d.,\s]+)/i);
+  if (cost) out.cost = sumList(cost[1]);
+  if (mm) out.lengthMm = sumList(mm[1]);
+  if (cm3) out.volumeCm3 = sumList(cm3[1]);
+  for (const k of Object.keys(out)) if (!(out[k] > 0)) delete out[k];
+  return Object.keys(out).length ? out : null;
+}
+
+/**
+ * Plausibility and cross-checks for a parsed file. `appFilamentCost` is what the
+ * sheet charges for the parsed filament, compared with the slicer's own cost line.
+ * Returns short warnings, empty when nothing looks off. Geometry estimates are skipped.
+ */
+export function parseWarnings(parsed, { appFilamentCost = 0 } = {}) {
+  const out = [];
+  if (!parsed || parsed.estimated) return out;
+  const hours = Math.max(0, +parsed.hours || 0);
+  const grams = (parsed.filaments || []).reduce((t, f) => t + Math.max(0, +f.grams || 0), 0);
+  const sl = parsed.slicer || {};
+  if (hours > 500) out.push(`print time of ${formatHours(hours)} is unusually long`);
+  if (grams > 10000) out.push(`${(grams / 1000).toFixed(1)} kg of filament is unusually heavy`);
+  if (hours >= 0.1 && grams > 0) {
+    const gph = grams / hours;
+    if (gph > 250 || gph < 0.3) out.push(`${gph < 10 ? gph.toFixed(1) : Math.round(gph)} g per hour is unusual`);
+  }
+  if (grams > 0 && sl.volumeCm3 > 0) {
+    const d = grams / sl.volumeCm3;
+    if (d < 0.8 || d > 2.2) out.push(`weight and volume disagree (${d.toFixed(2)} g/cm³)`);
+  }
+  if (grams > 0 && sl.lengthMm > 0) {
+    const gpm = grams / (sl.lengthMm / 1000);
+    if (gpm < 1.5 || gpm > 14) out.push(`weight and length disagree (${gpm.toFixed(1)} g/m)`);
+  }
+  const app = +appFilamentCost || 0;
+  if (sl.cost > 0 && app > 0) {
+    const r = app / sl.cost;
+    if (r < 0.75 || r > 1.33) out.push(`slicer prices the filament at ${fmt(sl.cost)}, this sheet at ${fmt(app)}`);
+  }
+  return out;
 }
 
 // Cura states filament as length (";Filament used: 1.2m, 0.5m"). Convert to
@@ -229,7 +281,10 @@ export async function parse3mf(file) {
       const text = await readEntry(zip, gcodePath, MAX_GCODE_BYTES);
       const g = parseGcode(text);
       if (!result.hours && g.hours) result.hours = g.hours;
-      if (result.filaments.length === 0 && g.filaments.length) result.filaments = g.filaments;
+      if (result.filaments.length === 0 && g.filaments.length) {
+        result.filaments = g.filaments;
+        if (g.slicer) result.slicer = g.slicer;
+      }
     }
   }
 
