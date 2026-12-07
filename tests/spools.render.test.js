@@ -4,7 +4,7 @@ import { el, fire, resetElListeners } from './helpers/env.js';
 import { resetApp, enterCloudMode } from './helpers/reset.js';
 import { SPOOLS_KEY, HISTORY_KEY, settings } from '../printpricer/js/state.js';
 import { fb, loadFirebase } from '../printpricer/js/firebase.js';
-import { renderSpools, initSpoolsUI, getEditingSpoolId } from '../printpricer/js/spools.js';
+import { renderSpools, initSpoolsUI, getEditingSpoolId, daysSince } from '../printpricer/js/spools.js';
 
 // firebase.js loads the SDK lazily (B23); load it so `fb` is set.
 await loadFirebase();
@@ -453,5 +453,59 @@ describe('add form and initSpoolsUI', () => {
     assert.equal(formBox.firstChild, null);
     assert.match(grid.innerHTML, /Empty inventory/);
     assert.deepEqual(spools(), []);
+  });
+});
+
+describe('spool details and stock value (B22)', () => {
+  const ymdAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+  it('totals stock value in the count line and shows value left per card', () => {
+    put([S({ id: 1, costPerKg: 20, remainingGrams: 500 }), S({ id: 2, name: 'Red', costPerKg: 30, remainingGrams: 250 })]);
+    renderSpools();
+    assert.match(el('spool-count').innerHTML, /<span class="stock-value">\$17\.50 in stock<\/span>/);
+    assert.match(card(0).innerHTML, /<div class="spool-value">\$10\.00 left<\/div>/);
+    assert.match(card(1).innerHTML, /\$7\.50 left/);
+  });
+
+  it('leaves the value out when nothing is worth anything', () => {
+    put([S({ costPerKg: 0 })]);
+    renderSpools();
+    assert.doesNotMatch(el('spool-count').innerHTML, /in stock/);
+    assert.doesNotMatch(card(0).innerHTML, /spool-value/);
+  });
+
+  it('shows vendor, location and dried age as text', () => {
+    put([S({ vendor: '<b>Poly</b>', location: 'Box A3', driedAt: ymdAgo(3) })]);
+    renderSpools();
+    assert.equal(card(0).byClass['spool-details'].textContent, '<b>Poly</b> · at Box A3 · dried 3 days ago');
+    assert.equal(daysSince(ymdAgo(0)), 0);
+  });
+
+  it('form prefills and saves the details; a bad date is dropped', async () => {
+    enterCloudMode();
+    put([S({ vendor: 'Old', purchasedAt: '2026-01-02' })]);
+    renderSpools();
+    await btn('edit', 1).fire('click');
+    const f = form();
+    assert.equal(f.byId['sf-vendor'].value, 'Old');
+    assert.equal(f.byId['sf-purchased'].value, '2026-01-02');
+    f.byId['sf-vendor'].value = '  Prusament  ';
+    f.byId['sf-location'].value = 'x'.repeat(150);
+    f.byId['sf-purchased'].value = '';
+    f.byId['sf-dried'].value = '12/03/2026';
+    await f.byId['sf-save'].fire('click');
+    const sp = spools()[0];
+    assert.equal(sp.vendor, 'Prusament');
+    assert.equal(sp.location.length, 100);
+    assert.equal(sp.purchasedAt, '');
+    assert.equal('driedAt' in sp, false);
+  });
+
+  it('a new spool with no details stores none of the detail keys', async () => {
+    await fire('spool-add-btn', 'click');
+    form().byId['sf-name'].value = 'New';
+    await form().byId['sf-save'].fire('click');
+    const sp = spools()[0];
+    for (const k of ['vendor', 'location', 'purchasedAt', 'driedAt']) assert.equal(k in sp, false, k);
   });
 });
