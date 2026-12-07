@@ -5,12 +5,12 @@
 // On delete, if the deleted printer was active, the next remaining printer
 // becomes active automatically.
 
-import { settings, PRINTER_PRESETS } from './state.js?v=58';
-import { loadPrinters, savePrinters, loadActivePrinterId, saveActivePrinterId, getActivePrinter, saveSettings } from './storage.js?v=58';
-import { escapeHtml, num, fmt, getCurrencySymbol } from './utils.js?v=58';
-import { toast, openPicker } from './ui.js?v=58';
-import { recalc } from './calc.js?v=58';
-import { logActivity } from './firebase.js?v=58';
+import { settings, PRINTER_PRESETS } from './state.js?v=59';
+import { loadPrinters, savePrinters, loadActivePrinterId, saveActivePrinterId, getActivePrinter, saveSettings } from './storage.js?v=59';
+import { escapeHtml, num, fmt, getCurrencySymbol } from './utils.js?v=59';
+import { toast, openPicker } from './ui.js?v=59';
+import { recalc } from './calc.js?v=59';
+import { logActivity } from './firebase.js?v=59';
 
 let editingPrinterId = null;
 let isAddingPrinter = false;

@@ -11,27 +11,27 @@
   <!-- Cache-buster query string is bumped on each meaningful release so
        browsers fetch the new module set instead of stale ES-module copies.
        Bump this when you ship CSS or JS changes. -->
-  <link rel="stylesheet" href="css/styles.css?v=58">
+  <link rel="stylesheet" href="css/styles.css?v=59">
   <!-- B26: fetch the whole module graph in parallel instead of import by import.
        Each href must carry the same ?v= as the imports or the module loads twice.
        The Firebase SDK is left out on purpose: it loads lazily after first paint. -->
-  <link rel="modulepreload" href="js/state.js?v=58">
-  <link rel="modulepreload" href="js/utils.js?v=58">
-  <link rel="modulepreload" href="js/ui.js?v=58">
-  <link rel="modulepreload" href="js/storage.js?v=58">
-  <link rel="modulepreload" href="js/calc.js?v=58">
-  <link rel="modulepreload" href="js/filaments.js?v=58">
-  <link rel="modulepreload" href="js/firebase.js?v=58">
-  <link rel="modulepreload" href="js/auth-ui.js?v=58">
-  <link rel="modulepreload" href="js/activity.js?v=58">
-  <link rel="modulepreload" href="js/spools.js?v=58">
-  <link rel="modulepreload" href="js/printers.js?v=58">
-  <link rel="modulepreload" href="js/products.js?v=58">
-  <link rel="modulepreload" href="js/archive.js?v=58">
-  <link rel="modulepreload" href="js/share.js?v=58">
-  <link rel="modulepreload" href="js/parser.js?v=58">
-  <link rel="modulepreload" href="js/onboarding.js?v=58">
-  <link rel="modulepreload" href="js/help.js?v=58">
+  <link rel="modulepreload" href="js/state.js?v=59">
+  <link rel="modulepreload" href="js/utils.js?v=59">
+  <link rel="modulepreload" href="js/ui.js?v=59">
+  <link rel="modulepreload" href="js/storage.js?v=59">
+  <link rel="modulepreload" href="js/calc.js?v=59">
+  <link rel="modulepreload" href="js/filaments.js?v=59">
+  <link rel="modulepreload" href="js/firebase.js?v=59">
+  <link rel="modulepreload" href="js/auth-ui.js?v=59">
+  <link rel="modulepreload" href="js/activity.js?v=59">
+  <link rel="modulepreload" href="js/spools.js?v=59">
+  <link rel="modulepreload" href="js/printers.js?v=59">
+  <link rel="modulepreload" href="js/products.js?v=59">
+  <link rel="modulepreload" href="js/archive.js?v=59">
+  <link rel="modulepreload" href="js/share.js?v=59">
+  <link rel="modulepreload" href="js/parser.js?v=59">
+  <link rel="modulepreload" href="js/onboarding.js?v=59">
+  <link rel="modulepreload" href="js/help.js?v=59">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js" defer integrity="sha512-/ICos1xr6gGjsbC2d7Z6D0hmKAnNbkCv5Pp803Q75xgHowbEcgI4CVOHMHUux/ZorCuod6dzuJOjfNoCKV0tRw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
@@ -711,6 +711,15 @@
         <div class="archive-filter" id="archive-filter" style="display:none">
           <input type="search" id="archive-search" aria-label="Search archive by name" placeholder="Search by name…" data-hint="Filter the list by name. Case-insensitive, matches anywhere.">
           <select id="archive-month" aria-label="Filter by month" data-hint="Filter to a specific month or all-time."><option value="">All months</option></select>
+          <select id="archive-status" aria-label="Filter by status" data-hint="Show only quotes at one stage.">
+            <option value="">All statuses</option>
+            <option value="draft">Draft</option>
+            <option value="sent">Sent</option>
+            <option value="accepted">Accepted</option>
+            <option value="printed">Printed</option>
+            <option value="paid">Paid</option>
+          </select>
+          <select id="archive-customer" aria-label="Filter by customer" data-hint="Show only quotes for one customer (from the customer name in Add details)."><option value="">All customers</option></select>
           <select id="archive-sort" aria-label="Sort archive" data-hint="Reorder the list. Default is newest first.">
             <option value="date-desc">Newest first</option>
             <option value="date-asc">Oldest first</option>
@@ -929,6 +938,6 @@
 
   <datalist id="spool-list"></datalist>
 
-  <script type="module" src="js/main.js?v=58"></script>
+  <script type="module" src="js/main.js?v=59"></script>
 </body>
 </html>

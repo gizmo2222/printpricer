@@ -5,7 +5,7 @@ import { resetApp, setPrinters, enterCloudMode } from './helpers/reset.js';
 import {
   settings, filaments, addons, HISTORY_KEY, SPOOLS_KEY, PRINTERS_KEY, ACTIVE_PRINTER_KEY,
 } from '../printpricer/js/state.js';
-import { initArchive, renderHistory, printQuote, exportArchiveCsv } from '../printpricer/js/archive.js';
+import { initArchive, renderHistory, printQuote, exportArchiveCsv, setEntryStatus, entryStatus } from '../printpricer/js/archive.js';
 import { setEditingMode, getEditingProductId } from '../printpricer/js/products.js';
 import { onboardingComplete } from '../printpricer/js/onboarding.js';
 import { fb, loadFirebase } from '../printpricer/js/firebase.js';
@@ -147,7 +147,7 @@ describe('renderHistory', () => {
   it('wires the row buttons to load, clone, and delete', () => {
     seed([entry(5, 'Row', '2026-01-10T10:00:00')]);
     renderHistory();
-    assert.deepEqual(Object.keys(buttons).sort(), ['clone', 'del', 'load', 'print', 'share']);
+    assert.deepEqual(Object.keys(buttons).sort(), ['clone', 'del', 'load', 'print', 'share', 'status']);
     clickBtn('load', 0);
     assert.equal(el('print-name').value, 'Row');
     clickBtn('clone', 0);
@@ -615,5 +615,120 @@ describe('printQuote', () => {
     assert.doesNotMatch(html, /<td>Shipping/);
     assert.doesNotMatch(html, /class="biz"/);
     assert.match(html, /Quoted via Print Pricer/);
+  });
+});
+
+describe('B8 quote status and customer', () => {
+  const rows = () => Array.from({ length: 12 }, (_, i) => entry(
+    i + 1, 'Job ' + i, new Date(2026, 0, 5 + i, 12).toISOString(), 10,
+    {
+      ...(i < 3 ? { status: 'paid' } : i < 5 ? { status: 'sent' } : {}),
+      ...(i % 4 === 0 ? { customerName: 'Ada <b>' } : i % 4 === 1 ? { customerName: 'Bo' } : {}),
+    },
+  ));
+
+  it('entryStatus reads absent or unknown values as draft', () => {
+    assert.equal(entryStatus({}), 'draft');
+    assert.equal(entryStatus({ status: 'bogus' }), 'draft');
+    assert.equal(entryStatus({ status: 'paid' }), 'paid');
+    assert.equal(entryStatus(null), 'draft');
+  });
+
+  it('each row has a status select with the current status selected', () => {
+    seed([entry(1, 'A', '2026-01-01T12:00:00Z'), entry(2, 'B', '2026-01-02T12:00:00Z', 10, { status: 'accepted' })]);
+    renderHistory();
+    const byName = n => items.find(i => i.kids['.history-name'].textContent === n);
+    assert.match(byName('A').innerHTML, /<option value="draft" selected>Draft/);
+    assert.match(byName('B').innerHTML, /<option value="accepted" selected>Accepted/);
+    assert.match(byName('B').innerHTML, /class="history-status is-accepted"/);
+  });
+
+  it('changing the select saves only the status and re-renders', () => {
+    seed([entry(1, 'A', '2026-01-01T12:00:00Z', 10, { customerName: 'Cy' })]);
+    renderHistory();
+    const before = history()[0];
+    buttons.status[0].handlers[0]({ target: { dataset: { status: '1' }, value: 'sent' } });
+    const after = history()[0];
+    assert.equal(after.status, 'sent');
+    const { status: _, ...rest } = after;
+    assert.deepEqual(rest, before);
+  });
+
+  it('setEntryStatus refuses unknown values, missing ids and no-op changes', () => {
+    seed([entry(1, 'A', '2026-01-01T12:00:00Z')]);
+    assert.equal(setEntryStatus(1, 'shipped'), false);
+    assert.equal(setEntryStatus(9, 'paid'), false);
+    assert.equal(setEntryStatus(1, 'draft'), false);
+    assert.equal(history()[0].status, undefined);
+    assert.equal(setEntryStatus(1, 'paid'), true);
+  });
+
+  it('in cloud mode pushes one doc whose only change is status, and logs it', async () => {
+    enterCloudMode();
+    const sets = [], logged = [];
+    fb.collection = (_db, ...p) => p.join('/');
+    fb.doc = (_db, ...p) => p.join('/');
+    fb.setDoc = async (path, data) => { sets.push({ path, data }); };
+    fb.addDoc = async (_c, data) => { logged.push(data.action); };
+    fb.deleteDoc = async () => {};
+    seed([entry(1, 'A', '2026-01-01T12:00:00Z'), entry(2, 'B', '2026-01-02T12:00:00Z')]);
+    setEntryStatus(2, 'printed');
+    await new Promise(r => setTimeout(r, 0));
+    assert.equal(sets.length, 1);
+    assert.equal(sets[0].path, 'groups/g1/archive/2');
+    assert.equal(sets[0].data.status, 'printed');
+    assert.deepEqual(logged, ['marked "B" printed']);
+  });
+
+  it('status filter keeps only that status; absent counts as draft', async () => {
+    seed(rows());
+    wire();
+    renderHistory();
+    items.length = 0;
+    await fire('archive-status', 'change', { target: { value: 'paid' } });
+    assert.equal(items.length, 3);
+    items.length = 0;
+    await fire('archive-status', 'change', { target: { value: 'draft' } });
+    assert.equal(items.length, 7);
+    assert.match(el('filter-meta').textContent, /^7 of 12/);
+  });
+
+  it('customer dropdown lists distinct names, escaped, and filters', async () => {
+    seed(rows());
+    wire();
+    renderHistory();
+    const html = el('archive-customer').innerHTML;
+    assert.match(html, /^<option value="">All customers<\/option>/);
+    assert.equal((html.match(/<option/g) || []).length, 3);
+    assert.match(html, /Ada &lt;b&gt;/);
+    assert.doesNotMatch(html, /<b>/);
+    items.length = 0;
+    await fire('archive-customer', 'change', { target: { value: 'Bo' } });
+    assert.equal(items.length, 3);
+    assert.ok(items.every(i => i.kids['.history-meta'].textContent.endsWith(' · Bo')));
+  });
+
+  it('a customer filter for a name no longer in the archive is dropped', async () => {
+    seed(rows());
+    wire();
+    renderHistory();
+    await fire('archive-customer', 'change', { target: { value: 'Bo' } });
+    seed(rows().map(e => ({ ...e, customerName: e.customerName === 'Bo' ? '' : e.customerName })));
+    items.length = 0;
+    renderHistory();
+    assert.equal(items.length, 12);
+  });
+
+  it('CSV export adds a status column', async () => {
+    seed(rows());
+    wire();
+    let blob;
+    const origUrl = URL.createObjectURL;
+    URL.createObjectURL = b => { blob = b; return 'blob:x'; };
+    try { await fire('export-csv', 'click'); } finally { URL.createObjectURL = origUrl; }
+    const lines = (await blob.text()).trim().split('\n');
+    assert.match(lines[0], /,status\r?$/);
+    assert.equal(lines.filter(l => /,paid\r?$/.test(l)).length, 3);
+    assert.equal(lines.filter(l => /,draft\r?$/.test(l)).length, 7);
   });
 });
