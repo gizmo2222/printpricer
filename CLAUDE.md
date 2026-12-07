@@ -401,7 +401,7 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `storage.test.js` | 52 | 2 | savers |
 | `storage.more.test.js` | 358 | 30 | `pushDiff`, failures, quota |
 | `maintenance.test.js` | 110 | 11 | B21 printer hours from the archive, service status, Mark serviced |
-| `spool-details.test.js` | 55 | 6 | B22 detail cleaning, stock value, dried age, CSV vendor/location |
+| `spool-details.test.js` | 55 | 5 | B22 detail cleaning, stock value, dried age, CSV vendor/location |
 | `crosscheck.test.js` | 95 | 11 | B33 slicer cost/length/volume lines, `parseWarnings`, red toast |
 | `ui.test.js` | 17 | 1 | toast |
 | `ui.more.test.js` | 504 | 38 | picker, tabs, focus trap, sync indicator |
