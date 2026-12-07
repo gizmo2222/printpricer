@@ -14,7 +14,7 @@ function setTime(h, m) {
 }
 
 const ZERO = {
-  hours: 0, filamentCost: 0, electricity: 0, timeCost: 0, laborCost: 0,
+  hours: 0, filamentCost: 0, electricity: 0, timeCost: 0, overheadCost: 0, laborCost: 0,
   packagingCost: 0, shippingCost: 0, bomCost: 0, subtotal: 0, failureAmt: 0,
   marginAmt: 0, rushPct: 0, rushAmt: 0, roundAmt: 0, total: 0, vatPct: 0, vatAmt: 0, gross: 0, feeAmt: 0, net: 0,
 };

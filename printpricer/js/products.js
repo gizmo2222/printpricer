@@ -14,14 +14,14 @@
 // This module owns the editingProductId state and the catalog list. The
 // Estimate sheet's input wiring + smart save buttons live in main.js.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=60';
-import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=60';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=60';
-import { toast, switchToPane, openPrintSheet } from './ui.js?v=60';
-import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=60';
-import { recalc, computeCost, clampQuantity } from './calc.js?v=60';
-import { updateActivePrinterDisplay } from './printers.js?v=60';
-import { logActivity } from './firebase.js?v=60';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=61';
+import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=61';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=61';
+import { toast, switchToPane, openPrintSheet } from './ui.js?v=61';
+import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=61';
+import { recalc, computeCost, clampQuantity } from './calc.js?v=61';
+import { updateActivePrinterDisplay } from './printers.js?v=61';
+import { logActivity } from './firebase.js?v=61';
 
 // ---------- edit-mode state (module-private) ----------
 
@@ -482,6 +482,7 @@ function printSpecSheet(p) {
     `<tr><td>Filament</td><td>${fmt(r.filCost)}</td></tr>`,
     `<tr><td>Electricity</td><td>${fmt(r.electricity)}</td></tr>`,
     `<tr><td>Machine time</td><td>${fmt(r.timeCost)}</td></tr>`,
+    r.overheadCost  > 0 ? `<tr><td>Overhead</td><td>${fmt(r.overheadCost)}</td></tr>` : '',
     r.laborCost     > 0 ? `<tr><td>Labor</td><td>${fmt(r.laborCost)}</td></tr>` : '',
     r.packagingCost > 0 ? `<tr><td>Packaging</td><td>${fmt(r.packagingCost)}</td></tr>` : '',
     r.bomCost       > 0 ? `<tr><td>Hardware / BOM</td><td>${fmt(r.bomCost)}</td></tr>` : '',

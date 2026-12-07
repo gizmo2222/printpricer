@@ -1,10 +1,10 @@
-// B14: price rounding and rush surcharge.
+// B14: price rounding and rush surcharge. B15: hourly overhead.
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { el, fire, resetElListeners } from './helpers/env.js';
 import { resetApp, setPrinters } from './helpers/reset.js';
 import { settings, filaments, addons } from '../printpricer/js/state.js';
-import { recalc, computeCost, roundPrice, loadSettingsToForm, quantityBreaks } from '../printpricer/js/calc.js';
+import { recalc, computeCost, roundPrice, loadSettingsToForm, quantityBreaks, overheadPerHour } from '../printpricer/js/calc.js';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 // $10.00 of filament, nothing else: total 10 before markups.
@@ -133,5 +133,47 @@ describe('Defaults form: rush and rounding', () => {
     settings.rushPct = '';
     loadSettingsToForm();
     assert.equal(el('rush-opt').textContent, 'Rush (set % in Defaults)');
+  });
+});
+
+describe('B15 overhead per print hour', () => {
+  it('is monthly costs over monthly print hours, 0 until both are positive', () => {
+    assert.equal(overheadPerHour(), 0);
+    settings.monthlyOverhead = '120';
+    assert.equal(overheadPerHour(), 0);
+    settings.monthlyPrintHours = '0';
+    assert.equal(overheadPerHour(), 0);
+    settings.monthlyPrintHours = '60';
+    assert.equal(overheadPerHour(), 2);
+    settings.monthlyOverhead = '-5';
+    assert.equal(overheadPerHour(), 0);
+  });
+  it('adds rate × hours × quantity to the subtotal, under failure and margin', () => {
+    Object.assign(settings, { monthlyOverhead: '120', monthlyPrintHours: '60', marginPct: '10' });
+    const r = computeCost({ hours: 1.5, quantity: 2 });
+    close(r.overheadRate, 2);
+    close(r.overheadCost, 6);
+    close(r.subtotal, 6);
+    close(r.total, 6.6);
+    close(r.profit, 0.6);
+  });
+  it('recalc shows the overhead row only when there is overhead', () => {
+    el('time-h').value = '2';
+    recalc();
+    assert.ok(el('bd-overhead-row').hasAttribute('hidden'));
+    Object.assign(settings, { monthlyOverhead: '100', monthlyPrintHours: '50' });
+    const r = recalc();
+    assert.equal(el('bd-overhead').textContent, '$4.00');
+    assert.ok(!el('bd-overhead-row').hasAttribute('hidden'));
+    close(r.overheadCost, 4);
+  });
+  it('the Defaults form fills both inputs and explains the rate', () => {
+    loadSettingsToForm();
+    assert.equal(el('overhead-rate').textContent, 'Set both to add an overhead line per print hour.');
+    Object.assign(settings, { monthlyOverhead: '90', monthlyPrintHours: '30' });
+    loadSettingsToForm();
+    assert.equal(el('s-overhead').value, '90');
+    assert.equal(el('s-overhead-hours').value, '30');
+    assert.equal(el('overhead-rate').textContent, '= $3.00 per print hour');
   });
 });
