@@ -70,6 +70,8 @@ Drop a `.gcode`, `.gco`, `.3mf`, or `.stl` file onto the upload zone and it pull
 
 Multi-material prints split into separate filament rows automatically. Extruders that used 0 g are left out.
 
+After loading, the values are checked. The toast turns red and says what looks off when the print time is over 500 h, the filament is over 10 kg, the grams per hour are outside 0.3 to 250, the weight disagrees with the slicer's own `[cm3]` or `[mm]` line, or the sheet's filament cost is more than a third away from the slicer's `filament cost` line (usually a different cost per kg in the slicer). Nothing is blocked.
+
 ### Geometry-based estimation (model-only 3MFs)
 
 If you drop a 3MF that has no slicing data — a Bambu/Orca project saved before slicing, or a model downloaded from MakerWorld / Printables — Print Pricer falls back to a rough estimate:
@@ -130,11 +132,13 @@ The **Spools** layer is a filament library you maintain — each spool tracks:
 - Cost per kg
 - Spool weight (defaults to 1000 g)
 - Remaining grams (with low-stock flag below 50 g)
-- Optional notes
+- Optional notes, vendor, storage location, purchase date and last-dried date
 
 It links into the **Estimate** sheet: type a spool name in the type/color field (or click **Pick from spools**) and the cost auto-fills. When you **Stamp & Archive** the estimate, grams used are deducted from each linked spool's remaining stock; spools that drop below 50 g get a low-stock toast.
 
 A **Refill** button on the edit form resets a spool's remaining to its full weight when you load a fresh roll.
+
+Each card shows what the filament left on it is worth (remaining kg × cost per kg), and the count line totals the stock value.
 
 ---
 
@@ -147,6 +151,7 @@ The **Printers** layer holds your workshop's fleet — one entry per machine, ea
 - **Hourly rate** — drives the time/labor cost on this estimate
 - **Throughput** — used by the geometry estimator (g/hr) when a model-only 3MF is dropped
 - **Multi-color overhead** — % added per extra filament beyond the first (AMS / MMU swap + purge)
+- **Service every** (optional) — a maintenance reminder in print hours. Hours are summed from the Archive (time × quantity for quotes on this printer). The card shows the hours left, then **Service due**, and the Estimate sheet's printer line says so too. **Mark serviced** starts the count again.
 
 On the **Estimate** sheet, the **Pick printer** button selects which printer this quote is for. That printer's rates drive the calculation; the printer name is recorded in the **Archive** entry. The active selection is per-device, so different members of a group can default to different machines. The **list** of printers is shared across the group.
 

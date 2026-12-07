@@ -1,7 +1,7 @@
 // Group activity feed — shows who did what.
 
-import { state } from './state.js?v=63';
-import { escapeHtml } from './utils.js?v=63';
+import { state } from './state.js?v=64';
+import { escapeHtml } from './utils.js?v=64';
 
 export function renderActivity(events) {
   const list = document.getElementById('activity-list');

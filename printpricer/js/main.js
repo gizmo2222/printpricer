@@ -1,21 +1,21 @@
 // Entry point: wire everything up after the DOM is ready.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=63';
-import { saveSettings, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=63';
-import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=63';
-import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=63';
-import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=63';
-import { renderSpools, initSpoolsUI } from './spools.js?v=63';
-import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=63';
-import { renderHistory, initArchive } from './archive.js?v=63';
-import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=63';
-import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=63';
-import { startAuthListener, logActivity } from './firebase.js?v=63';
-import { parseGcode, parse3mf, parseStl } from './parser.js?v=63';
-import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol } from './utils.js?v=63';
-import { initOnboarding } from './onboarding.js?v=63';
-import { initHelp } from './help.js?v=63';
-import { initSharedQuote } from './share.js?v=63';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=64';
+import { saveSettings, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=64';
+import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=64';
+import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=64';
+import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=64';
+import { renderSpools, initSpoolsUI } from './spools.js?v=64';
+import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=64';
+import { renderHistory, initArchive } from './archive.js?v=64';
+import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=64';
+import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=64';
+import { startAuthListener, logActivity } from './firebase.js?v=64';
+import { parseGcode, parse3mf, parseStl, parseWarnings } from './parser.js?v=64';
+import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol, num } from './utils.js?v=64';
+import { initOnboarding } from './onboarding.js?v=64';
+import { initHelp } from './help.js?v=64';
+import { initSharedQuote } from './share.js?v=64';
 
 // ---- title-block date ----
 (function setDate() {
@@ -92,7 +92,11 @@ export async function handleFile(file) {
       const parts = [];
       if (parsed.hours) parts.push(formatHours(parsed.hours));
       if (parsed.filaments.length) parts.push(`${parsed.filaments.length} filament${parsed.filaments.length > 1 ? 's' : ''}`);
-      toast(`Loaded · ${parts.join(' · ')}`);
+      // B33: flag values that look wrong, and a filament cost far from the slicer's.
+      const appFilamentCost = filaments.reduce((t, f) => t + num(f.grams) / 1000 * num(f.costPerKg), 0);
+      const warn = parseWarnings(parsed, { appFilamentCost });
+      if (warn.length) toast(`Loaded · ${parts.join(' · ')}. Check: ${warn.join('; ')}`, true);
+      else toast(`Loaded · ${parts.join(' · ')}`);
     }
   } catch (err) {
     if (gen !== fileGen) return;
