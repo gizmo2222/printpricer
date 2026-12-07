@@ -3,12 +3,12 @@
 // Each spool keeps a refillHistory array of { date, grams, afterGrams, op }
 // (optional note) entries, one per refill, so consumption can be audited.
 
-import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=62';
-import { loadSpools, saveSpools, loadHistory } from './storage.js?v=62';
-import { escapeHtml, num, safeColor, fmt } from './utils.js?v=62';
-import { toast, toastWithUndo, friendlyError } from './ui.js?v=62';
-import { renderFilaments } from './filaments.js?v=62';
-import { logActivity } from './firebase.js?v=62';
+import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=63';
+import { loadSpools, saveSpools, loadHistory } from './storage.js?v=63';
+import { escapeHtml, num, safeColor, fmt } from './utils.js?v=63';
+import { toast, toastWithUndo, friendlyError } from './ui.js?v=63';
+import { renderFilaments } from './filaments.js?v=63';
+import { logActivity } from './firebase.js?v=63';
 
 /** Clamp raw spool form strings to non-negative numbers. */
 export function normalizeSpoolInput(f) {
@@ -17,6 +17,53 @@ export function normalizeSpoolInput(f) {
     spoolGrams: Math.max(0, num(f.spoolGrams)) || 1000,
     remainingGrams: Math.max(0, num(f.remainingGrams)),
   };
+}
+
+// ---- B22 spool details: location, vendor, purchase and dried dates ----
+export const SPOOL_DETAIL_KEYS = ['location', 'vendor', 'purchasedAt', 'driedAt'];
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Clean the optional detail fields as firestore.rules wants them: text up to 100, dates YYYY-MM-DD or ''. */
+export function normalizeSpoolDetails(f = {}) {
+  const text = v => String(v ?? '').trim().slice(0, 100);
+  const day = v => (YMD.test(String(v ?? '').trim()) ? String(v).trim() : '');
+  return { location: text(f.location), vendor: text(f.vendor), purchasedAt: day(f.purchasedAt), driedAt: day(f.driedAt) };
+}
+
+/** Value of the filament left on a spool: remaining kg times cost per kg. */
+export function spoolValue(s) {
+  return Math.max(0, num(s?.remainingGrams)) / 1000 * Math.max(0, num(s?.costPerKg));
+}
+
+/** Total value of the filament on hand. */
+export function stockValue(spools) {
+  return (spools || []).reduce((t, s) => t + spoolValue(s), 0);
+}
+
+/** Whole days from a YYYY-MM-DD date to `now` (local), or null. */
+export function daysSince(ymd, now = new Date()) {
+  if (!YMD.test(String(ymd || ''))) return null;
+  const [y, m, d] = ymd.split('-').map(Number);
+  const then = new Date(y, m - 1, d);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((today - then) / 86400000);
+}
+
+function agoText(days) {
+  if (days == null) return '';
+  if (days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  return `${days} days ago`;
+}
+
+/** One line of the details a card shows: vendor, location, dried. */
+export function spoolDetailText(s, now = new Date()) {
+  const bits = [];
+  if (s?.vendor) bits.push(s.vendor);
+  if (s?.location) bits.push(`at ${s.location}`);
+  const dried = daysSince(s?.driedAt, now);
+  if (dried != null && dried >= 0) bits.push(`dried ${agoText(dried)}`);
+  return bits.join(' · ');
 }
 
 // ---- CSV import ----
@@ -53,6 +100,8 @@ const CSV_ALIASES = {
   costPerKg: ['cost/kg', 'cost per kg', 'price', 'price per kg', 'cost', 'filament price'],
   remainingGrams: ['remaining', 'remaining weight', 'grams', 'weight', 'remaining grams'],
   spoolGrams: ['spool weight', 'initial weight', 'spool grams', 'net weight', 'filament weight'],
+  vendor: ['vendor', 'brand', 'manufacturer', 'vendor name'],
+  location: ['location', 'storage', 'storage location'],
 };
 
 function headerKey(h) { return String(h).toLowerCase().replace(/[_.]+/g, ' ').replace(/\s+/g, ' ').trim(); }
@@ -93,6 +142,7 @@ export function parseSpoolCsv(text, now = Date.now()) {
       remainingGrams: '0',
     });
     const remainingRaw = csvNumber(get(r, 'remainingGrams'));
+    const det = normalizeSpoolDetails({ vendor: get(r, 'vendor'), location: get(r, 'location') });
     spools.push({
       id: now + spools.length,
       name, material,
@@ -101,6 +151,8 @@ export function parseSpoolCsv(text, now = Date.now()) {
       spoolGrams: norm.spoolGrams,
       remainingGrams: remainingRaw === '' ? norm.spoolGrams : Math.max(0, num(remainingRaw)),
       notes: '',
+      ...(det.vendor && { vendor: det.vendor }),
+      ...(det.location && { location: det.location }),
       refillHistory: [],
     });
   }
@@ -146,9 +198,11 @@ export function renderSpools() {
 
   const total = spools.length;
   const lowCount = spools.filter(s => s.remainingGrams < LOW_STOCK_THRESHOLD).length;
+  const value = stockValue(spools);
   count.innerHTML = total === 0
     ? 'No spools tracked yet'
     : `<strong>${total}</strong> spool${total !== 1 ? 's' : ''} on hand` +
+      (value > 0 ? ` · <span class="stock-value">${escapeHtml(fmt(value))} in stock</span>` : '') +
       (lowCount ? ` · <span style="color:var(--rust)">${lowCount} low</span>` : '');
 
   const callout = document.getElementById('block-detail-spools');
@@ -199,6 +253,7 @@ export function renderSpools() {
           <span class="spool-meta-grams"></span>
           <span class="spool-meta-notes"></span>
         </div>
+        <div class="spool-details"></div>
         <div class="spool-stock">
           <div class="stock-bar ${isLow ? 'low' : ''}"><div class="fill" style="width: ${pct.toFixed(1)}%"></div></div>
           <div class="stock-amount">
@@ -211,6 +266,7 @@ export function renderSpools() {
       </div>
       <div class="spool-actions">
         <div class="spool-cost">${fmt((+s.costPerKg))}<span class="unit">/ kg</span></div>
+        ${spoolValue(s) > 0 ? `<div class="spool-value">${escapeHtml(fmt(spoolValue(s)))} left</div>` : ''}
         <div class="actions-row">
           <button class="link-btn" data-edit="${escapeHtml(String(s.id))}">Edit</button>
           <button class="link-btn danger" data-del-spool="${escapeHtml(String(s.id))}">Delete</button>
@@ -221,6 +277,7 @@ export function renderSpools() {
     item.querySelector('.material-badge').textContent = s.material || 'Other';
     item.querySelector('.spool-meta-grams').textContent = `${s.spoolGrams}g spool`;
     if (s.notes) item.querySelector('.spool-meta-notes').textContent = `· ${s.notes}`;
+    item.querySelector('.spool-details').textContent = spoolDetailText(s);
     container.appendChild(item);
   });
 
@@ -323,6 +380,26 @@ function buildSpoolForm(editing) {
         </div>
       </div>
     </div>
+    <div class="spool-form-row two">
+      <div class="field">
+        <label for="sf-vendor">Vendor</label>
+        <input type="text" id="sf-vendor" maxlength="100" placeholder="optional — e.g. Polymaker" value="${escapeHtml(s.vendor || '')}">
+      </div>
+      <div class="field">
+        <label for="sf-location">Location</label>
+        <input type="text" id="sf-location" maxlength="100" placeholder="optional — e.g. dry box A3" value="${escapeHtml(s.location || '')}">
+      </div>
+    </div>
+    <div class="spool-form-row two">
+      <div class="field">
+        <label for="sf-purchased">Purchased</label>
+        <input type="date" id="sf-purchased" value="${escapeHtml(s.purchasedAt || '')}">
+      </div>
+      <div class="field">
+        <label for="sf-dried">Last dried</label>
+        <input type="date" id="sf-dried" value="${escapeHtml(s.driedAt || '')}">
+      </div>
+    </div>
     <div class="field">
       <label>Notes</label>
       <input type="text" id="sf-notes" placeholder="optional — e.g. opened 2026-04, dry box A3" value="${escapeHtml(s.notes || '')}">
@@ -390,6 +467,16 @@ function buildSpoolForm(editing) {
       remainingGrams: newRemaining,
       notes:     wrap.querySelector('#sf-notes').value.trim(),
     };
+    const det = normalizeSpoolDetails({
+      vendor: wrap.querySelector('#sf-vendor').value,
+      location: wrap.querySelector('#sf-location').value,
+      purchasedAt: wrap.querySelector('#sf-purchased').value,
+      driedAt: wrap.querySelector('#sf-dried').value,
+    });
+    // Blank details are left off, unless they clear a value the spool had.
+    for (const k of SPOOL_DETAIL_KEYS) {
+      if (det[k] !== '' || (editing && k in editing)) data[k] = det[k];
+    }
     const all = loadSpools();
     if (editing) {
       const idx = all.findIndex(x => x.id === editing.id);
