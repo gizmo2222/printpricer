@@ -129,6 +129,12 @@ describe('settings buttons', () => {
     await fire('save-settings', 'click');
     assert.equal(settings.rushPct, '15');
     assert.equal(settings.roundTo, 'whole');
+    el('s-overhead').value = '100';
+    el('s-overhead-hours').value = '50';
+    await fire('save-settings', 'click');
+    assert.equal(settings.monthlyOverhead, '100');
+    assert.equal(settings.monthlyPrintHours, '50');
+    assert.equal(el('overhead-rate').textContent, '= $2.00 per print hour');
     await fire('rush-job', 'change', { target: { value: 'rush' } });
     assert.equal(addons.rush, true);
     await fire('rush-job', 'change', { target: { value: '' } });

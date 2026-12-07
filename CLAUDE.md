@@ -78,8 +78,8 @@ CI: deploy it by hand, after the matching client is live (order in `docs/RULES-R
 
 ## Conventions
 
-- Cache-bust: every relative import in `js/*.js` and both entry references in `index.html` (`styles.css?v=60`
-  line 14, `main.js?v=60` line 885) carry `?v=60` (110 references, 17 of them the B26 `modulepreload` links in the `index.html` head). Bump the number everywhere at once when JS
+- Cache-bust: every relative import in `js/*.js` and both entry references in `index.html` (`styles.css?v=61`
+  line 14, `main.js?v=61` line 885) carry `?v=61` (110 references, 17 of them the B26 `modulepreload` links in the `index.html` head). Bump the number everywhere at once when JS
   or CSS changes; mismatched queries load a module twice with separate state. `help.js`, `state.js`, `ui.js`,
   `utils.js` import nothing, so they have no `?v=` of their own. Keep it that way (`ui.js` has its own swatch
   check rather than importing `safeColor`). Bump with `tools/bump-cachebust.ps1`.
@@ -121,7 +121,7 @@ rows below 155 sit about 58 lines lower than listed.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 3-17 | imports | all `?v=60` |
+| 3-17 | imports | all `?v=61` |
 | 19-27 | title-block date | sets `#title-date` |
 | 28-36 | tabs | `initTabs`, `onPaneShow`, `hideStickyTotal` 30 |
 | 39-42 | `initPickerOverlay`, `migrateLegacySinglePrinter` | before printer UI |
@@ -412,7 +412,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
 | Lines | Section | Key ids |
 |---|---|---|
-| 3-16 | head | fonts 10, `styles.css?v=60` (14), JSZip 3.10.2 with SRI, deferred (15) |
+| 3-16 | head | fonts 10, `styles.css?v=61` (14), JSZip 3.10.2 with SRI, deferred (15) |
 | 24-48 | title block, tab bar | `title-date` 31, `account-pill` 32; `.layers` tablist 40, `button.layer[data-pane]` |
 | 51-246 | `pane-calc` (01 Estimate) | `editing-banner` 52, `onboard-card` 57, dropzone 80, Print 89, Filaments 140, Add-ons 150, BOM 181, Breakdown 200, `reset-quote` 237 |
 | 248-335 | `pane-spools` 248, `pane-printers` 277, `pane-products` 306 | `*-count`, `*-form-container`, `*-grid` |
@@ -421,7 +421,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 628 | footer | |
 | 635-710 | account modal, sticky total | `auth-signin` 649, `auth-signedin` 688, `sticky-total` 707 |
 | 712-804 | help modal | static text, formula 759 |
-| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=60` 841 | |
+| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=61` 841 | |
 
 **styles.css** (2556 lines; B20 shared-quote block 2527-2556 at the end; `.backup-note` 669, rows below 668 sit 10 lower; B9 `.spool-short-tag` 449-461, B10 `.spool-toolbar-actions` 971, rows below 448 sit 13 lower)
 

@@ -511,6 +511,15 @@ describe('stampAndArchive', () => {
     assert.equal(h.breakdown.rush, 0);
   });
 
+  it('B15: stores the overhead line in the breakdown', async () => {
+    wire();
+    seedSheet();
+    Object.assign(settings, { monthlyOverhead: '100', monthlyPrintHours: '50' });
+    await fire('save-quote', 'click');
+    const [h] = history();
+    assert.equal(h.breakdown.overhead, 2); // 1 h × $2/h
+  });
+
   it('does not re-warn for a spool that was already low', async () => {
     localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 's1', name: 'Red', remainingGrams: 40 }]));
     wire();
@@ -759,8 +768,8 @@ describe('B8 quote status and customer', () => {
     URL.createObjectURL = b => { blob = b; return 'blob:x'; };
     try { await fire('export-csv', 'click'); } finally { URL.createObjectURL = origUrl; }
     const lines = (await blob.text()).trim().split('\n');
-    assert.match(lines[0], /,status,rush,rounding\r?$/);
-    assert.equal(lines.filter(l => /,paid,0\.00,0\.00\r?$/.test(l)).length, 3);
-    assert.equal(lines.filter(l => /,draft,0\.00,0\.00\r?$/.test(l)).length, 7);
+    assert.match(lines[0], /,status,rush,rounding,overhead\r?$/);
+    assert.equal(lines.filter(l => /,paid,0\.00,0\.00,0\.00\r?$/.test(l)).length, 3);
+    assert.equal(lines.filter(l => /,draft,0\.00,0\.00,0\.00\r?$/.test(l)).length, 7);
   });
 });

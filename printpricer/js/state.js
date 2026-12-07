@@ -61,6 +61,10 @@ export const defaultSettings = {
   // price rounding: '' off, 'whole' next whole unit, '99' next x.99.
   rushPct: '',
   roundTo: '',
+  // B15: monthly fixed costs and the print hours a month usually has; their
+  // ratio is an overhead charge per print hour.
+  monthlyOverhead: '',
+  monthlyPrintHours: '',
 };
 
 // ---- Material list (used by spool form) ----

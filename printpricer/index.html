@@ -11,27 +11,27 @@
   <!-- Cache-buster query string is bumped on each meaningful release so
        browsers fetch the new module set instead of stale ES-module copies.
        Bump this when you ship CSS or JS changes. -->
-  <link rel="stylesheet" href="css/styles.css?v=60">
+  <link rel="stylesheet" href="css/styles.css?v=61">
   <!-- B26: fetch the whole module graph in parallel instead of import by import.
        Each href must carry the same ?v= as the imports or the module loads twice.
        The Firebase SDK is left out on purpose: it loads lazily after first paint. -->
-  <link rel="modulepreload" href="js/state.js?v=60">
-  <link rel="modulepreload" href="js/utils.js?v=60">
-  <link rel="modulepreload" href="js/ui.js?v=60">
-  <link rel="modulepreload" href="js/storage.js?v=60">
-  <link rel="modulepreload" href="js/calc.js?v=60">
-  <link rel="modulepreload" href="js/filaments.js?v=60">
-  <link rel="modulepreload" href="js/firebase.js?v=60">
-  <link rel="modulepreload" href="js/auth-ui.js?v=60">
-  <link rel="modulepreload" href="js/activity.js?v=60">
-  <link rel="modulepreload" href="js/spools.js?v=60">
-  <link rel="modulepreload" href="js/printers.js?v=60">
-  <link rel="modulepreload" href="js/products.js?v=60">
-  <link rel="modulepreload" href="js/archive.js?v=60">
-  <link rel="modulepreload" href="js/share.js?v=60">
-  <link rel="modulepreload" href="js/parser.js?v=60">
-  <link rel="modulepreload" href="js/onboarding.js?v=60">
-  <link rel="modulepreload" href="js/help.js?v=60">
+  <link rel="modulepreload" href="js/state.js?v=61">
+  <link rel="modulepreload" href="js/utils.js?v=61">
+  <link rel="modulepreload" href="js/ui.js?v=61">
+  <link rel="modulepreload" href="js/storage.js?v=61">
+  <link rel="modulepreload" href="js/calc.js?v=61">
+  <link rel="modulepreload" href="js/filaments.js?v=61">
+  <link rel="modulepreload" href="js/firebase.js?v=61">
+  <link rel="modulepreload" href="js/auth-ui.js?v=61">
+  <link rel="modulepreload" href="js/activity.js?v=61">
+  <link rel="modulepreload" href="js/spools.js?v=61">
+  <link rel="modulepreload" href="js/printers.js?v=61">
+  <link rel="modulepreload" href="js/products.js?v=61">
+  <link rel="modulepreload" href="js/archive.js?v=61">
+  <link rel="modulepreload" href="js/share.js?v=61">
+  <link rel="modulepreload" href="js/parser.js?v=61">
+  <link rel="modulepreload" href="js/onboarding.js?v=61">
+  <link rel="modulepreload" href="js/help.js?v=61">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js" defer integrity="sha512-/ICos1xr6gGjsbC2d7Z6D0hmKAnNbkCv5Pp803Q75xgHowbEcgI4CVOHMHUux/ZorCuod6dzuJOjfNoCKV0tRw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
@@ -249,6 +249,7 @@
           <div class="breakdown-row"><span class="label">Filament</span><span class="leader"></span><span class="value" id="bd-filament">$0.00</span></div>
           <div class="breakdown-row"><span class="label">Electricity</span><span class="leader"></span><span class="value" id="bd-power">$0.00</span></div>
           <div class="breakdown-row"><span class="label">Machine time</span><span class="leader"></span><span class="value" id="bd-time">$0.00</span></div>
+          <div class="breakdown-row" id="bd-overhead-row" hidden><span class="label">Overhead</span><span class="leader"></span><span class="value" id="bd-overhead">$0.00</span></div>
           <div class="breakdown-row" id="bd-labor-row" hidden><span class="label">Labor</span><span class="leader"></span><span class="value" id="bd-labor">$0.00</span></div>
           <div class="breakdown-row" id="bd-packaging-row" hidden><span class="label">Packaging</span><span class="leader"></span><span class="value" id="bd-packaging">$0.00</span></div>
           <div class="breakdown-row" id="bd-bom-row" hidden><span class="label">Hardware / BOM</span><span class="leader"></span><span class="value" id="bd-bom">$0.00</span></div>
@@ -521,6 +522,24 @@
             </div>
           </div>
         </div>
+
+        <div class="input-row">
+          <div class="field">
+            <label for="s-overhead">Monthly fixed costs</label>
+            <div class="suffix-wrap">
+              <input type="number" id="s-overhead" min="0" step="0.01" placeholder="e.g. 120" data-hint="Rent, software, insurance and other costs you pay every month whatever you print. Spread over the print hours below as an overhead line; failure markup and margin apply to it.">
+              <span class="suffix cur">$</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="s-overhead-hours">Print hours a month</label>
+            <div class="suffix-wrap">
+              <input type="number" id="s-overhead-hours" min="0" step="1" placeholder="e.g. 200" data-hint="How many hours your printers usually run in a month, all printers together.">
+              <span class="suffix">h</span>
+            </div>
+          </div>
+        </div>
+        <p class="backup-note" id="overhead-rate">Set both to add an overhead line per print hour.</p>
 
         <div class="input-row">
           <div class="field">
@@ -965,6 +984,6 @@
 
   <datalist id="spool-list"></datalist>
 
-  <script type="module" src="js/main.js?v=60"></script>
+  <script type="module" src="js/main.js?v=61"></script>
 </body>
 </html>

@@ -23,7 +23,7 @@ describe('state defaults', () => {
       marketplaceCustomPaymentPct: '', marketplaceCustomPaymentFlat: '',
       businessName: '', businessEmail: '', businessNotes: '',
       vatPct: '', currencySymbol: '',
-      quoteValidDays: '', paymentTerms: '', rushPct: '', roundTo: '',
+      quoteValidDays: '', paymentTerms: '', rushPct: '', roundTo: '', monthlyOverhead: '', monthlyPrintHours: '',
     });
   });
 

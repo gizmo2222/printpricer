@@ -4,10 +4,10 @@
 //   - sticky total bar visibility
 //   - earned block-detail callouts on Estimate sheet headers
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=60';
-import { getActivePrinter } from './storage.js?v=60';
-import { num, fmt, formatHours, escapeHtml, setCurrencySymbol, getCurrencySymbol } from './utils.js?v=60';
-import { activePane } from './ui.js?v=60';
+import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=61';
+import { getActivePrinter } from './storage.js?v=61';
+import { num, fmt, formatHours, escapeHtml, setCurrencySymbol, getCurrencySymbol } from './utils.js?v=61';
+import { activePane } from './ui.js?v=61';
 
 // Set the symbol before any module renders money.
 setCurrencySymbol(settings.currencySymbol);
@@ -83,6 +83,14 @@ const pos = v => Math.max(0, num(v));
 // per-unit print time that was passed in.
 export const clampQuantity = q => Math.max(1, Math.floor(num(q)) || 1);
 
+// B15: overhead per print hour from the monthly fixed costs; 0 until both
+// figures are set.
+export function overheadPerHour() {
+  const monthly = pos(settings.monthlyOverhead);
+  const hrs = pos(settings.monthlyPrintHours);
+  return monthly > 0 && hrs > 0 ? monthly / hrs : 0;
+}
+
 // B14: round a per-unit price up, never down, so rounding only ever adds.
 // 'whole' -> next whole unit, '99' -> next x.99. Anything else leaves it.
 export function roundPrice(p, mode) {
@@ -109,6 +117,10 @@ export function computeCost({
   const kwh        = num(settings.kwh);
   const electricity = (watts / 1000) * h * kwh * qty;
   const timeCost    = h * hourlyRate * qty;
+  // B15: monthly fixed costs (rent, software, insurance) spread over the
+  // print hours a month usually has, charged per print hour like machine time.
+  const overheadRate = overheadPerHour();
+  const overheadCost = h * overheadRate * qty;
 
   // Add-ons: labor and shipping once per order, packaging per unit
   const laborCost = (pos(laborMinutes) / 60) * num(settings.laborRate);
@@ -121,7 +133,7 @@ export function computeCost({
   const bomCost = bomList.reduce((s, b) => s + (pos(b.qty) * pos(b.unitCost)), 0) * qty;
 
   // COGS (subtotal): everything except shipping (passthrough) and fees (deduction)
-  const subtotal = filCost + electricity + timeCost + laborCost + pack + bomCost;
+  const subtotal = filCost + electricity + timeCost + overheadCost + laborCost + pack + bomCost;
 
   const failurePct = num(settings.failurePct);
   const marginPct  = num(settings.marginPct);
@@ -165,7 +177,7 @@ export function computeCost({
   return {
     hours: h, watts, kwh, hourlyRate,
     filGrams, filCost, bomCost, bomCount: bomList.length,
-    electricity, timeCost, laborCost, packagingCost: pack, shippingCost: ship,
+    electricity, timeCost, overheadRate, overheadCost, laborCost, packagingCost: pack, shippingCost: ship,
     subtotal, failurePct, failureAmt, marginPct, marginAmt, total,
     rushPct, rushAmt, roundTo, roundAmt,
     vatPct, vatAmt, gross,
@@ -204,7 +216,7 @@ export function recalc() {
   const inputs = sheetInputs();
   const printer = inputs.printer;
   const c = computeCost(inputs);
-  const { hours, electricity, timeCost, laborCost, packagingCost, shippingCost, bomCost,
+  const { hours, electricity, timeCost, overheadCost, laborCost, packagingCost, shippingCost, bomCost,
           subtotal, failurePct, failureAmt, marginPct, marginAmt, total, preset, presetKey, feeAmt, net,
           vatPct, vatAmt, gross, rushPct, rushAmt, roundAmt } = c;
   applyCurrency();
@@ -213,6 +225,7 @@ export function recalc() {
   setValue('bd-filament',  fmt(filamentCost));
   setValue('bd-power',     fmt(electricity));
   setValue('bd-time',      fmt(timeCost));
+  setValue('bd-overhead',  fmt(overheadCost));
   setValue('bd-labor',     fmt(laborCost));
   setValue('bd-packaging', fmt(packagingCost));
   setValue('bd-bom',       fmt(bomCost));
@@ -254,6 +267,7 @@ export function recalc() {
 
   // Show/hide rows that have zero values to keep the breakdown tidy
   document.getElementById('bd-labor-row')?.toggleAttribute('hidden', laborCost === 0);
+  document.getElementById('bd-overhead-row')?.toggleAttribute('hidden', !(overheadCost > 0));
   document.getElementById('bd-packaging-row')?.toggleAttribute('hidden', packagingCost === 0);
   document.getElementById('bd-bom-row')?.toggleAttribute('hidden', bomCost === 0);
   document.getElementById('bd-shipping-row')?.toggleAttribute('hidden', shippingCost === 0);
@@ -291,7 +305,7 @@ export function recalc() {
   updateBlockCallouts({ printer, hours, totalGrams: c.filGrams / c.quantity, total, bomCost: bomCost / c.quantity });
   updateStickyTotal(total);
 
-  return { hours, filamentCost, electricity, timeCost, laborCost, packagingCost, shippingCost, bomCost,
+  return { hours, filamentCost, electricity, timeCost, overheadCost, laborCost, packagingCost, shippingCost, bomCost,
            subtotal, failureAmt, marginAmt, rushPct, rushAmt, roundAmt, total, vatPct, vatAmt, gross, feeAmt, net };
 }
 
@@ -410,6 +424,15 @@ export function loadSettingsToForm() {
   document.getElementById('s-biz-notes').value     = settings.businessNotes || '';
   document.getElementById('s-quote-valid').value   = settings.quoteValidDays ?? '';
   document.getElementById('s-pay-terms').value     = settings.paymentTerms || '';
+  const ohEl = document.getElementById('s-overhead');
+  if (ohEl) ohEl.value = settings.monthlyOverhead || '';
+  const ohHrsEl = document.getElementById('s-overhead-hours');
+  if (ohHrsEl) ohHrsEl.value = settings.monthlyPrintHours || '';
+  const ohRate = document.getElementById('overhead-rate');
+  if (ohRate) {
+    const r = overheadPerHour();
+    ohRate.textContent = r > 0 ? `= ${fmt(r)} per print hour` : 'Set both to add an overhead line per print hour.';
+  }
   const rushEl = document.getElementById('s-rush');
   if (rushEl) rushEl.value = settings.rushPct || '';
   const roundEl = document.getElementById('s-round');
