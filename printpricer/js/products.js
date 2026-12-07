@@ -14,14 +14,14 @@
 // This module owns the editingProductId state and the catalog list. The
 // Estimate sheet's input wiring + smart save buttons live in main.js.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=59';
-import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=59';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=59';
-import { toast, switchToPane, openPrintSheet } from './ui.js?v=59';
-import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=59';
-import { recalc, computeCost, clampQuantity } from './calc.js?v=59';
-import { updateActivePrinterDisplay } from './printers.js?v=59';
-import { logActivity } from './firebase.js?v=59';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=60';
+import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=60';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=60';
+import { toast, switchToPane, openPrintSheet } from './ui.js?v=60';
+import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=60';
+import { recalc, computeCost, clampQuantity } from './calc.js?v=60';
+import { updateActivePrinterDisplay } from './printers.js?v=60';
+import { logActivity } from './firebase.js?v=60';
 
 // ---------- edit-mode state (module-private) ----------
 
@@ -489,6 +489,7 @@ function printSpecSheet(p) {
     `<tr><td>Failure markup (${r.failurePct}%)</td><td>${fmt(r.failureAmt)}</td></tr>`,
     `<tr><td>Profit margin (${r.marginPct}%)</td><td>${fmt(r.marginAmt)}</td></tr>`,
     r.shippingCost  > 0 ? `<tr><td>+ Shipping (passthrough)</td><td>${fmt(r.shippingCost)}</td></tr>` : '',
+    r.roundAmt > 0.000001 ? `<tr><td>Rounding</td><td>${fmt(r.roundAmt)}</td></tr>` : '',
   ].filter(Boolean).join('');
 
   // Target comparison — only if user set a target sell price

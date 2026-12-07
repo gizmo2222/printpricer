@@ -4,10 +4,10 @@
 //   - sticky total bar visibility
 //   - earned block-detail callouts on Estimate sheet headers
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=59';
-import { getActivePrinter } from './storage.js?v=59';
-import { num, fmt, formatHours, escapeHtml, setCurrencySymbol, getCurrencySymbol } from './utils.js?v=59';
-import { activePane } from './ui.js?v=59';
+import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=60';
+import { getActivePrinter } from './storage.js?v=60';
+import { num, fmt, formatHours, escapeHtml, setCurrencySymbol, getCurrencySymbol } from './utils.js?v=60';
+import { activePane } from './ui.js?v=60';
 
 // Set the symbol before any module renders money.
 setCurrencySymbol(settings.currencySymbol);
@@ -83,9 +83,20 @@ const pos = v => Math.max(0, num(v));
 // per-unit print time that was passed in.
 export const clampQuantity = q => Math.max(1, Math.floor(num(q)) || 1);
 
+// B14: round a per-unit price up, never down, so rounding only ever adds.
+// 'whole' -> next whole unit, '99' -> next x.99. Anything else leaves it.
+export function roundPrice(p, mode) {
+  if (!(p > 0)) return p;
+  const eps = 1e-9;
+  if (mode === 'whole') return Math.ceil(p - eps);
+  if (mode === '99') return Math.ceil(p + 0.01 - eps) - 0.01;
+  return p;
+}
+
 export function computeCost({
   hours = 0, filaments: fils = [], printer = null,
   laborMinutes = 0, packagingCost = 0, shippingCost = 0, bom = [], quantity = 1,
+  rush = false,
 } = {}) {
   const qty = clampQuantity(quantity);
   const h = pos(hours);
@@ -117,12 +128,23 @@ export function computeCost({
   const failureAmt = subtotal * (failurePct / 100);
   const afterFailure = subtotal + failureAmt;
   const marginAmt = afterFailure * (marginPct / 100);
+  // B14: rush surcharge, a percentage of the price after margin (shipping
+  // stays a passthrough). Only when the sheet marks the job as rush.
+  const rushPct = rush ? pos(settings.rushPct) : 0;
+  const rushAmt = (afterFailure + marginAmt) * (rushPct / 100);
   // Shipping is a passthrough — added at the end, not marked up
-  const total = afterFailure + marginAmt + ship;
+  const unrounded = afterFailure + marginAmt + rushAmt + ship;
 
   // VAT / sales tax goes on top of the price (shipping included) and is paid
   // on, so it never counts as yours. `total` stays the price before VAT.
   const vatPct = Math.max(0, num(settings.vatPct));
+  const vatK = 1 + vatPct / 100;
+  // B14: round what the buyer pays per unit (incl. VAT), then multiply, so
+  // the quote's per-unit line is clean. The difference is a pre-VAT line.
+  const roundTo = settings.roundTo === 'whole' || settings.roundTo === '99' ? settings.roundTo : '';
+  const unitGrossRaw = unrounded * vatK / qty;
+  const roundAmt = roundTo ? Math.max(0, (roundPrice(unitGrossRaw, roundTo) * qty) / vatK - unrounded) : 0;
+  const total = unrounded + roundAmt;
   const vatAmt = total * (vatPct / 100);
   const gross = total + vatAmt;
 
@@ -145,6 +167,7 @@ export function computeCost({
     filGrams, filCost, bomCost, bomCount: bomList.length,
     electricity, timeCost, laborCost, packagingCost: pack, shippingCost: ship,
     subtotal, failurePct, failureAmt, marginPct, marginAmt, total,
+    rushPct, rushAmt, roundTo, roundAmt,
     vatPct, vatAmt, gross,
     presetKey, preset, feeAmt, net,
     cost, profit, profitPerHour, breakEven,
@@ -173,6 +196,7 @@ export function sheetInputs() {
     shippingCost: addons.shippingCost,
     bom: addons.bom,
     quantity: addons.quantity,
+    rush: !!addons.rush,
   };
 }
 
@@ -182,7 +206,7 @@ export function recalc() {
   const c = computeCost(inputs);
   const { hours, electricity, timeCost, laborCost, packagingCost, shippingCost, bomCost,
           subtotal, failurePct, failureAmt, marginPct, marginAmt, total, preset, presetKey, feeAmt, net,
-          vatPct, vatAmt, gross } = c;
+          vatPct, vatAmt, gross, rushPct, rushAmt, roundAmt } = c;
   applyCurrency();
   const filamentCost = c.filCost;
 
@@ -196,6 +220,8 @@ export function recalc() {
   setValue('bd-subtotal',  fmt(subtotal));
   setValue('bd-failure',   fmt(failureAmt));
   setValue('bd-margin',    fmt(marginAmt));
+  setValue('bd-rush',      fmt(rushAmt));
+  setValue('bd-round',     fmt(roundAmt));
   setValue('bd-total',     fmt(total));
   setValue('bd-vat',       fmt(vatAmt));
   setValue('bd-gross',     fmt(gross));
@@ -214,6 +240,10 @@ export function recalc() {
 
   document.getElementById('bd-failure-label').textContent = `Failure markup (${failurePct}%)`;
   document.getElementById('bd-margin-label').textContent  = `Profit margin (${marginPct}%)`;
+  const rushLabel = document.getElementById('bd-rush-label');
+  if (rushLabel) rushLabel.textContent = `Rush surcharge (${rushPct}%)`;
+  document.getElementById('bd-rush-row')?.toggleAttribute('hidden', !(rushAmt > 0));
+  document.getElementById('bd-round-row')?.toggleAttribute('hidden', !(roundAmt > 0.000001));
   document.getElementById('bd-fees-label').textContent    = `${preset.label} fees`;
   // VAT lines only when a rate is set; the stamp then reads "before VAT".
   const vatLabel = document.getElementById('bd-vat-label');
@@ -262,7 +292,7 @@ export function recalc() {
   updateStickyTotal(total);
 
   return { hours, filamentCost, electricity, timeCost, laborCost, packagingCost, shippingCost, bomCost,
-           subtotal, failureAmt, marginAmt, total, vatPct, vatAmt, gross, feeAmt, net };
+           subtotal, failureAmt, marginAmt, rushPct, rushAmt, roundAmt, total, vatPct, vatAmt, gross, feeAmt, net };
 }
 
 // Callouts on the right side of each block header — earned, not decorative.
@@ -380,6 +410,12 @@ export function loadSettingsToForm() {
   document.getElementById('s-biz-notes').value     = settings.businessNotes || '';
   document.getElementById('s-quote-valid').value   = settings.quoteValidDays ?? '';
   document.getElementById('s-pay-terms').value     = settings.paymentTerms || '';
+  const rushEl = document.getElementById('s-rush');
+  if (rushEl) rushEl.value = settings.rushPct || '';
+  const roundEl = document.getElementById('s-round');
+  if (roundEl) roundEl.value = settings.roundTo || '';
+  const rushOpt = document.getElementById('rush-opt');
+  if (rushOpt) rushOpt.textContent = num(settings.rushPct) > 0 ? `Rush (+${num(settings.rushPct)}%)` : 'Rush (set % in Defaults)';
   // Toggle visibility of the custom marketplace inputs
   document.getElementById('marketplace-custom').style.display =
     settings.marketplacePreset === 'custom' ? '' : 'none';

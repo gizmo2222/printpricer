@@ -1,15 +1,15 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
-import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=59';
-import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=59';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol } from './utils.js?v=59';
-import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=59';
-import { markOnboardingComplete } from './onboarding.js?v=59';
-import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=59';
-import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=59';
-import { logActivity } from './firebase.js?v=59';
-import { clearEditingMode } from './products.js?v=59';
-import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=59';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=60';
+import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=60';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol } from './utils.js?v=60';
+import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=60';
+import { markOnboardingComplete } from './onboarding.js?v=60';
+import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=60';
+import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=60';
+import { logActivity } from './firebase.js?v=60';
+import { clearEditingMode } from './products.js?v=60';
+import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=60';
 
 let lastStampAt = 0; // double-tap guard: taps within STAMP_DEBOUNCE_MS of the last stamp are ignored
 let lastEntryId = 0; // keeps archive ids unique even within one millisecond
@@ -323,6 +323,7 @@ export function applyEntryToSheet(e) {
   addons.shippingCost  = a.shippingCost  != null ? String(a.shippingCost)  : '';
   addons.notes         = a.notes     != null ? String(a.notes)     : '';
   addons.sellPrice     = a.sellPrice != null ? String(a.sellPrice) : '';
+  addons.rush          = a.rush === true;
   // Photos: normalize to an array. Legacy entries may carry a single
   // `photo` string instead — promote it to a one-element array.
   addons.photos = (Array.isArray(a.photos) ? a.photos
@@ -340,6 +341,8 @@ export function applyEntryToSheet(e) {
   if (notesEl) notesEl.value = addons.notes;
   const targetEl = document.getElementById('print-target-price');
   if (targetEl) targetEl.value = addons.sellPrice;
+  const rushEl = document.getElementById('rush-job');
+  if (rushEl) rushEl.value = addons.rush ? 'rush' : '';
   addons.customerName    = e.customerName    ? String(e.customerName)    : '';
   addons.customerContact = e.customerContact ? String(e.customerContact) : '';
   addons.quantity = clampQuantity(e.quantity);
@@ -397,6 +400,9 @@ export function initArchive() {
     addons.shippingCost  = '';
     addons.notes     = '';
     addons.sellPrice = '';
+    addons.rush = false;
+    const rushEl = document.getElementById('rush-job');
+    if (rushEl) rushEl.value = '';
     addons.customerName    = '';
     addons.customerContact = '';
     addons.quantity = 1;
@@ -490,6 +496,7 @@ async function stampAndArchive() {
         shippingCost:  num(addons.shippingCost),
         notes:     addons.notes     || '',
         sellPrice: addons.sellPrice || '',
+        ...(addons.rush ? { rush: true } : {}),
         photos:    Array.isArray(addons.photos) ? addons.photos.slice() : [],
         bom: (addons.bom || []).map(b => ({
           name: b.name || '',
@@ -508,6 +515,8 @@ async function stampAndArchive() {
         subtotal: result.subtotal,
         failure: result.failureAmt,
         margin: result.marginAmt,
+        rush: result.rushAmt || 0,
+        rounding: result.roundAmt || 0,
         total: result.total,
         vat: result.vatAmt || 0,
         gross: result.gross,
@@ -645,11 +654,13 @@ export function exportArchiveCsv() {
     net: num(e.breakdown?.net != null ? e.breakdown.net : e.breakdown?.total).toFixed(2),
     quantity: clampQuantity(e.quantity),
     status: entryStatus(e),
+    rush: num(e.breakdown?.rush).toFixed(2),
+    rounding: num(e.breakdown?.rounding).toFixed(2),
   }));
   const cols = ['date','name','notes','printer','hours','grams','filaments',
     'filament_cost','electricity_cost','machine_time','labor','packaging','bom_cost','bom_items','shipping',
     'subtotal','failure_markup','margin','total','vat_pct','vat','total_incl_vat','currency',
-    'target_price','marketplace_fees','net','customer','customer_contact','quantity','status'];
+    'target_price','marketplace_fees','net','customer','customer_contact','quantity','status','rush','rounding'];
   const csv = toCsv(rows, cols);
   const filename = `printpricer-archive-${localYmd(new Date())}.csv`;
   downloadFile(filename, csv, 'text/csv;charset=utf-8');

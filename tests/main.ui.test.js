@@ -123,6 +123,17 @@ describe('settings buttons', () => {
     assert.equal(stored.businessName, 'Acme');
     assert.equal(toastEl().textContent, 'Settings committed');
   });
+  it('B14: save-settings stores the rush rate and rounding, and the rush select toggles addons.rush', async () => {
+    el('s-rush').value = '15';
+    el('s-round').value = 'whole';
+    await fire('save-settings', 'click');
+    assert.equal(settings.rushPct, '15');
+    assert.equal(settings.roundTo, 'whole');
+    await fire('rush-job', 'change', { target: { value: 'rush' } });
+    assert.equal(addons.rush, true);
+    await fire('rush-job', 'change', { target: { value: '' } });
+    assert.equal(addons.rush, false);
+  });
   it('reset-settings blanks everything and reloads the form when confirmed', async () => {
     const realConfirm = globalThis.confirm;
     globalThis.confirm = () => true;

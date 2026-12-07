@@ -479,6 +479,38 @@ describe('stampAndArchive', () => {
     assert.equal(h.addons.sellPrice, '30');
   });
 
+  it('B14: stores rush in addons and rush and rounding in the breakdown; load and reset restore it', async () => {
+    wire();
+    seedSheet();
+    Object.assign(settings, { rushPct: '50', roundTo: 'whole' });
+    addons.rush = true;
+    await fire('save-quote', 'click');
+    const [h] = history();
+    assert.equal(h.addons.rush, true);
+    assert.ok(h.breakdown.rush > 0);
+    assert.ok(h.breakdown.rounding >= 0);
+    assert.equal(h.breakdown.total % 1, 0);
+    addons.rush = false;
+    buttons.load = undefined;
+    items.length = 0;
+    renderHistory();
+    clickBtn('load', 0);
+    assert.equal(addons.rush, true);
+    assert.equal(el('rush-job').value, 'rush');
+    await fire('reset-quote', 'click');
+    assert.equal(addons.rush, false);
+    assert.equal(el('rush-job').value, '');
+  });
+
+  it('B14: a standard job stores no rush flag', async () => {
+    wire();
+    seedSheet();
+    await fire('save-quote', 'click');
+    const [h] = history();
+    assert.equal('rush' in h.addons, false);
+    assert.equal(h.breakdown.rush, 0);
+  });
+
   it('does not re-warn for a spool that was already low', async () => {
     localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 's1', name: 'Red', remainingGrams: 40 }]));
     wire();
@@ -727,8 +759,8 @@ describe('B8 quote status and customer', () => {
     URL.createObjectURL = b => { blob = b; return 'blob:x'; };
     try { await fire('export-csv', 'click'); } finally { URL.createObjectURL = origUrl; }
     const lines = (await blob.text()).trim().split('\n');
-    assert.match(lines[0], /,status\r?$/);
-    assert.equal(lines.filter(l => /,paid\r?$/.test(l)).length, 3);
-    assert.equal(lines.filter(l => /,draft\r?$/.test(l)).length, 7);
+    assert.match(lines[0], /,status,rush,rounding\r?$/);
+    assert.equal(lines.filter(l => /,paid,0\.00,0\.00\r?$/.test(l)).length, 3);
+    assert.equal(lines.filter(l => /,draft,0\.00,0\.00\r?$/.test(l)).length, 7);
   });
 });
