@@ -5,7 +5,7 @@ Bumps the ?v=N cache-bust query on every app import and entry reference at once.
 .DESCRIPTION
 Reads the current version from the styles.css reference in printpricer\index.html, checks that every
 ?v=N in printpricer\js\*.js and index.html carries that same number (a mix loads modules twice), then
-rewrites them all to the new number. Also rewrites ?v=N mentions in CLAUDE.md. Line endings are kept;
+rewrites them all to the new number. Also rewrites ?v=N mentions in CLAUDE.md and docs\DOC-MAP.md. Line endings are kept;
 files are written as UTF-8 without a BOM. Exits 1 on mixed versions or when nothing is found.
 
 .PARAMETER Root
@@ -51,6 +51,8 @@ if ($found.Count -ne 1) {
 
 $claude = Join-Path $Root 'CLAUDE.md'
 if (Test-Path $claude) { $files += $claude }
+$docMap = Join-Path $Root 'docs\DOC-MAP.md'
+if (Test-Path $docMap) { $files += $docMap }
 
 $total = 0
 foreach ($f in $files) {
