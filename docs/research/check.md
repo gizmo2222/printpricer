@@ -57,9 +57,9 @@ The values and sizes of the rows marked "not checked" are the session's estimate
 
 ## The two rows that need a new stored field
 
-Nick's rule: a change to the data model needs a short design and his approval first. This is the design. Both fields are optional, so
-old documents stay valid, and both can go into one rules-only change that is deployed once by hand before any client writes them, as
-backlog row B1 did.
+Nick's rule: a change to the data model needs a short design and an approval first. This is the design, and Nick approved it on 2026-12-23.
+Both fields are optional, so old documents stay valid. Both go into one rules-only change that is deployed once by hand before any
+client writes them, as backlog row B1 did.
 
 - `settings.minimumOrder` (R22): a number as typed, blank = off, the minimum for the goods before shipping and tax. In
   `firestore.rules` it joins the `keys().hasOnly` list of `validSettings` and gets a `strOrNum` line.

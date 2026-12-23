@@ -20,7 +20,7 @@ Changed since then:
    are out of date or short (R21).
 3. Then a minimum order price (R22), the right word for markup plus what a price really earns (R23), and finishing minutes per piece (R24).
 4. Ten more rows follow, R25 to R34 (for R30 to R32 only the fault was reproduced). R35 to R37 were weakened by the check. R38 to R45 were not checked.
-5. R22 and R24 each need one new stored field, so they wait for Nick's yes (see "Decisions for Nick").
+5. R22 and R24 each need one new stored field. Nick approved both on 2026-12-23. The rules change is deployed by hand before the app writes them.
 6. Never build printer control, a filament database, a live Spoolman link, price advice, a marketplace import, or CRM and MRP parts.
 7. No subscription, cap, ads or forced account either: price is the top reason people leave neighbouring apps (theme 1).
 8. At least six rivals are free, need no account, run in the browser and read sliced files, so that set is no longer an edge.
@@ -192,13 +192,13 @@ No new stored field unless the line says so. Backlog ids in brackets.
 - **R21 (B37).** `computeFees(price, qty = 1)` with the listing fee times the quantity. eBay becomes 13.6% plus $0.40, or $0.30 at $10 or less, and `breakEvenPrice`
   solves the low fee first. Name the options "Etsy US" and "eBay US (no store)" and add "US rates, checked December 2026". Archived entries keep the fees they were
   saved with. No country tables; the Custom row takes them. Today ten $2.60 keychains on Etsy show $3.08 profit instead of $1.28.
-- **R22 (B38, needs Nick's yes).** A Defaults field "Minimum order, before shipping and tax", blank for off. The top-up is the minimum less the goods, never below zero,
+- **R22 (B38, approved by Nick).** A Defaults field "Minimum order, before shipping and tax", blank for off. The top-up is the minimum less the goods, never below zero,
   taken after failure, markup and rush. It gets its own line, hidden at zero, `breakdown.minimum` and a CSV column at the end. Product cards, catalog and spec sheets do
   not get it, and the hint says so. Stored field: `settings.minimumOrder`, rules deployed first.
 - **R23 (B39).** Say "Markup on cost" on the sheet, in Defaults, on the spec sheet, in help and on the dashboard tile. First profit row: "Profit $2.94 (11.8% of the
   price)". At a typed price show profit, share of price, profit per print hour and fees; a loss gets a minus and the error colour. No number changes, and `marginPct`,
   `breakdown.margin` and the CSV column keep their names.
-- **R24 (B40, needs Nick's yes).** A second input "Finishing minutes per piece". Labour is (order minutes + piece minutes x quantity) / 60 x rate, and the present field
+- **R24 (B40, approved by Nick).** A second input "Finishing minutes per piece". Labour is (order minutes + piece minutes x quantity) / 60 x rate, and the present field
   is labelled "whole order". The archive keeps the value inside `addons` and loads it back. Blank leaves today's prices alone. Shipping stays once per order. Stored
   field: `product.unitLaborMinutes`, rules deployed first.
 - **R25 (B41).** After Delete, a toast says what was taken and offers "Put it back". It never happens silently and never on "Clear archive". Keep the grams really taken
@@ -332,9 +332,9 @@ The six questions from `docs/research/brief.md`:
 
 ### Decisions for Nick
 
-1. **Two new optional stored fields?** `settings.minimumOrder` (R22: the least you charge for the goods, before shipping and tax; blank is off) and
-   `product.unitLaborMinutes` (R24: minutes of handwork on each piece; blank is 0). Each joins its `keys().hasOnly` list in `firestore.rules` with a `strOrNum` line.
-   One rules-only change, deployed once by hand before any client writes them; old documents stay valid. Recommended: yes to both.
+1. **Two new optional stored fields: Nick approved both on 2026-12-23.** `settings.minimumOrder` (R22: the least you charge for the goods, before shipping and tax;
+   blank is off) and `product.unitLaborMinutes` (R24: minutes of handwork on each piece; blank is 0). Each joins its `keys().hasOnly` list in `firestore.rules` with a
+   `strOrNum` line. One rules-only change, deployed once by hand before any client writes them; old documents stay valid.
 2. **Should a typed target price reach the quote?** Today $12 typed is still quoted as $7.23 (check.md A8). The field was built only to compare, so this is a choice,
    not a fault. R23 will show what the typed price earns either way.
 3. **Check the rest?** About three more Opus workers would cover R38 to R45 and the unchecked "do not build" lines. Suggestion: only when one of them is next in line to

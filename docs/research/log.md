@@ -33,9 +33,9 @@ Changed since the last report: two "only here" claims fell and one shrank. Bambu
 | B35 | R19 | Bambu Studio's weight lines in raw `.gcode`; clear the last file's rows | 3 | S | 7 of 7 real file headers without grams; reproduced |
 | B36 | R20 | Printed estimate and quote match the sheet | 3 | S | $31.77 prints as $10.18; reproduced |
 | B37 | R21 | Correct, dated US fee presets; Etsy's listing fee per item | 3 | S | Official pages re-opened; sums under finding 3 |
-| B38 | R22 | Minimum order price (needs Nick) | 3 | S | 7 people use or want one; the check cut it to sheet and quote |
+| B38 | R22 | Minimum order price (approved by Nick) | 3 | S | 7 people use or want one; the check cut it to sheet and quote |
 | B39 | R23 | Call markup a markup; show what a typed price earns | 3 | S | "+$0.27" shown on an Etsy sale that loses $0.15; reproduced |
-| B40 | R24 | Finishing minutes per piece (needs Nick) | 3 | M | $32.72 against a cost of $66.09; two people at most asked |
+| B40 | R24 | Finishing minutes per piece (approved by Nick) | 3 | M | $32.72 against a cost of $66.09; two people at most asked |
 | B41 | R25 | Give grams back on delete; keep drafts out of revenue | 3 | M | Both reproduced; the check cut "stock follows the status" |
 | B42 | R26 | Working Spoolman and SpoolManager imports | 2 | S | README promises both; both fail on real exports |
 | B43 | R27 | Customer copy without printer, grams and time | 2 | S | Two people in one 2024 thread; reproduced |
@@ -78,6 +78,6 @@ Changed since the last report: two "only here" claims fell and one shrank. Bambu
 ### Next
 
 - `/backlog` builds the `todo` rows, B35 first.
-- Nick decides: may the app store two new optional fields, the minimum order (B38) and the finishing minutes per piece (B40)? Recommended: yes, both in one rules change, deployed once by hand before the client.
+- Decided: on 2026-12-23 Nick approved two new optional stored fields, the minimum order (B38) and the finishing minutes per piece (B40). Both go in one rules change, deployed once by hand before the client.
 - Nick decides: should a price typed as "Target sell price" reach the quote? Today $12 typed is quoted as $7.23 (A8).
 - Optional: about three more Opus workers would check R38-R45 and the "do not build" groups nobody re-opened.
