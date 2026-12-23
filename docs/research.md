@@ -1,524 +1,354 @@
-# Competitor research: tools comparable to Print Pricer
+# Research: Print Pricer
 
-Date: 2026-11-08. Phase 8 (Research) of the repo overhaul.
+- Date: 2026-12-23. Product kind: software, apps and online services (a free browser calculator for people who sell 3D prints).
+- Run: 45 workers in three rounds (17, 19 and 4 researchers, then 4 checkers and the writer). About 1,500 pages opened before the check, plus review feeds for 46 iOS
+  apps, about 110 Play apps and 30 more App Store apps.
+- Evidence: 40 notes files in `docs/research/` (named here in backticks), the verdicts in `docs/research/check.md`, and this run's entry in `docs/research/log.md`.
+- The last report (2026-11-08) is now `docs/research/previous-report.md`. Older docs that say "section 4" mean its ranked list.
+
+Changed since then:
+- All 18 ranked features of that report are built. Half of R5, the material-mismatch check, was skipped, and R11 has no $100 cap on Etsy's ad fee (it only bites above $667).
+- Two claims of being alone broke: the run-out forecast and maintenance reminders. A third shrank: PrintFarm Pricer also carries a calculation in a link, but no customer quote.
+- Free, no account, in the browser and able to read sliced files is now common. It was the main edge.
+- Running the app on real files and matched sums found wrong or misleading numbers: R19 to R24 and R26.
+- Counting every plate of a 3MF is now a checked row (R33). An order CSV went from "could come later" to never.
 
 ## Summary
 
-Print Pricer already beats most free calculators on breadth. It parses G-code and sliced 3MF, falls back to a
-geometry estimate, models marketplace fees, keeps a spool inventory with run-out forecasts, and syncs a group for
-free. Paid seller tools (MakerQuote, LayerMath, Profit Print, Spoolo) lead in three places: the final price
-(VAT, currency, quantity pricing, rounding), quote handling (numbering, validity, status, customers, invoices),
-and business views (dashboards, maintenance reminders). Farm managers and instant-quote platforms solve different
-problems (live printer control, customer upload portals) that need a server, so they are out of scope. The best
-next builds are small, local changes to `calc.js`, `archive.js`, `filaments.js` and `storage.js`: VAT and a
-currency symbol, quantity pricing, a full JSON backup, a fuller customer quote, and a spool-shortage check.
+1. Build next: make the numbers right (R19 to R24) before adding anything new.
+2. The three worst: a raw Bambu Studio file keeps the last file's grams (R19), a five-piece rush order of $31.77 prints as $10.18 (R20), and the eBay and Etsy presets
+   are out of date or short (R21).
+3. Then a minimum order price (R22), the right word for markup plus what a price really earns (R23), and finishing minutes per piece (R24).
+4. Ten more rows follow, R25 to R34 (for R30 to R32 only the fault was reproduced). R35 to R37 were weakened by the check. R38 to R45 were not checked.
+5. R22 and R24 each need one new stored field, so they wait for Nick's yes (see "Decisions for Nick").
+6. Never build printer control, a filament database, a live Spoolman link, price advice, a marketplace import, or CRM and MRP parts.
+7. No subscription, cap, ads or forced account either: price is the top reason people leave neighbouring apps (theme 1).
+8. At least six rivals are free, need no account, run in the browser and read sliced files, so that set is no longer an edge.
+9. Still alone among the tools found: free group sharing by join code, a read-only customer quote inside a link, and warnings when a file's own numbers disagree.
+10. The strongest rival is 3DCoster and the one to watch is BenchTare. The real competitor is a spreadsheet or a hand formula.
+11. Trust: few voices are sellers with 1 to 10 printers, Reddit would not open, and six of the first 16 rows (R20, R25, R28, R30 to R32) rest on a fault seen in the
+    app, not on requests.
+12. Nothing found supports charging a subscription. A donation link is the most the evidence supports.
 
-## Method
+## Comparables
 
-- Six researchers each covered one market segment: web calculators, slicers, seller tools, farm management,
-  instant-quote platforms, and filament inventory.
-- They logged 67 tool entries. Six tools appear in two segments (Calc3DPrint, PolyQuote, MakerQuote,
-  SimplyPrint, the Gumroad/Etsy spreadsheets, Bambu Studio), so about 61 distinct tools.
-- Prices were read from vendor pages, app store listings or, where marked, third-party pages on 2026-11-08.
-  Prices change. Where a vendor page was not read, the table says so.
-- Several pages returned 403 or could not be fetched (Simplify3D forum, Capterra, Timbrica, a Cura plugin thread).
-  Claims from those rest on search snippets and are marked as such.
-- A feature counts as "already in Print Pricer" if `README.md` or the current code has it. The app already has
-  per-field `data-hint` tooltips, a customer-facing printable quote that hides margin, and marketplace fees applied
-  to the total including shipping, so those are not recommended again.
+Prices and versions as read in December 2026. "None found" means no independent voice turned up, not that users are happy.
 
----
-
-## 1. Landscape
-
-### 1.1 Web calculators
-
-| Tool | What it is | Price | Source |
-|---|---|---|---|
-| Prusa price calculator | Vendor calculator. G-code upload, filament, power, labour, machine payback and repairs, VAT, share link | Free | [1][2][3] |
-| PrintPal cost calculator | Form on an AI image-to-3D site. Wear from printer lifespan hours, failure rate | Platform: Free, Pro $10/mo, Studio $25/mo, teams from $4/seat/mo | [4][5] |
-| Omni Calculator | Material, labour, markup. Weight from length, diameter and density. Shows its formula | Free (per roundups) | [6][2][3] |
-| Calc3DPrint | Solo-maker tool. Local G-code parse, monthly overhead per hour, presets, client and internal PDF quotes, Etsy estimate | Free | [7][8][56] |
-| 3D-Print-Cost-Calculator (3DPCC) | MIT, no build step, localStorage. Regional power presets, consumable alerts, charts, JSON import/export | Free (MIT) | [9] |
-| 3dpcalc | MIT. Price per gram and per hour, power rate from a bill, SLA support, PDF export | Free (MIT) | [10] |
-| hiptool | G-code drop, wear, failure allowance, suggested price. States the file is never uploaded | Free | [11] |
-| Timbrica | Cost from STL/OBJ volume (page not fetched; search results only) | Not published | [12] |
-| MakerShop | STL plus infill and layer height. Bed adhesion and setup fee lines (own site not fetched) | Free (per roundup) | [2][3] |
-| 3D Print HQ | Beginner calculator with hover help, Excel export (own site not fetched) | Free; about $6 spreadsheet (roundup) | [2][3] |
-| 3D Printer Cost Calculator (iOS) | Freemium app. Batch costing, rounding rules, inventory in premium | $4.99/quarter, $9.99/year, $29.99 lifetime | [13] |
-| 3D Print Cost Calculator (Chrome) | Offline extension, 18 currencies, length or weight input | Not published; 32 users | [14] |
-| PolyQuote | Pricing REST API and Google Sheets formula, GBP/USD/EUR, five marketplace fee models | Free 200 calls/mo; from GBP 8/mo for 5,000 calls | [16][45][55][63] |
-| Gumroad/Etsy spreadsheets | Google Sheets and Excel templates | $0+ to $9.99 (snippets, unconfirmed) | [17][18][58][59][60] |
-| Bambu Studio / MakerWorld add-ons | Slicer cost field plus community desktop app and MakerWorld extension | Free | [19][20][21] |
-
-Most free calculators are single-job forms with no saved data. The better ones parse G-code locally
-(Calc3DPrint, hiptool) or show their formula (Omni). 3DPCC is the closest in build style: plain browser app, no
-build step, localStorage. None of them parse 3MF, keep a spool inventory with forecasts, or sync a group.
-
-### 1.2 Slicers
-
-| Tool | What it is | Price | Source |
-|---|---|---|---|
-| PrusaSlicer | Cost per kg and density per filament. Reports total cost and weight; exposes them as placeholders; wipe tower cost split out | Price page not read | [22][23][24] |
-| OrcaSlicer | Price per kg, and per one thread a price-per-time field. Footer writes filament cost, weight and time | Price page not read | [20][25][26][27] |
-| Bambu Studio | Filament cost only; electricity fields requested since 2023. 3MF stores used_g and used_m per filament | Price page not read | [28][20][29][30] |
-| UltiMaker Cura | Spool cost and spool weight give cost per metre. Header has `;TIME:` and metres only | Price page not read | [31][32][33][34][35] |
-| Simplify3D | Commercial slicer. Build stats include material cost (forum pages 403, snippets only) | Price page not read | [36][37][38] |
-| ideaMaker | Post-slice summary with time, filament and estimated price | Price page not read | [39][40] |
-| Creality Print | Weight, length and cost; one user reports the estimate is unreliable | Price page not read | [27] |
-| SuperSlicer | PrusaSlicer fork; cost fields assumed, not verified | Price page not read | [23] |
-
-Every slicer costs filament only. None include electricity, labour, packaging, fees or margin, and users keep
-asking for electricity fields [28][20]. Their value to Print Pricer is the data they already write into the file:
-total cost, weight and time lines that a parser can read and cross-check.
-
-### 1.3 Seller tools
-
-| Tool | What it is | Price | Source |
-|---|---|---|---|
-| MakerQuote | Web SaaS. Cost calculator, AI price hints, quotes from catalogue, shareable links, quote to invoice, clients, maintenance logs, inventory, dashboard, 18+ currencies | Free (1 printer, 5 quotes); PRO EUR 7.99/mo | [42][43][61] |
-| LayerMath | Calculator plus Pro. Failure rate, overhead, VAT, Etsy/eBay/Amazon fees, G-code import, batch, break-even, Etsy order sync | Free (includes batch pricing and G-code import); Pro GBP 9/mo, 30-day trial (saved quotes, sync, Etsy sync, inventory) | [44][62][45] |
-| Stocksmith (was Craftybase) | Maker inventory and cost of goods. Multi-level recipes, order sync, QuickBooks. Nothing 3D-specific | Pro from $20/mo to Growth $291/mo annual or $349/mo monthly | [46][47][64] |
-| Profit Print (iOS) | Filament or resin, fees, tax, discounts. Quote status Draft to Paid, invoices, profit goal tracker | Pro $4.99/year or $19.99 lifetime | [48][49] |
-| Spoolo (iOS) | Spool inventory with 2,000+ colour catalog, NFC tags, calculator with five marketplaces, profit per hour | $1.99/mo or $9.99/year; free tier 1 spool | [50] |
-| Printforge CRM | Shop CRM. STL/G-code costing, branded quotes and invoices, customer timeline, kanban, Shopify/Stripe/Xero | From A$9 (Capterra); tiers unverified | [51][52][53] |
-| 3D Print Quote Calculator (Shopify) | Customer uploads STL/OBJ/3MF and checks out. Launched May 2026 | Free (50 quotes/mo); $2.99, $12.99, $29/mo | [54] |
-| PrintPal Etsy Profit Calculator | Etsy fee model with shipping fee, monthly profit and effective hourly rate | Free | [57] |
-| Calc3DPrint, PolyQuote, spreadsheets | See 1.1 | See 1.1 | [7][16][58] |
-
-The direct competitors are cheap (EUR 7.99, GBP 9, a few dollars a year) and cap their free tiers hard: 5 quotes
-on MakerQuote [43], 1 spool on Spoolo [50], saved data behind Pro on LayerMath [44]. Review counts are tiny:
-Profit Print has 2 ratings averaging 2.0 [48], Spoolo one rating of 1.0 [50], Printforge no Product Hunt
-reviews [52].
-
-### 1.4 Farm management
-
-| Tool | What it is | Price | Source |
-|---|---|---|---|
-| SimplyPrint | Cloud farm manager: queue, AutoPrint, filament manager, API, AI detection. Shop integration not yet released | Free (2 printers); Basic $5.99/mo; Pro $9.99/mo; Print Farm $39.99/mo; Enterprise $299/mo | [65][66][67][68] |
-| Printago | Order-to-print: imports Shopify, Etsy, eBay and other orders, matches SKUs, routes jobs. Maintenance tracker, REST API, MCP server | Per production slot; first slot free; amounts not published | [69][70][71][66][67] |
-| 3DPrinterOS | Cloud print management for schools and enterprise; job approval, user balances | Premium $19/mo (2 printers); others by quote | [72][73][74] |
-| AutoFarm3D (3DQue) | Per-printer SaaS with auto-ejection, AI detection, filament drawdown, maintenance | Lite about $9.99-12.99/mo; full $29.99-39.99/printer/mo (third-party) | [75][76][77] |
-| Bambu Farm Manager | Free Windows fleet tool for Bambu: queue, batch actions, 30-day utilisation charts | Free | [78] |
-| FDM Monster | AGPL farm server for OctoPrint, Moonraker, Prusa-Link, Bambu | Free | [79][80][81][82] |
-| OctoFarm | AGPL manager for many OctoPrint instances, filament tracking | Free | [83] |
-| Repetier-Server | Self-hosted server with queue; perpetual licences | Free (2 printers); Lite EUR 29.99; Pro EUR 59.99 one-time (could not verify; [84] returned 404 on re-check) | [84][85] |
-| Obico | AI failure detection, hosted or self-hosted | $6.99/mo annual or $8.99/mo monthly; +$2/printer | [86][87] |
-| FilaOps | Self-hosted ERP: quotes, sales orders, MRP, BOM cost rollup, margin-based price suggestions | Free to self-host (BSL 1.1); PRO not priced | [88][68] |
-| 3DPBOSS | Shop software: FDM and SLA calculators, leads, orders, invoicing | $49-$139 one-time (third-party) | [89][68] |
-
-These tools control printers and route jobs. Almost none publish a cost or margin model. What transfers to Print
-Pricer is the bookkeeping around the machines: hours-based maintenance reminders, utilisation charts, and
-per-user cost attribution.
-
-### 1.5 Instant-quote platforms
-
-| Tool | What it is | Price | Source |
-|---|---|---|---|
-| DigiFabster | Storefront and widget for shops. Quotes on support, infill, volume, quantity discounts, lead time | Growth + Marketing $990/mo annual; others not shown; 0.99-4.99% processing | [90][91][92][93] |
-| AMFG | Quoting plus MES. Geometric estimating, DfM checks, PDF quotes, Stripe, order tracking | Not published; onboarding fee | [94] |
-| 3YOURMIND | Enterprise scriptable pricing engine | Not published; Capterra shows EUR 10,000 start (unverified) | [95][96][97] |
-| Authentise | AM MES with RFQ Responder billed by quote volume | Flows from $2,500/mo; RFQ Responder from $1,180, plus setup | [98][99] |
-| Castor (Siemens) | AM suitability and cost against conventional manufacturing | Not published | [100][101][102] |
-| Craftcloud | Price comparison across bureaus, location-aware | Free for customers | [103][104][105] |
-| Treatstock | Marketplace; total = model + manufacturing + shipping + service fee | Not published | [106][107] |
-| Xometry | Geometry-based instant quote with lead-time pricing | Free to quote | [108][109][110] |
-| Hubs (Protolabs Network) | Instant quote, DfM feedback, 30-day price lock, quote versions | Free to quote | [111][112][113] |
-| JLC3DP | Instant quote including shipping; publishes a generic cost formula | Parts from $0.30 | [114][115][116] |
-| Shapeways | Bureau pricing on material volume, machine volume and bounding box (dated sources) | Not published | [117][118][119] |
-| PCBWay | Online quote with quantity tiers (thresholds not public) | Not published | [120][121] |
-| MakerQuote / MakerOS | See 1.3; MakerOS is an older embeddable quoting back end | See 1.3 | [42][122] |
-
-These serve shops that take uploads from strangers and charge on volume and lead time. The engines and portals
-need servers and payment handling. Two ideas carry over cheaply: quantity-break tables and a rush surcharge.
-Price validity dates (Hubs [111]) also fit.
-
-### 1.6 Filament inventory
-
-| Tool | What it is | Price | Source |
-|---|---|---|---|
-| Spoolman | Self-hosted spool server. Auto usage via Moonraker/OctoPrint, community filament DB, QR labels, REST API | Free (MIT) | [123][124][125][126][127] |
-| SimplyPrint Filament Manager | Cloud spool manager. AMS RFID sync, G-code usage deduction, NFC/QR, dried tracking, locations | Free (50 spools); $5.99/mo or $57.50/year | [128][129][130][131][132][133] |
-| OctoPrint SpoolManager | Plugin. Spool records, multi-tool, QR scan, CSV import/export, MQTT events | Free (AGPLv3) | [134][135][136][137] |
-| OctoPrint Filament Manager / Spoolman plugin | Older plugin (abandoned) and a Spoolman bridge that warns before printing if the spool is short or the material differs | Not published | [138][139][135] |
-| Bambu AMS (RFID) | Printer-side remaining-length estimate for official spools | Bundled with hardware | [140][141][142][143][144] |
-| OpenSpool | Open NFC tag format (type, colour, brand, temps) and ESP32 reader | Not published | [145][131][146][147] |
-| Filamio | Cloud inventory with stock value, location and QR labels (snippets only) | Free version; paid tiers not seen | [148][149] |
-| Filament Tracker, FilaMan, FilaTrack | Phone and web trackers; FilaTrack imports from PrusaSlicer | Tracker $2.99/mo or $7.99/year; others not published | [150][151][152] |
-
-The strong tools deduct usage automatically from the printer, which a static page cannot do. The rest is data
-entry polish: locations, dried dates, labels, import paths and stock value. Weighing is the reliable fix for
-drift; AMS estimates are reported as rough or stuck [140][141].
-
----
-
-## 2. What competitors do better
-
-### Cost model
-
-- **VAT or sales tax on the final price.** Prusa [1], LayerMath [44], MakerQuote [42], Profit Print [48] and
-  PolyQuote [55] have it. Print Pricer's formula has no tax line.
-- **Currency.** Prusa supports about 158 currencies [1], MakerQuote 18+ [43], the Chrome extension 18 [14],
-  PolyQuote live FX [55]. Print Pricer prints a hard-coded `$` in `printQuote`.
-- **Quantity and batch pricing.** LayerMath [44], Profit Print [48], Spoolo [50] and the iOS calculator [13] price
-  batches. DigiFabster [91], PCBWay [120] and Hubs [111] show quantity-break prices. Print Pricer prices one unit.
-- **Machine depreciation as its own input.** Prusa uses printer cost, return period and repairs [1]; PrintPal uses
-  lifespan hours [4]; 3DPCC [9] and Calc3DPrint [7] list depreciation. Print Pricer folds this into a hand-set
-  hourly rate per printer.
-- **Monthly overhead spread over print hours.** Calc3DPrint [7]; overhead also appears in LayerMath [44] and
-  MakerQuote [42].
-- **Profit per hour and break-even.** Spoolo [50], PrintPal's Etsy tool [57] and LayerMath [44].
-- **Rounding and rush pricing.** Rounding rules in the iOS calculator [13]; lead-time pricing in DigiFabster [91],
-  Xometry [110] and Hubs [111].
-- **Etsy edge cases.** PrintPal models the same Etsy listing, transaction and payment figures as Print Pricer and
-  flags the 15% offsite ads fee as a separate case [57].
-- **Electricity help.** Regional rate presets (3DPCC [9]), rate from a bill (3dpcalc [10]), heat-up phase
-  (LayerMath [44]).
-- **Finishing and support as named lines.** DigiFabster [91] and Craftcloud [104] price support and finishing;
-  PrusaSlicer splits out wipe tower cost [22].
-- **Resin.** 3dpcalc [10], Profit Print [48] and 3DPBOSS [68] handle SLA.
-
-### Input and parsing
-
-- **Length plus density input.** Omni [6] and the Chrome extension [14]. Cura works from spool cost and spool
-  weight to give cost per metre [31].
-- **Estimate from STL or OBJ.** Timbrica [12], MakerShop [2] and the Shopify quote apps [15][54]. Print Pricer's
-  geometry estimate only reads 3MF.
-- **Slicer cost lines.** PrusaSlicer writes total cost and weight [22][24], an Orca fork writes them in the G-code
-  footer [26], Bambu stores used_g per filament [29][30]. Users report wrong slicer figures [23][27], so a
-  cross-check has value. Cura headers can be mangled by other tools [41][34].
-
-### Quoting and customer output
-
-- **Quote numbering, validity and terms.** Calc3DPrint adds customer details, a validity period, payment
-  instructions and terms [7]. Hubs locks prices for 30 days [111]. MakerQuote auto-numbers invoices [42].
-- **Shareable quote link.** MakerQuote [42], Prusa [1] and Omni [6].
-- **Quote status pipeline.** Profit Print runs Draft, Sent, Accepted, Printed, Paid [48]. Printforge has a kanban
-  [51][52]; AMFG tracks orders with custom statuses [94].
-- **Customer records.** MakerQuote [42] and Printforge [51][53]. Print Pricer has a free-text notes field.
-- **Quote to invoice.** MakerQuote [42], Profit Print [48], Printforge [51].
-- **Quote versions side by side.** Hubs [112].
-- **DfM and printability warnings.** Hubs [113] and AMFG [94].
-- **Customer upload portals.** DigiFabster [90][91], AMFG [94], the Shopify apps [15][54], Printago (coming
-  soon) [70].
-
-### Inventory
-
-- **Automatic usage from the printer.** Spoolman [123], SimplyPrint AMS sync [130], SpoolManager [134].
-- **Filament database.** Spoolman's community DB [123]; Spoolo's 2,000+ colour catalog [50].
-- **Labels and tags.** QR labels in Spoolman [123], SimplyPrint [128] and Filamio [148]. NFC in SimplyPrint [131],
-  OpenSpool [145] and Spoolo [50]; Bambu tags are signed and cannot be written by users [144].
-- **Pre-print shortage check.** The OctoPrint Spoolman plugin warns if the spool lacks material or the type does
-  not match the G-code [138].
-- **Spool metadata.** Location, tags and dried marks in SimplyPrint [128]; purchase info and first/last use in
-  SpoolManager [134].
-- **Import and export.** SpoolManager CSV [134], SimplyPrint's import from SpoolManager [133], 3DPCC JSON [9].
-- **Stock value.** Filamio [148] and Spoolo [50].
-- **Weight correction.** SimplyPrint has weight adjustment [128]; AMS drift threads show why it matters [140][142].
-
-### Farm and operations
-
-- **Maintenance by hours.** Printago [70], AutoFarm3D [75], MakerQuote [42], 3DPCC consumable alerts [9].
-- **Utilisation charts and dashboards.** Bambu Farm Manager [78], MakerQuote [42], LayerMath [44], Profit Print's
-  monthly goal [48].
-- **Job queue.** SimplyPrint [65], Repetier-Server [84], Bambu Farm Manager [78], 3DPrinterOS [72].
-- **Per-user cost attribution.** 3DPrinterOS user balances [72]; Printago per-user billing [70].
-- **Order import with SKU matching.** Printago [70][71], AutoFarm3D [75], FilaOps [88]; LayerMath syncs Etsy
-  orders [44].
-- **Catalog-wide repricing to a margin.** FilaOps [88].
-
-### Integrations
-
-- **API and spreadsheets.** PolyQuote [16][55], Spoolman REST [123], SimplyPrint API [65], Printago REST and MCP
-  [70].
-- **Accounting.** Stocksmith to QuickBooks [46]; Printforge to Xero and Stripe [51].
-- **Home and printer software.** Spoolman to Klipper UIs and Home Assistant [123][124].
-
----
-
-## 3. Where Print Pricer is ahead or different
-
-- **Parsing.** It reads G-code from Prusa, Orca, Bambu and Cura, sliced 3MF, `.gcode.3mf`, and model-only 3MF via
-  a geometry estimate. Calc3DPrint and hiptool parse G-code only [7][11]; MakerQuote mentions no parsing [42];
-  LayerMath lists G-code import [44].
-- **Marketplace fees for free.** Etsy, eBay, Amazon, Shopify and custom presets. LayerMath covers three
-  marketplaces [44]; PolyQuote's five sit behind an API key [16].
-- **Spool run-out forecast.** A 30-day burn rate from the archive. None of MakerQuote [42], LayerMath [44] or
-  Spoolo [50] mention one.
-- **Group sync with no tier limits.** LayerMath puts sync behind Pro [44]; Spoolman has no authentication [124];
-  SimplyPrint caps free spools at 50 [129]; MakerQuote's free tier keeps 5 quotes [43].
-- **Product catalog with BOM, photos and printable spec sheets**, plus a customer quote that hides margin.
-- **Static and local-first.** No account needed; files parse in the browser.
-- **Different by design.** No printer control, no customer portal, no invoices, FDM only, one currency. It also
-  has no independent reviews, like most tools here.
-
----
-
-## 4. Ranked features worth building
-
-Ranked by value to a small 3D-print seller, divided by effort, weighted by fit with the constraints: plain ES
-modules, no build step, static hosting, localStorage plus optional Firestore group sync, no server, one
-maintainer.
-
-Two constraints apply to many rows:
-
-- **Rules.** Every Firestore schema in `firestore.rules` uses `keys().hasOnly([...])` (`validSpool`,
-  `validPrinter`, `validProduct`, `validArchive`, `validSettings`). A new stored field needs a rules change, a
-  rules test, and the deploy order in `docs/RULES-REVIEW.md` (app first, then rules).
-- **New files.** A new JS file must be added to the hand-kept list in `deploy.yml`. Prefer existing modules.
-
-| Rank | Feature | Seen in | Value | Effort | Fit notes |
+| Name | Kind | Price | Status | Does best | Top complaint |
 |---|---|---|---|---|---|
-| 1 | VAT/sales tax % and a currency symbol setting | Prusa [1], LayerMath [44], MakerQuote [42][43], Profit Print [48] | High | S | `state.js`, `calc.js`, `utils.fmt`, `printQuote`. Rules: `validSettings` |
-| 2 | Quantity pricing: per-unit price for N units with setup and labour spread, and a 1/5/10/25 break table on the quote | LayerMath [44], Profit Print [48], Spoolo [50], DigiFabster [91], Hubs [111], PCBWay [120] | High | M | `calc.js`, `archive.js`. Rules: `validArchive`, `validProduct` |
-| 3 | Full JSON backup and restore of all collections, plus CSV spool import | 3DPCC [9], SpoolManager [134], SimplyPrint [133], Spoolman [123] | High | S | `storage.js`, Defaults pane. No rules change; restore in a group goes through `seedGroupCollection` |
-| 4 | Quote number, validity date, payment terms and customer block on the printed quote | Calc3DPrint [7], Hubs [111], MakerQuote [42] | High | S | `archive.js` `printQuote`, Business block in Defaults. Rules: `validSettings` for terms |
-| 5 | Spool shortage and material-mismatch warning on filament rows | OctoPrint Spoolman plugin [138] | Medium-high | S | `filaments.js`; data already there. No rules change |
-| 6 | Quote status (Draft, Sent, Accepted, Printed, Paid) and a customer field on archive entries, with a filter | Profit Print [48], MakerQuote [42], Printforge [51][52] | High | M | `archive.js`. Rules: `validArchive`; archive update is owner-only today, so members could not change status without a rules change |
-| 7 | Profit per print hour and break-even price on the breakdown | Spoolo [50], PrintPal Etsy [57], LayerMath [44] | Medium | S | `calc.js`, two `bd-*` cells. No rules change |
-| 8 | Depreciation helper on the printer form: price, lifetime hours, yearly repairs to hourly rate | Prusa [1], PrintPal [4], 3DPCC [9] | Medium | S | `printers.js` form fills `hourlyRate`; store nothing new to avoid a rules change |
-| 9 | Monthly fixed costs to an hourly overhead line | Calc3DPrint [7], LayerMath [44] | Medium | S | `calc.js`, Defaults. Rules: `validSettings` |
-| 10 | Price rounding (for example to .99 or whole units) and a rush surcharge % | iOS calculator [13], DigiFabster [91], Xometry [110], Hubs [111] | Medium | S | `calc.js` after margin. Rules: `validSettings` |
-| 11 | Etsy offsite ads 15% toggle | PrintPal Etsy [57] | Medium for Etsy sellers | S | `state.js` `MARKETPLACE_PRESETS`, `computeFees`. Rules: `validSettings` |
-| 12 | "Files are read on this device and never uploaded" line on the dropzone | hiptool [11], Calc3DPrint [7] | Low-medium | S | `index.html` only. Trust signal next to cloud sync |
-| 13 | Archive dashboard: monthly revenue, net, margin, hours and kWh per printer | MakerQuote [42], LayerMath [44], Profit Print [48], Bambu Farm Manager [78] | Medium | M | Inside `archive.js` or a new module (needs `deploy.yml` entry). Inline SVG bars, no chart library |
-| 14 | Maintenance reminders by print hours per printer | Printago [70], AutoFarm3D [75], MakerQuote [42], 3DPCC [9] | Medium | M | `printers.js`; hours summed from archive by `printerId`. Rules: `validPrinter` |
-| 15 | Spool location, dried date, purchase date and vendor; stock value total | SimplyPrint [128], SpoolManager [134], Filamio [148], Spoolo [50] | Medium | S-M | `spools.js`. Rules: `validSpool` |
-| 16 | Geometry estimate from bare STL | Timbrica [12], MakerShop [2], Shopify apps [15][54] | Medium | M | `parser.js` reuses `meshVolumeMm3`; binary and ASCII STL reader. No rules change |
-| 17 | Shareable read-only quote link, encoded in the URL fragment | MakerQuote [42], Prusa [1], Omni [6] | Medium | M | New hash route in `main.js`. Fragment is not sent to the server. Customer name in a link is a privacy trade-off; leave it out by default |
-| 18 | Cross-check against the slicer's own cost and weight lines; warn on implausible header values | PrusaSlicer [22][24], Orca fork [26], Bambu 3MF [29][30], Cura [34][41] | Low-medium | M | `parser.js` returns slicer figures; `main.js` `handleFile` toasts a mismatch. No rules change |
+| [3DCoster](https://github.com/Waarangel/3dcoster) | direct | free, MIT | v1.9.0 2026-07-03, last push 2026-10-22 | file reading, stock and quotes in one free app | wear counted once per job (1 of [2 open issues](https://github.com/Waarangel/3dcoster/issues?q=is%3Aissue)) |
+| [print-price-bench](https://github.com/JarvisAKF/print-price-bench) | direct | free | v1.5.0 2026-12-06 | minimum price, and profit worked back from a price | none found |
+| [BenchTare](https://benchtare.com/) | direct | free public beta, no account | live 2026-12-23 | reads `.bgcode` and every plate, logs actual usage | no offline version ([1 person, repeated](https://forum.bambulab.com/t/259805)) |
+| [printpaca](https://github.com/SkilledAlpaca/printpaca) | direct | free, self-hosted | v1.2.0 2026-11-05, last push 2026-12-17 | quotes that turn into invoices and payments | none found (0 issues) |
+| [3D Print Calc](https://3dprintcalc.app) | direct | free, Studio $19 once | live, no date shown | several designs on one quote | none found |
+| [PrintFarm Pricer](https://printfarmpricer.com) | direct | free, Pro $24 once | live, 2026 fee data | regional fee tables, a share link | none found |
+| [FoxTrack](https://foxtrack.studio/changelog) | adjacent | free tier, Pro $12 and Farm $39 a month | changelog 2026-12-19 | orders, deposits, stock that follows jobs | none found |
+| [PrintMate](https://apps.apple.com/us/app/id6743996044) | adjacent (iOS) | $2.99 a month, $9.99 a year, $29.99 once | v2026.12.01 | backup reminder, deposits, deadlines | wants PayPal invoices (1 of 10 reviews read, all 5 stars) |
+| [Bambuddy](https://github.com/maziggy/bambuddy) | substitute | free | v1.4.1 2026-12-23 | actual cost per print, stock forecast | money features asked for and declined (4 or more requests) |
+| [Spoolman](https://github.com/Donkie/Spoolman) | substitute for stock | free, MIT | v0.27.1 2026-10-31 | spool weights, export | no OpenPrintTag support yet (+30 on #776) |
+| Own or bought spreadsheet ([thread](https://forum.bambulab.com/t/filament-calculator-excel-template-job-calculation/131530), [Etsy](https://www.etsy.com/market/3d_print_price_calculator)) | substitute | free, or $2 to $49 once (median about $8) | in use 2026 | any sum you like | dead download links, print times over 24 h shown as dates |
+| Rule of thumb, 2 to 10 times material ([thread](https://forum.bambulab.com/t/how-do-you-price-a-given-print/36732)) | substitute | free | in 6 of 16 threads | needs no tool | answers differ five-fold |
+| [OctoFarm](https://github.com/NotExpectedYet/OctoFarm) | dead | free | last push 2023-05 | farm view | maintainer had no time left ([#1389](https://github.com/NotExpectedYet/OctoFarm/issues/1389)), domain lapsed ([#1399](https://github.com/NotExpectedYet/OctoFarm/issues/1399)) |
+| [Shapeways](https://3dprintingindustry.com/news/shapeways-bankrupt-5m-rescue-bid-rejected-231387/) | dead (print service with shops) | per print | bankrupt 2024 | printed and sold for designers | [price rises](https://www.shapeways.com/blog/letter-from-the-ceo-changes-to-shapeways-pricing), [shops lost](https://forums.kitmaker.net/t/shapeways-is-dead/41875) |
 
-### How the top five would work here
+Outside feedback on the direct rivals is very thin: five other people in the BenchTare thread, three GitHub users on 3DCoster, two SpoolPilot reviews. Also named below:
+[SlicerCost](https://slicercost.com), [bare-box](https://github.com/fatgeek/bare-box), [printcalc](https://github.com/Gunderson3d/printcalc),
+[printmetric](https://github.com/theo79/printmetric), [Plateprice](https://plateprice.app), [3DQuoteLab](https://3dquotelab.com/), [SpoolPilot](https://spoolpilot.app),
+[MakerQ](https://makerq.io/faq), [3D Print Pricing](https://prori.ai/products/3d-print-pricing--1dacd9c7-3cfc-4f8e-aa75-95b42c217ca0),
+[SimplyPrint](https://simplyprint.io/pricing.md).
 
-**1. VAT and currency.** Add `vatPct` and `currencySymbol` to `defaultSettings` in `state.js` and two inputs in
-the Defaults business block. In `calc.js` `recalc`, add VAT after margin and shipping as its own `bd-vat` row and
-show both net and gross. Marketplace fees should keep using the gross price the buyer pays. Give `utils.fmt` an
-optional symbol and replace the literal `$` in `printQuote`, `printSpecSheet`, `printProductCatalog` and the CSV
-headers. Add both keys to `validSettings` in `firestore.rules` with a rules test, and ship app first, rules second.
+## What customers say
 
-**2. Quantity pricing.** Add a quantity input to the Estimate sheet (an `addons` field). In `recalc`, scale
-filament, electricity and machine time by N. Count labour minutes, packaging and BOM setup items once, or per
-unit, as a per-line choice. Show the per-unit price beside the total. `printQuote` gets an optional break table
-(1, 5, 10, 25) built by calling the same cost function with each N, so the maths lives in one place. Store
-`quantity` in archive entries and products; that touches `validArchive` and `validProduct`.
+Read this first: counts show what writers said, not how many people feel it. Forums lean to Bambu and Prusa owners, and people who built their own calculator are
+over-represented in the 2026 threads. The 1,338 trade-app reviews (340 coded) come from neighbouring trades. Points are paraphrased and linked. The wording is in the
+notes files.
 
-**3. JSON backup and restore.** In `storage.js`, add `exportAll()` that writes settings, spools, printers,
-products and archive into one JSON file through `utils.downloadFile`, and `importAll(file)` that validates shapes,
-shows counts, and replaces or merges after a confirm. In a group, restore writes through the existing savers so
-`pushDiff` sends only changed documents. A CSV spool import in `spools.js` maps name, material, colour, cost/kg
-and grams, which also covers migration from SpoolManager CSV [134]. This protects users whose only copy lives
-in one browser's `localStorage`.
+1. **Price, subscriptions and caps drive people off.** Price words appear in 49 of 116 low reviews (three stars or fewer) of 8 stock apps and 12 of 62 low reviews of
+   calculators. Price is the reason in 19 of 39 reviews where someone cancelled a trade app. One invoicing-app user lost all access on cancelling
+   ([2025-07](https://play.google.com/store/apps/details?id=com.joistapp.android.joist)). Reviewers of
+   [Spoolstock](https://play.google.com/store/apps/details?id=io.pixelbus.spoolstock) say its limit shows up only after 20 rolls. Small one-time fees are accepted,
+   about 10 to 20 dollars or euros; above about $25 is called too dear. `voice-app-reviews`, `deep-pay-leave`
+2. **A spreadsheet or a hand formula is the default.** In 16 threads people used a formula in 10, a web calculator in 9 and a spreadsheet in 8 (hand tally, plus or
+   minus one). One poster on the Bambu Lab forum: "A spreadsheet with those four cells next to the slicer numbers does the job."
+   ([2026-10](https://forum.bambulab.com/t/feature-request-integrated-print-cost-selling-price-calculator/260689)). In another worker's count, 13 of 43 threads mention
+   one. `non-buyers-substitutes`, `voice-reddit-pricing`
+3. **Filament cost is not a price.** Of 43 threads, 18 name labour, 18 electricity, 16 wear and 16 failures. One poster found that depreciation was the main thing left
+   out ([2026-11](https://forum.bambulab.com/t/costing-printed-parts/263056)). `voice-reddit-pricing`
+4. **The grams left on a roll are not trusted.** About 15 people on two forums, 2023 to 2026-11, none of whom says they sell. The hard part is keeping the number up to
+   date ([2024-08](https://community.prusa3d.com/forum/english-forum-general-discussion-announcements-and-releases/tracking-filament-inventory/)). `inventory-voice`,
+   `deep-spool-upkeep`
+5. **The market sets the price, not the cost.** Said in 5 of 16 threads. In 6 of 13 threads about price methods people check against the market or the value
+   ([2026-12](https://forum.bambulab.com/t/260689)). Nobody asks a tool to fetch prices. `deep-market-price`, `non-buyers-substitutes`
+6. **Small orders need a floor.** Seven people use or want one (2014 to 2026), and a minimum or a fixed fee per order comes up in 4 of 16 threads. One suggests timing
+   the quoting work first, to see whether a minimum pays ([2026-12](https://community.prusa3d.com/t/73259)). `deep-order-fee`, `non-buyers-substitutes`
+7. **Markup gets taken for margin, and fees surprise.** Three separate mix-ups (2016 to 2025), none about a print tool ([one](https://community.shopify.com/t/389525)).
+   Three people were caught out by fees, one of them a print seller ([2022](https://forums.overclockers.co.uk/threads/etsy.18954640/)). `r3-repricing-margins`
+8. **After the quote comes a list of open orders.** Of 14 order sheets and trackers, 14 have a status, 10 a due date, 10 a customer and 2 a deposit. That shows what
+   makers build, not what people use. Two sellers ask, one of them [in 2015](https://hubs.com/talk/t/better-order-management/3625). `deep-order-book`, `gap-order-tools`
+9. **Lost data ends trust, but few report it.** Four first-person accounts: three in general tools (a drawing app, a task timer, a word game) and one in a filament
+   tracker ([2025-12](https://itunes.apple.com/us/rss/customerreviews/page=1/id=6749328248/sortby=mostrecent/json)). None in 40 App Store reviews of 11 calculators.
+   `gap-input-platform`, `first-use-platform`
+10. **Keep the sums off the customer's copy (thin).** Two people in one [2024 thread](https://forum.bambulab.com/t/76091) keep time and cost from customers, who argue
+    over them or want them explained. One poster wants print time [on the PDF](https://forum.bambulab.com/t/in-slicer-part-quotation/69530). `gap-custom-adjacent`,
+    check.md C4
 
-**4. Fuller customer quote.** `printQuote` in `archive.js` already hides margin. Add a quote number (a counter
-in settings, or the archive `id` shortened), a "valid until" date (date + N days from a Defaults setting),
-payment terms text, and an optional customer name and contact block. Keep `<\/script>` escaped in the popup HTML.
-Terms and validity days go in `validSettings`; per-quote customer fields wait for rank 6.
+Not heard, or from one person only: a closest-colour match, a tool that fetches prices, automatic follow-up mail, timers. One German reviewer wants a translation.
 
-**5. Spool shortage check.** In `filaments.js` `renderFilaments`, when a row is linked to a spool through
-`findSpoolByName`, compare row grams with `remainingGrams` and add a warning class and text when grams exceed
-stock. When the parser returns a material type (Cura and 3MF often do), compare it with the spool's `material` and
-warn on a mismatch. `stampAndArchive` can show the same warning before it deducts. Nothing new is stored.
+## What the makers learned
 
----
+- **It is crowded and quiet.** 97 of 106 App Store apps for print cost or filament have five ratings or fewer, and 81 came out in 2026. 30 of 42
+  [GitHub calculators](https://github.com/search?q=3d+print+cost+calculator&type=repositories) have no star. `dead` F1, F2
+- **Most makers sold prints, under-priced them, and built the tool for their own shop.** None publishes usage or revenue (`makers` F1, F2). US rating counts for
+  calculators run from 1 to 52, against 185 for SimplyPrint ([one lookup](https://itunes.apple.com/lookup?id=6502561182)).
+- **They charge for saving and volume, not for the sum.** [FoxTrack](https://foxtrack.studio/) free stops at 1 printer and 10 orders, 3 quotes and 3 invoices a month.
+  One iOS calculator sells [saving, once](https://apps.apple.com/us/app/id6502561182?see-all=reviews). Printago
+  [dropped billing per printer](https://printago.io/blog/printago-goes-free-forever-opens-api-access-for-developers).
+- **Volunteer tools die when the time runs out.** OctoFarm (above), [SpoolManager](https://github.com/OllisGit/OctoPrint-SpoolManager/issues/333) and
+  [FilamentManager](https://github.com/malnvenshorn/OctoPrint-FilamentManager/issues/226) for OctoPrint. Keep this app small enough for one person.
+- **A platform that closes takes its sellers' data with it** (Shapeways). A backup file the seller keeps matters. `dead`
+- **A slicer's own total can be wrong.** Bambu Studio's all-plates total showed 957 g as 1914 g, which staff called fixed in October 2024. The sums per plate were right
+  ([thread](https://forum.bambulab.com/t/total-filament-not-calculating-correctly/106051)).
+- **File formats keep moving.** [PrusaSlicer 3.0.0-beta1](https://github.com/prusa3d/PrusaSlicer/releases) came out on 2026-12-16 and was not tried here.
+  [OrcaSlicer 2.5.0](https://github.com/OrcaSlicer/OrcaSlicer/releases) (2026-11-07) can write JSON per plate.
+- **Farms price by the hour.** The owner of a farm with about 50 to 60 printers wants $2 or more profit per print hour plus 30% gross margin
+  ([interview](https://blog.prusa3d.com/interview-with-zac-hartley_118000/)). The founder of MakerOS says labour was quoted about 70% too low
+  ([article](https://3dprintingindustry.com/news/youre-pricing-wrong-how-to-better-price-your-3d-printing-projects-168312/)).
+- **Launches barely move.** The one Show HN found for a pricing calculator got [1 point](https://news.ycombinator.com/item?id=46064652), and about 12 for other
+  calculators got mostly 1 to 3. A maker of another free calculator site reports 4,140 search views and 3 clicks in three months
+  ([2026-06](https://dev.to/canghun13/i-built-a-free-insurance-calculator-site-to-rank-on-google-heres-what-3-months-of-data-looks-like-2ld)).
 
-## 5. Not worth building (and why)
+## Where this project is already ahead
 
-- **Live printer control, queues and failure detection** (SimplyPrint [65], Printago [70], Obico [86]). Needs
-  device connections and a server, and the field is crowded.
-- **Customer upload portal with checkout** (DigiFabster [91], Shopify apps [15][54]). Needs payments, server-side
-  price re-checks and abuse handling. Firebase alone is not enough.
-- **Etsy or Shopify order sync** (LayerMath [44], Printago [71]). OAuth needs server-side secrets. A CSV import of
-  an Etsy order export could come later.
-- **AI price suggestions** (MakerQuote [42]). Needs a paid model API and a server key. Rank 7 and a target
-  margin cover most of it.
-- **Live exchange rates** (PolyQuote [55]). Needs a third-party API. A fixed symbol, or a manual rate, is enough.
-- **In-browser slicing** (Shopify 3DPrint's PrusaSlicer analyses [15]). Too heavy without a build step. The
-  geometry estimate, plus STL at rank 16, covers rough quotes.
-- **NFC tags** (OpenSpool [145], SimplyPrint [131]). Web NFC works only on Android Chrome, needs hardware, and
-  Bambu tags cannot be written [144].
-- **QR spool labels** (Spoolman [123]). Needs a QR library from a CDN and a hash route. Low value until spools have
-  locations (rank 15). Revisit then.
-- **Bundled filament database** (Spoolman DB [123], Spoolo [50]). Licence and upkeep cost for one maintainer.
-- **Read-only Spoolman connection** (Spoolman [124], OctoPrint Spoolman plugin [138]). Spoolman has no
-  authentication and would need CORS opened on a home network. Narrow audience.
-- **Invoices, MRP, multi-level recipes** (MakerQuote [42], FilaOps [88], Stocksmith [46]). Accounting scope with
-  tax rules per country. Rank 4 covers the quote side.
-- **Resin mode** (3dpcalc [10]). A second material model and parser path for a different audience.
-- **Pricing API or Sheets endpoint** (PolyQuote [16]). Needs a server. The existing CSV exports and rank 3 cover
-  spreadsheet use.
+Only claims that `r3-who-has-it` tested against the rivals above. "Alone" means among the tools found.
 
----
+Held:
+- Free group sharing by join code. Nearest: FoxTrack invites on its paid Farm plan, and print-price-bench shares saved jobs when it runs as a claude.ai artifact.
+- A read-only customer quote inside a link. PrintFarm Pricer keeps a calculation in its link; none found sends a customer a quote that way.
+- Warnings when a file's own numbers disagree. This is the weakest claim, because it is hard to see from outside.
+- The whole set, free and together: fee presets, stock with deduction, quote archive with status, product catalog, group sharing. 3DCoster has the first four.
+- With matched inputs the core sums are right (`gap-pricing-math` F18). The faults are in presets, file reading and what gets printed.
 
-## 6. Sources
+No longer alone:
+- Run-out forecast: Bambuddy, SpoolPilot, and [Spooly](https://alternativeto.net/software/spooly-filament-manager/about/) by its listing.
+- Maintenance reminders: 3DCoster and FoxTrack.
+- Free, no account, in the browser, reads sliced files: print-price-bench, 3D Print Calc, BenchTare, 3DCoster, bare-box, SlicerCost.
 
-All accessed 2026-11-08.
+Behind (the row that would close it, and who has it):
+- Every plate (R33) and `.bgcode` (R29): several rivals each. Minimum price (R22): print-price-bench, printmetric, Plateprice.
+- Stock back on delete (R25): 3DCoster, FoxTrack, printpaca. Customer copy without grams (R27): 3DCoster, print-price-bench, bare-box, printpaca.
+- Weigh a spool (R34): Spoolman, SimplyPrint. Spool export (R42): Spoolman, Bambuddy, FoxTrack. Backup reminder (R38): PrintMate.
+- Several items on one quote (R40), due dates (R39) and deposits (R37): see the table. Regional fee tables: PrintFarm Pricer.
 
-Web calculators
+## Ranked features
 
-1. Prusa 3D printing price calculator - https://blog.prusa3d.com/3d-printing-price-calculator_38905/ - accessed 2026-11-08
-2. SelfCAD, 3D printing cost calculator roundup - https://www.selfcad.com/blog/3d-printing-cost-calculator - accessed 2026-11-08
-3. eufyMake, 3D printing cost calculator guide - https://www.eufymake.com/blogs/buying-guides/3d-printing-cost-calculator - accessed 2026-11-08
-4. PrintPal 3D print cost calculator - https://printpal.io/tools/3d-print-cost-calculator - accessed 2026-11-08
-5. PrintPal pricing - https://printpal.io/pricing - accessed 2026-11-08
-6. Omni Calculator, 3D printing cost - https://www.omnicalculator.com/other/3d-printing - accessed 2026-11-08
-7. Calc3DPrint - https://calc3dprint.com/ - accessed 2026-11-08
-8. Calc3DPrint on Product Hunt - https://www.producthunt.com/products/calc3dprint - accessed 2026-11-08
-9. 3D-Print-Cost-Calculator (PrintCost), GitHub - https://github.com/8bits1beard-io/PrintCost - accessed 2026-11-08
-10. 3dpcalc, GitHub - https://www.github.com/jkga/3dpcalc - accessed 2026-11-08
-11. hiptool 3D print cost calculator - https://hiptool.pages.dev/3d-print-cost-calculator - accessed 2026-11-08
-12. Timbrica 3D filament calculator - https://timbrica.com/en/3d-filament-calculator - accessed 2026-11-08
-13. 3D Printer Cost Calculator, App Store - https://apps.apple.com/us/app/id6444106268 - accessed 2026-11-08
-14. 3D Print Cost Calculator, Chrome Web Store - https://chromewebstore.google.com/detail/eobnonjjiidheofeblbfciloalfoalen - accessed 2026-11-08
-15. 3DPrint: 3D Print Calculator, Shopify App Store - https://apps.shopify.com/3d-print - accessed 2026-11-08
-16. Polyform Prints, live 3D print pricing in Google Sheets (dev.to) - https://dev.to/polyformprints/how-to-get-live-3d-print-pricing-in-google-sheets-with-one-formula-25gd - accessed 2026-11-08
-17. Simple Costing Worksheet, Gumroad - https://venitb2b.gumroad.com/l/simple-costing - accessed 2026-11-08
-18. 3DWithUs forum, real cost of 3D prints - https://3dwithus.com/forum/topic/1295-how-do-you-calculate-the-real-cost-of-your-3d-prints/ - accessed 2026-11-08
-19. Bambu Lab forum, integrated cost and selling price calculator request - https://forum.bambulab.com/t/feature-request-integrated-print-cost-selling-price-calculator/260689 - accessed 2026-11-08
-20. Bambu Lab forum, cost calculation filament, time, energy - https://forum.bambulab.com/t/cost-calculation-filament-time-energy-consumption/106190 - accessed 2026-11-08
-21. Print Cost Estimator extension, ChromeBoard - https://chromeboard.com/extension/print-cost-estimator-for-eiaemddefdhleghoonhhkggenpccpfik - accessed 2026-11-08
+Value: 3 high, 2 medium, 1 low. Size: S a small change, M a medium one. Paths are relative to `printpricer/`. Order and ids are final; R1 to R18 were the last report's.
 
-Slicers
+| Id | Feature | Evidence | Who has it | Here now | Value | Size | Checked |
+|---|---|---|---|---|---|---|---|
+| R19 | Read Bambu Studio's weight lines in raw `.gcode`, and clear the old rows when a file carries no weight | 7 of 7 real file headers read with no grams; 10 people export plain G-code, 2024 to 2026 ([thread](https://forum.bambulab.com/t/61668)); 8 hit the same lines in other tools, mostly tool authors ([1](https://github.com/Arksine/moonraker/issues/955), [2](https://github.com/xiao-villamor/PrintStash/issues/445)). `r3-real-files` | not compared | partly: `js/parser.js:117`, `js/main.js:81` | 3 | S | confirmed |
+| R20 | Printed estimate and quote show the sheet's total, time and grams when a quantity or rush is set | reproduced: $31.77 prints as $10.18. No customer report. check.md A8 | not compared | partly: `js/products.js:416-441`, `js/share.js:195` | 3 | S | confirmed |
+| R21 | Correct, dated US fee presets, with Etsy's listing fee charged per item | [eBay](https://www.ebay.com/help/selling/fees-credits-invoices/selling-fees?id=4822) and [Etsy](https://help.etsy.com/hc/en-us/articles/115014483627) fee pages. `gap-fee-presets`, `gap-pricing-math` | PrintFarm Pricer (regional); none of four fee calculators opened dates its rates | partly: `js/state.js:13-21`, `js/calc.js:48` | 3 | S | confirmed |
+| R22 | A minimum order price on the sheet and the quote | 7 people, 2014 to 2026: four state one in a price list or offer ([$12](https://coreyxyprinting.pages.dev/pricing.html), [$30](https://www.takt3d.com/faq), [£6.90](https://harktech.co.uk/printing)), three discuss it ([thread](https://hubs.com/talk/t/minimum-part-charge/304)). `deep-order-fee` | print-price-bench, printmetric, Plateprice | missing: `js/calc.js:143-148` | 3 | S | confirmed |
+| R23 | Call the markup a markup, and show what a price really earns | 3 people, 2 of them print sellers ([1](https://forums.overclockers.co.uk/threads/etsy.18954640/), [2](https://forum.bambulab.com/t/264614), [3](https://community.shopify.com/t/389525)), plus a reproduced run. `r3-repricing-margins` | SlicerCost shows both; print-price-bench works from price to profit | partly: `js/calc.js:255`, `:285-302` | 3 | S | confirmed |
+| R24 | Finishing minutes per piece, beside labour for the whole order | 2 people at most ([one](https://github.com/Waarangel/3dcoster/issues?q=is%3Aissue)), plus reproduced: 25 pieces quoted at $32.72 where cost alone is $66.09. check.md A7 | printmetric, 3DQuoteLab | partly: `js/calc.js:126` | 3 | M | confirmed |
+| R25 | Put the grams back when an entry is deleted, and keep drafts out of revenue | nobody asks. Reproduced: 500 g spool, 200 g draft deleted, still 300 g. `deep-order-book`, `gap-order-tools` | 3DCoster, FoxTrack, printpaca | partly: `js/archive.js:109-149`, `:376-382`, `:556-594` | 3 | M | confirmed |
+| R26 | Import real Spoolman and SpoolManager exports correctly | reproduced: a spool with 700 g used comes in full. One request for CSV import has [6 reactions](https://github.com/Donkie/Spoolman/issues/705). check.md D2a | Spoolman, Bambuddy and FoxTrack export | partly and wrong: `js/spools.js:93-160`, though the README says it works | 2 | S | confirmed |
+| R27 | A customer copy that leaves out printer, grams and print time by default | 2 people in [one 2024 thread](https://forum.bambulab.com/t/76091) keep time and cost from customers (neither names grams), [1 wants print time on the PDF](https://forum.bambulab.com/t/in-slicer-part-quotation/69530), [one vendor guide](https://tools.creative3dp.com/blog/how-to-quote-3d-print-jobs/) says hide. `gap-custom-adjacent`, check.md C4 | 3DCoster, print-price-bench, bare-box, printpaca | missing: `js/share.js:156`, `:188`, `:195` | 2 | S | confirmed |
+| R28 | Keep private Notes off the printed catalog, and name a licence fee in the parts hint | nobody complained; reproduced. 3 posters count a licence fee ([1](https://forum.bambulab.com/t/pricing-a-print-job-how-much-to-charge-for-a-print/256018), [2](https://forum.bambulab.com/t/feature-request-integrated-print-cost-selling-price-calculator/260689)). `gap-licences` | licence field: PrintFarm Pricer | partly: `js/products.js:720`, `index.html:229-231` | 2 | S | confirmed |
+| R29 | Read `.bgcode` files, time and weight only | 5 people: 1 MK4 owner, 4 tool makers ([1](https://community.prusa3d.com/t/prusa-3d-printing-price-calculator-does-not-calc-bgcode-files), [2](https://github.com/HoffmanEngineering/3d-print-log-ui/issues/13)). The default format on [five Prusa printers](https://github.com/prusa3d/PrusaSlicer/blob/version_2.9.8/resources/profiles/PrusaResearch.ini). `gap-slicer-formats` | Prusa's calculator, BenchTare, bare-box, printcalc | missing: `js/main.js:61-68`, `index.html:107` | 2 | S | confirmed |
+| R30 | Warn when someone types a decimal comma | reproduced: `12,5` becomes 125. [Spoolman](https://github.com/Donkie/Spoolman/issues/1046) fixed the same fault. `gap-input-platform` | not compared | missing: `js/utils.js:3-6` and 40 number fields | 2 | S | fault reproduced, demand not checked |
+| R31 | Choose a file from the keyboard, and name every field in the spool and printer forms | reproduced. No complaint found. `gap-input-platform`, `first-use-platform` | not compared | missing: `css/styles.css:637`, `js/spools.js:344-405`, `js/printers.js:309` | 2 | S | fault reproduced, demand not checked |
+| R32 | A page title, description, canonical link and share tags that say what the page is | seen on the live page. Pages that rank name the calculator in the title ([1](https://www.omnicalculator.com/other/3d-printing), [2](https://3dprintingcostcalculator.com/)). `gap-distribution` | the pages that rank | missing: `index.html:7` | 2 | S | fault reproduced, demand not checked |
+| R33 | Count every sliced plate, with a visible line and a tick per plate | [one real two-plate file](https://github.com/gilsheps/Printlog/tree/main/test/unit/fixtures/slice/p1s-studio1-2plates) read as 51.56 g of 91.06 g; about 10 people split one order over plates ([1](https://forum.bambulab.com/t/239021), [2](https://forum.bambulab.com/t/28091)). No seller complaint. `deep-batch-plates` | 3DCoster, printpaca, bare-box, printcalc, BenchTare, print-price-bench | partly, heaviest plate only: `js/parser.js:219-251`, `index.html:922` | 2 | M | confirmed |
+| R34 | Weigh a spool to correct what is left, and log every change | about 15 people on two forums, 2023 to 2026-11, none says they sell ([1](https://forum.bambulab.com/t/calculating-the-remains-on-a-spool/123429), [2](https://forum.bambulab.com/t/tare-function-for-filament-manager-needed/255043), [3](https://community.prusa3d.com/forum/english-forum-general-discussion-announcements-and-releases/automatic-filament-weight-record-keeping)). `deep-spool-upkeep` | SimplyPrint, Spoolman, OctoPrint SpoolManager | partly: `js/spools.js:376`, `:488-495`, `js/archive.js:558-579` | 2 | M | confirmed |
+| R35 | Print an accepted or paid entry as an invoice or receipt | 6 or more sellers in five Hubs threads (2016 to 2017), 1 Prusa forum user (2023), 1 PrintMate reviewer (2026-11). Thread ids in check.md D7 | printpaca, FoxTrack, MakerQ | partly: the sheet always says "Quote", `js/share.js:187`; number from the save time, `:60` | 2 | S to M | weakened |
+| R36 | Saved products follow today's filament price | 1 retired laser hobbyist ([2026-12](https://forum.lightburnsoftware.com/t/194488)); worth $0.52 on a 100 g print. check.md A5 | not compared | partly: `js/products.js:217-222`, `:298-311`, `:365-377` | 1 | S | weakened |
+| R37 | Deposit and balance on the quote | 4 people take money up front, none wants it calculated ([1](https://bitbuilt.net/forums/threads/3d-printing-service-commissions-cases-multicolor-prints-custom-graphics-etc.7332/), [2](https://forum.bambulab.com/t/197260)) | PrintMate, FoxTrack, printpaca, 3D Print Pricing | partly, as payment terms text: `index.html:697`, `js/share.js:75`, `:183` | 1 | S | weakened |
 
-22. Prusa help, list of placeholders - https://help.prusa3d.com/article/list-of-placeholders_205643 - accessed 2026-11-08
-23. Prusa forum, PrusaSlicer cost calculation looks off - https://forum.prusa3d.com/forum/prusaslicer/love-prusaslicers-cost-calculation-feature-but-something-is-way-off - accessed 2026-11-08
-24. Prusa forum, slicing info from the command line - https://forum.prusa3d.com/forum/prusaslicer/how-to-get-slicing-info-from-the-command-line/ - accessed 2026-11-08
-25. MakerWorld community post on slicer cost - https://makerworld.com/en/community/post/1834593 - accessed 2026-11-08
-26. OrcaSlicer fork commit, G-code footer cost and weight - https://git.trueserve.org/PublicCodeMirror/OrcaSlicer-bambulab/commit/a0a503e4a884775d21404afd0d2acc019a27a88d - accessed 2026-11-08
-27. Creality forum, cost of filament used - https://forum.creality.com/t/cost-of-filament-used/48216 - accessed 2026-11-08
-28. Bambu Lab forum, add electricity cost fields - https://forum.bambulab.com/t/add-electricity-cost-fields/27716 - accessed 2026-11-08
-29. libprintcalc, Bambu 3MF reader source (docs.rs) - https://docs.rs/crate/libprintcalc/0.2.0/source/src/formats/bambu_3mf.rs - accessed 2026-11-08
-30. Printago blog, the 3MF file format - https://printago.io/blog/3mf-file-format - accessed 2026-11-08
-31. UltiMaker community, estimating 3D printing cost - https://community.ultimaker.com/topic/1009-estimating-3d-printing-cost/ - accessed 2026-11-08
-32. UltiMaker community, Cura pricing not showing up - https://community.ultimaker.com/topic/20051-cura-pricing-not-showing-up/ - accessed 2026-11-08
-33. UltiMaker community, material costing plugin - https://community.ultimaker.com/topic/29506-material-costing-plugin/ - accessed 2026-11-08
-34. Example Cura 4.13 G-code, GitHub - https://github.com/FUEL4EP/Creality_Ender_3_S1_Pro/blob/master/20mm_cube_Cura_4.13.gcode - accessed 2026-11-08
-35. UltiMaker community, printing cost - https://community.ultimaker.com/topic/19234-printing-cost/ - accessed 2026-11-08
-36. Simplify3D forum, cost fields thread - https://forum.simplify3d.com/viewtopic.php?p=29198 - accessed 2026-11-08
-37. Simplify3D forum, build statistics thread - https://forum.simplify3d.com/viewtopic.php?p=1490 - accessed 2026-11-08
-38. Simplify3D forum, material cost thread - https://forum.simplify3d.com/viewtopic.php?p=13351 - accessed 2026-11-08
-39. Raise3D ideaMaker overview - https://support.raise3d.com/ideaMaker/3-3-overview-15-836.html - accessed 2026-11-08
-40. Costing model for FDM 3D printed parts (SlideShare) - https://www.slideshare.net/DiogoQuental/costing-model-for-fdm-3-d-printed-parts-presentation-in-top3d-expo-moscow-20th-sept-2019 - accessed 2026-11-08
-41. Gist, mangled Cura header example - https://gist.github.com/ttp/5e5743f4cf59fe4695a8dc08999cc617 - accessed 2026-11-08
+From R38 on, value and size are estimates, nobody re-checked the claims, and the rows are not in the backlog.
 
-Seller tools
+| Id | Feature | Evidence | Who has it | Here now | Value | Size | Checked |
+|---|---|---|---|---|---|---|---|
+| R38 | A backup reminder, and asking the browser to keep the data | 4 first-person accounts of loss, 3 of them in general tools ([the filament app](https://itunes.apple.com/us/rss/customerreviews/page=1/id=6749328248/sortby=mostrecent/json)); Safari deletes stored data after [7 days of Safari use without a visit](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/). `gap-input-platform` | PrintMate | partly, backup buttons only: `js/storage.js:169-240`, `index.html:700-716` | 2 | S | not checked |
+| R39 | One list of open jobs, oldest first, with a count and a total; perhaps a due date | 14 of 14 order sheets have a status, 10 a due date; 2 sellers ask ([1](https://community.prusa3d.com/t/73259), [2](https://hubs.com/talk/t/better-order-management/3625)). `deep-order-book` | PrintMate, FoxTrack, MakerQ, Bambuddy | partly: `js/archive.js:17`, `:34`, `:231-251` | 2 | S | not checked |
+| R40 | Several items on one quote, shipping charged once | 7 people, 4 of them 2016 to 2024 ([1](https://www.hubs.com/talk/t/issues-with-startup-fee-and-multiple-files-in-one-order-thoughts/5877), [2](https://apps.apple.com/es/app/3dcalc/id6752701677)). Sums agree only if each line is rounded first. `r3-multi-item-quotes` | 3D Print Calc, printpaca, SlicerCost, MiniWebtool, BenchTare, 3DCalc+ | missing: `js/share.js:161` | 1 | M | not checked |
+| R41 | A "Failed print" button that takes the grams off the spool | thin ([1](https://github.com/maziggy/bambuddy/issues/1898), [2](https://groups.google.com/g/k-12-fablabs/c/LILdEx-zNVA)). `deep-job-log` | Bambuddy, SimplyPrint | missing: `js/archive.js:285-290`, `:563-578` | 1 | S | not checked |
+| R42 | Totals by material and colour, a spool CSV out, the quote number in the archive list | Spoolman requests with up to 6 reactions ([list](https://github.com/Donkie/Spoolman/issues), [one](https://github.com/Donkie/Spoolman/issues/882)). `inventory-voice`, `deep-spool-upkeep` | Spoolman, Bambuddy, FoxTrack | partly: one total for all spools `js/spools.js:213`; archive CSV only `js/archive.js:666` | 1 | S | not checked |
+| R43 | Estimate against actual hours and grams | nobody asks; [one poster](https://forum.bambulab.com/t/260689) finds typing actuals tedious. `deep-job-log` | BenchTare, Bambuddy | missing | 1 | M | not checked; drop unless someone asks |
+| R44 | A worked example, or a "Try an example" button | no measured result anywhere. `first-use-platform` | [3D PrintForce](https://3dprintforce.com/3d-printing-calculator) | missing: `js/onboarding.js` has jump links only | 1 | S | not checked |
+| R45 | Read the lines of other slicers (Cura Griffin, Simplify3D, ideaMaker) | two real Cura S5 files gave no time and no filament; [one report](https://github.com/AndreasReitberger/3dPrintCostCalculatorSharp/issues/315) (2026-12-09). Who holds such files is unknown. `gap-slicer-formats` | [Moonraker](https://raw.githubusercontent.com/Arksine/moonraker/master/moonraker/components/file_manager/metadata.py) | partly: `js/parser.js:202-204`, `js/utils.js:66-77` | 1 | S | not checked |
 
-42. MakerQuote features - https://makerquote.digico.com.mt/features - accessed 2026-11-08
-43. MakerQuote pricing - https://makerquote.digico.com.mt/pricing - accessed 2026-11-08
-44. LayerMath pricing - https://layermath.com/pricing - accessed 2026-11-08
-45. Polyform Prints, comparing free 3D print pricing calculators (dev.to) - https://dev.to/polyformprints/i-compared-every-free-3d-print-pricing-calculator-heres-what-i-found-2026-2l7n - accessed 2026-11-08
-46. Stocksmith pricing - https://stocksmith.io/pricing/ - accessed 2026-11-08
-47. Stocksmith home - https://stocksmith.io/ - accessed 2026-11-08
-48. Profit Print / 3DPrinter Cost Calculator, App Store - https://apps.apple.com/us/app/id6757280580 - accessed 2026-11-08
-49. Profit Print blog - https://profitprint.vercel.app/blog-1.html - accessed 2026-11-08
-50. Spoolo: 3D Printing Calculator, App Store - https://apps.apple.com/us/app/id6743485278 - accessed 2026-11-08
-51. Printforge, Capterra - https://www.capterra.com/p/10037915/Printforge/ - accessed 2026-11-08
-52. Printforge CRM reviews, Product Hunt - https://www.producthunt.com/products/printforge-crm/reviews - accessed 2026-11-08
-53. Printforge, Capterra UK - https://www.capterra.co.uk/software/1087150/Printforge - accessed 2026-11-08
-54. 3D Print Quote Calculator, Shopify App Store - https://apps.shopify.com/3d-print-quote-calculator - accessed 2026-11-08
-55. PolyQuote API page - https://polyform-site.pages.dev/api.html - accessed 2026-11-08
-56. Calc3DPrint reviews, Product Hunt - https://www.producthunt.com/products/calc3dprint/reviews - accessed 2026-11-08
-57. PrintPal Etsy profit calculator - https://printpal.io/tools/etsy-profit-calculator - accessed 2026-11-08
-58. 3ddb Etsy pricing sheet, Gumroad - https://3ddb.gumroad.com/l/Etsy - accessed 2026-11-08
-59. Engineering Monkey, Gumroad - https://engineeringmonkey.gumroad.com - accessed 2026-11-08
-60. Etsy listing, 3D print pricing Google Sheets calculator - https://www.etsy.com/listing/4602703459 - accessed 2026-11-08
-61. MakerQuote home - https://makerquote.digico.com.mt/ - accessed 2026-11-08
-62. LayerMath home - https://layermath.com/ - accessed 2026-11-08
-63. PolyQuote API - https://api.polyformprints.co.uk - accessed 2026-11-08
-64. Craftybase pricing (301 to stocksmith.io) - https://craftybase.com/pricing - accessed 2026-11-08
+### How to build R19 to R34
 
-Farm management
+No new stored field unless the line says so. Backlog ids in brackets.
 
-65. SimplyPrint pricing - https://simplyprint.io/pricing - accessed 2026-11-08
-66. SimplyPrint, Printago alternative page - https://simplyprint.io/alternatives/printago.md - accessed 2026-11-08
-67. Printago blog, SimplyPrint vs Printago for Shopify - https://www.printago.io/blog/3d-print-farm-software-for-shopify-simplyprint-vs-printago - accessed 2026-11-08
-68. Manuflo, best 3D print shop management software 2026 - https://manuflo-9y7.pages.dev/blog/post-04-best-3d-print-shop-management-software-2026 - accessed 2026-11-08
-69. Printago pricing - https://www.printago.io/pricing - accessed 2026-11-08
-70. Printago add-ons - https://printago.io/add-ons - accessed 2026-11-08
-71. Printago, Shopify App Store - https://apps.shopify.com/printago - accessed 2026-11-08
-72. 3DPrinterOS pricing plans - https://www.3dprinteros.com/pricing-plans - accessed 2026-11-08
-73. 3DPrinterOS pricing, TrustRadius - https://www.trustradius.com/products/3dprinteros/pricing - accessed 2026-11-08
-74. SimplyPrint, 3DPrinterOS alternative page - https://simplyprint.io/alternatives/3dprinteros.md - accessed 2026-11-08
-75. Printago, 3DQue alternative page - https://www.printago.io/alternatives/3dque - accessed 2026-11-08
-76. Fabbaloo, 3DQue lifetime licence for AutoFarm3D - https://www.fabbaloo.com/news/3dque-introduces-lifetime-licensing-option-for-autofarm3d - accessed 2026-11-08
-77. InfinityFlow3D, AutoFarm3D alternative - https://infinityflow3d.com/blogs/3d-print-farm-help/3dque-autofarm3d-alternative-flowq - accessed 2026-11-08
-78. Printago, Bambu Farm Manager alternative page - https://printago.io/alternatives/bambu-farm-manager - accessed 2026-11-08
-79. FDM Monster, GitHub - https://github.com/fdm-monster/fdm-monster - accessed 2026-11-08
-80. FDM Monster server, Socket - https://socket.dev/npm/package/@fdm-monster/server - accessed 2026-11-08
-81. FDM Monster server README, unpkg - https://unpkg.com/@fdm-monster/server@2.1.1/README.md - accessed 2026-11-08
-82. Printer Hub, 3D print farm server setup - https://printer-hub.ru/en/posts/3d-print-farm-server-setup - accessed 2026-11-08
-83. OctoFarm, GitHub - https://github.com/OctoFarm/OctoFarm - accessed 2026-11-08
-84. Repetier-Server version comparison - https://repetier-server.com/version-comparison/ - accessed 2026-11-08
-85. Repetier-Server, Capterra - https://www.capterra.com/p/10002702/Repetier-Server/ - accessed 2026-11-08
-86. Obico, next-gen AI failure detection release - https://www.obico.io/blog/next-gen-ai-failure-detection-general-release/ - accessed 2026-11-08
-87. Obico docs, upgrade to Pro - https://obico.io/docs/user-guides/upgrade-to-pro - accessed 2026-11-08
-88. FilaOps, GitHub - https://github.com/blb3d/filaops - accessed 2026-11-08
-89. 3DPBOSS - https://3dpboss.com - accessed 2026-11-08
+- **R19 (B35).** After the `=` patterns, read `; total filament weight [g] : 16.27,12.07`: one row per number, slot from `; filament: 1,4`, material from
+  `filament_type` for that slot (blank when the counts differ). Look past today's 16 KB head. Treat 0.00 as no weight and never use the `[cm^3]` line. In
+  `js/main.js:76-81` clear rows and time that came from the last file, not typed ones, and say "No filament weight in this file. Type the grams." Files with `=` headers
+  must parse as now. Test on real one- and two-filament headers.
+- **R20 (B36).** Pass quantity and rush into the `printEstimate` snapshot. On the quote, multiply time and grams by the quantity or label them "per piece". The spec
+  sheet has the same fault: a product saved at quantity 5 prints "Estimated price $25.06" and never says it is for five (check.md part E). Name the quantity wherever a
+  price stands: product card, catalog, CSV. Say beside shipping and labour that they count once per order. The sheet's own totals must not change.
+- **R21 (B37).** `computeFees(price, qty = 1)` with the listing fee times the quantity. eBay becomes 13.6% plus $0.40, or $0.30 at $10 or less, and `breakEvenPrice`
+  solves the low fee first. Name the options "Etsy US" and "eBay US (no store)" and add "US rates, checked December 2026". Archived entries keep the fees they were
+  saved with. No country tables; the Custom row takes them. Today ten $2.60 keychains on Etsy show $3.08 profit instead of $1.28.
+- **R22 (B38, needs Nick's yes).** A Defaults field "Minimum order, before shipping and tax", blank for off. The top-up is the minimum less the goods, never below zero,
+  taken after failure, markup and rush. It gets its own line, hidden at zero, `breakdown.minimum` and a CSV column at the end. Product cards, catalog and spec sheets do
+  not get it, and the hint says so. Stored field: `settings.minimumOrder`, rules deployed first.
+- **R23 (B39).** Say "Markup on cost" on the sheet, in Defaults, on the spec sheet, in help and on the dashboard tile. First profit row: "Profit $2.94 (11.8% of the
+  price)". At a typed price show profit, share of price, profit per print hour and fees; a loss gets a minus and the error colour. No number changes, and `marginPct`,
+  `breakdown.margin` and the CSV column keep their names.
+- **R24 (B40, needs Nick's yes).** A second input "Finishing minutes per piece". Labour is (order minutes + piece minutes x quantity) / 60 x rate, and the present field
+  is labelled "whole order". The archive keeps the value inside `addons` and loads it back. Blank leaves today's prices alone. Shipping stays once per order. Stored
+  field: `product.unitLaborMinutes`, rules deployed first.
+- **R25 (B41).** After Delete, a toast says what was taken and offers "Put it back". It never happens silently and never on "Clear archive". Keep the grams really taken
+  in `filaments[i].taken`, which needs no rules change; old entries use grams x quantity, capped at `spoolGrams`. On the dashboard, once any entry of the last 12 months
+  is accepted, printed or paid, count only those and show the rest as quotes not won yet. Archives with no statuses keep today's sums.
+- **R26 (B42).** In `js/spools.js:96-160` accept headers with a trailing `[...]`, plus `spool name`, `color code` and `filament vendor name`. Remaining is full less
+  used when only used is given; full is `initial_weight`, else `filament.weight`, else `Total weight [g]`. Never read the empty-spool weight as filament. In these two
+  exports the price is per spool, so divide by the full weight. Hand-made files import as today. Swap the test header for two real ones and fix `README.md:181-188`.
+- **R27 (B43).** One box beside Payment terms (`index.html:696`): "Show printer, grams and print time to customers", off by default and kept on this device. Leave the
+  values out of the quote link too, but keep material and colour names. The same box covers the catalog. Links already sent keep what they carry.
+- **R28 (B44).** Drop Notes from the printed catalog, keep them on the spec sheet, and say so in the Notes hint (`index.html:138`). The parts hint adds a licence fee
+  and a monthly fee divided by the pieces you expect to sell. Text only.
+- **R29 (B45).** About 25 lines: walk the file's blocks, take the printer and print metadata blocks (types 3 and 4), stop at the first G-code block (type 1), turn
+  `key=value` into the comment form and hand it to `parseGcode`. Check each size against the file length and show the way round when a file is damaged.
+  [Layout](https://github.com/prusa3d/libbgcode/blob/main/doc/specifications.md). Only tested on a file built from that page, so try a real one before release.
+  [PrusaSlicer 3.0](https://github.com/prusa3d/PrusaSlicer/issues/16285) may reduce the need.
+- **R30 (B46).** Catch a typed comma (`beforeinput`) on number fields and show "Use a point for decimals". Never turn `1,000` into 1.
+  [Why number fields do this](https://technology.blog.gov.uk/2020/02/24/why-the-gov-uk-design-system-team-changed-the-input-type-for-numbers/).
+- **R31 (B47).** Hide the file input visually instead of with `display: none` (`index.html:100-108`), give it a visible focus style, and put a `for` on each of the 13
+  unnamed labels. Dropping and clicking work as before.
+- **R32 (B48).** A title with "3D print price calculator" and "Print Pricer", a one-sentence description, the canonical link `https://www.metacrystal.com/printpricer/`,
+  and Open Graph title, description and URL. No FAQ markup and no invented ratings.
+- **R33 (B49).** `parse3mf` returns `plates[]`. Add up the ticked plates, all ticked at first, merge rows by material and colour, and show a line such as "2 plates
+  added: 1 · 51.6 g · 2h 56m, 2 · 39.5 g · 1h 34m". Never use the slicer's own total. The 500 h and 10 kg checks (`js/parser.js:159`) run per plate, and quantity then
+  means sets. Also change `index.html:922`, `tests/parser.test.js:143` and the README row.
+- **R34 (B50).** "On the scale" and "Empty spool" in the spool form fill Remaining. Each change adds a line to `refillHistory`, and so does each deduction. Keep the
+  last 200 lines (the rules allow 1000). No built-in list of empty weights. "n refills" becomes "History" (`js/spools.js:411`), and the "Spool weight" label (`:369`)
+  needs a clearer name.
 
-Instant-quote platforms
+What would bring back the weakened rows:
+- **R35:** a current seller who asks, and a check of what an invoice must show in Nick's country.
+- **R36:** a print seller who lost money on an old saved price.
+- **R37:** someone who wants the deposit calculated, not only written in the terms.
 
-90. DigiFabster pricing - http://digifabster.com/pricing/ - accessed 2026-11-08
-91. DigiFabster home - https://digifabster.com/ - accessed 2026-11-08
-92. DigiFabster, Software Advice - https://www.softwareadvice.com/manufacturing/digifabsterquickquote-profile - accessed 2026-11-08
-93. DigiFabster reviews, G2 - https://g2.com/products/digifabster/reviews - accessed 2026-11-08
-94. AMFG pricing - https://amfg.ai/pricing/ - accessed 2026-11-08
-95. 3YOURMIND, Softwarefinder - https://softwarefinder.com/manufacturing-software/3yourmind - accessed 2026-11-08
-96. 3YOURMIND, Capterra UK - https://www.capterra.co.uk/software/179812/3yourmind - accessed 2026-11-08
-97. Fabbaloo, 3YOURMIND meta-service (2016) - https://www.fabbaloo.com/2016/09/3yourminds-powerful-3d-printing-meta-service - accessed 2026-11-08
-98. Authentise pricing - https://www.authentise.com/company-about-us/pricing - accessed 2026-11-08
-99. Authentise Flows pricing, G2 - https://www.g2.com/products/authentise-flows/pricing - accessed 2026-11-08
-100. Castor pricing, G2 - https://www.g2.com/products/castor/pricing - accessed 2026-11-08
-101. Siemens Castor Enterprise - https://www.siemens.com/de-de/products/castor-enterprise/ - accessed 2026-11-08
-102. 3DPrint.com, Evonik additive pricing analysis software - https://3dprint.com/263876/evonik-announces-additive-pricing-analysis-software/ - accessed 2026-11-08
-103. Craftcloud about - https://craftcloud3d.com/about - accessed 2026-11-08
-104. Craftcloud blog, pricing factors - https://blog.craftcloud3d.com/?p=179 - accessed 2026-11-08
-105. All3DP, real 3D printing service costs - https://all3dp.com/1/uncover-real-3d-printing-service-costs/ - accessed 2026-11-08
-106. Treatstock home - https://www.treatstock.com/ - accessed 2026-11-08
-107. Treatstock help, how models are priced - https://treatstock.com/help/article/36-mo-xing-ying-gai-zen-yang-ding-jia - accessed 2026-11-08
-108. Xometry, how it works - https://www.xometry.com/how-xometry-works/ - accessed 2026-11-08
-109. Xometry Europe, instant quoting engine - https://xometry.eu/en/instant-quoting-engine/ - accessed 2026-11-08
-110. MachineMFG, understanding Xometry's pricing - https://shop.machinemfg.com/understanding-xometrys-pricing-key-factors-and-tools/ - accessed 2026-11-08
-111. Hubs instant quotes - https://www.hubs.com/instant-quotes/ - accessed 2026-11-08
-112. Hubs blog, new quote builder - https://hubs.com/blog/new-quote-builder - accessed 2026-11-08
-113. Hubs help, understanding DFM feedback - https://www.hubs.com/help-center/understanding-our-dfm-feedback/ - accessed 2026-11-08
-114. JLC3DP professional 3D printing - https://jlc3dp.com/events/professional-3d-printing - accessed 2026-11-08
-115. JLC3DP blog, estimate 3D printing cost - https://jlc3dp.com/blog/estimate-3d-printing-cost - accessed 2026-11-08
-116. JLC3DP news, materials and finishing pricing update July 2026 - https://jlc3dp.com/news/materials-finishing-pricing-update-july2026 - accessed 2026-11-08
-117. Shapeways blog, changes to Shapeways pricing - https://www.shapeways.com/blog/letter-from-the-ceo-changes-to-shapeways-pricing - accessed 2026-11-08
-118. Fabbaloo, Shapeways tackles the price challenge (2018) - https://www.fabbaloo.com/2018/10/shapeways-tackles-the-price-challenge - accessed 2026-11-08
-119. Shapeways forum, correction for pricing FAQ - https://www.shapeways.com/forum/t/correction-for-pricing-faq.1668/ - accessed 2026-11-08
-120. Fabbaloo, PCBWay online 3D printing workflow - https://www.fabbaloo.com/news/a-closer-look-at-pcbways-online-3d-printing-workflow - accessed 2026-11-08
-121. Unionfab, JLC vs PCBWay vs RapidDirect vs Unionfab - https://www.unionfab.com/blog/2026/03/jlc-vs-pcbway-vs-rapiddirect-vs-unionfab - accessed 2026-11-08
-122. Fabbaloo, MakerOS (2017) - https://www.fabbaloo.com/?p=37136 - accessed 2026-11-08
+Left out for lack of evidence: reserving grams for accepted quotes, a tax-on-shipping switch, job description text on the quote, design time at its own rate, finished
+stock, profit by product, and "this load makes N pieces".
 
-Filament inventory
+Already built from the last report: R1 B4, R2 B7, R3 B2 and B10, R4 B5, R5 B9 (half), R6 B8, R7 B11, R8 B12, R9 B15, R10 B14, R11 B13, R12 B24, R13 B18, R14 B21, R15
+B22, R16 B19, R17 B20, R18 B33.
 
-123. Spoolman, GitHub - https://github.com/Donkie/Spoolman - accessed 2026-11-08
-124. Spoolman wiki - https://github.com/Donkie/Spoolman/wiki - accessed 2026-11-08
-125. dev.to, Spoolman filament reel management - https://dev.to/disane/spoolman-your-filament-reel-management-37ha - accessed 2026-11-08
-126. Voron forum, Spoolman error - https://forum.vorondesign.com/threads/spoolman-error.1659 - accessed 2026-11-08
-127. Self Host Yourself, Spoolman - https://www.selfhostyourself.com/services/spoolman - accessed 2026-11-08
-128. SimplyPrint Filament Manager plan - https://simplyprint.io/pricing/filament-manager.md - accessed 2026-11-08
-129. SimplyPrint free plan - https://simplyprint.io/pricing/free.md - accessed 2026-11-08
-130. SimplyPrint, Bambu Lab NFC and AMS - https://simplyprint.io/features/filament-management/nfc/bambu-lab - accessed 2026-11-08
-131. SimplyPrint help, OpenSpool NFC standard - https://help.simplyprint.io/en/article/openspool-nfc-standard-in-simplyprint-14b7ljb/ - accessed 2026-11-08
-132. SimplyPrint blog, new plans and AutoPrint on Pro - https://simplyprint.io/blog/new-plans-autoprint-on-pro-plan/ - accessed 2026-11-08
-133. SimplyPrint help, export spools from SpoolManager - https://simplyprint.featurebase.app/help/articles/1xovx4v-how-to-export-your-filament-spools-from-spoolmanager-octoprint-and - accessed 2026-11-08
-134. OctoPrint SpoolManager plugin - https://plugins.octoprint.org/plugins/SpoolManager - accessed 2026-11-08
-135. OctoPrint community, Filament Manager vs Filament Manager - https://community.octoprint.org/t/filament-manager-vs-filament-manager/40196 - accessed 2026-11-08
-136. OctoPrint community, Filament Manager / Spool Manager - https://community.octoprint.org/t/filament-manager-spool-manager/26783 - accessed 2026-11-08
-137. 3DPrinterly, best OctoPrint plugins - https://3dprinterly.com/12-best-octoprint-plugins-you-can-download/ - accessed 2026-11-08
-138. OctoPrint Spoolman plugin - https://plugins.octoprint.org/plugins/Spoolman/ - accessed 2026-11-08
-139. OctoPrint Filament Manager plugin - https://plugins.octoprint.org/plugins/filamentmanager/ - accessed 2026-11-08
-140. Bambu Lab forum, AMS remaining filament - https://forum.bambulab.com/t/is-the-ams-supposed-to-show-how-much-filament-it-thinks-is-left/191458 - accessed 2026-11-08
-141. Bambu Lab forum, filament manager not updating AMS 2 Pro - https://forum.bambulab.com/t/filament-manager-recognising-but-not-updating-ams2-pro/255257 - accessed 2026-11-08
-142. Bambu Lab forum, AMS estimate for non-Bambu filaments - https://forum.bambulab.com/t/ams-estimate-remaining-filament-for-non-bambu-filaments/2404 - accessed 2026-11-08
-143. Bambu Lab wiki, AMS firmware release history - https://wiki.bambulab.com/en/ams/manual/ams-firmware-release-history - accessed 2026-11-08
-144. Bambu Lab forum, custom NFC tags - https://forum.bambulab.com/t/custom-nfc-tags/862 - accessed 2026-11-08
-145. OpenSpool, GitHub - https://github.com/RobThree/OpenSpool - accessed 2026-11-08
-146. Hackster, OpenSpool - https://www.hackster.io/news/openspool-makes-proprietary-filament-a-thing-of-the-past-20cf8e85cef0 - accessed 2026-11-08
-147. MakerWorld, OpenSpool model listing - https://makerworld.com/models/944499 - accessed 2026-11-08
-148. Filamio, AlternativeTo - https://alternativeto.net/software/filamio/ - accessed 2026-11-08
-149. Filamio, Capterra Australia - https://www.capterra.com.au/software/1238582/filamio - accessed 2026-11-08
-150. 3D Print Filament Tracker, App Store - https://apps.apple.com/us/app/-/id6749328248 - accessed 2026-11-08
-151. FilaMan, App Store - https://apps.apple.com/app/id6760033846 - accessed 2026-11-08
-152. FilaTrack, AlternativeTo - https://alternativeto.net/software/filatrack - accessed 2026-11-08
+## Do not build
+
+**Never (checked)**
+- Printer control, monitoring or queues. It needs devices and a server, and farms are sent to Printago, 3DPrinterOS and AutoFarm3D
+  ([23 people, 7 to 30 or more printers](https://forum.bambulab.com/t/10484)).
+- A bundled filament database. The [open one](https://github.com/Donkie/SpoolmanDB) has 10,502 entries and no prices; the
+  [other](https://github.com/OpenFilamentCollective/open-filament-database) is kept by SimplyPrint, a rival.
+- A live Spoolman link. It has no login and needs CORS set by hand. The best case for it is [117 thumbs-up](https://github.com/OrcaSlicer/OrcaSlicer/issues/2955) in
+  OrcaSlicer. The file route is R26.
+- An empty-spool weight that fills itself in. 13 of 79 makers list weights 50 g or more apart (eSun 153 to 240 g; check.md D2).
+- A wrong-material warning per printer. It needs a stored field for a check the slicer has already made (check.md D3).
+- Price advice of the "sell it for $X" kind. 4 or 5 of 17 people compare prices by hand; nobody asks a tool ([thread](https://forum.bambulab.com/t/256018)).
+- A marketplace link or order CSV that creates quotes or takes off stock. There is no order id or SKU here and saving a quote already deducts (`js/archive.js:556-594`),
+  so grams could go twice. Etsy's file also runs [two weeks late](https://craftybase.com/blog/etsy-order-csv-delays) since 2025-07-14, says a vendor. No print seller
+  found asking.
+- CRM and MRP (check.md D7). A payment ledger and job stages too, on the notes' word: the check did not open those sources again. [FoxTrack](https://foxtrack.studio/) covers
+  them.
+
+**Not now (checked, so no R id)**
+- Closest-colour match: needs a colour database first. The one request seen is a colour filter inside Spoolman (#739, +8, closed; check.md D2).
+- Printed or QR spool labels: 9 of 57 low Spoolstock reviews complain about scanning, and [Bambuddy users](https://github.com/maziggy/bambuddy/issues/1497) want labels
+  to load a printer. Back when a seller asks.
+- A general wrong-material warning: in four Bambu threads (19 people at most, check.md D3) they want the slicer or printer to warn, and both now do in part.
+
+**Not checked (on the notes' word; check.md D5 and D8 to D15)**
+- Customer upload portal, instant quote and checkout, online approval, card deposits, automatic follow-up mail. All need a server or payments (`gap-custom-adjacent`
+  F16).
+- Resin mode, slicing in the browser, `.gx`, heatshrink and MeatPack decoders, nesting plates ([format list](https://github.com/Parallel-7/slicer-meta)).
+- A phone or desktop app, full translation, an offline layer, a PDF library, timers, a guided tutorial. [One person](https://forum.bambulab.com/t/259805) wants offline.
+- Subscription, caps, ads, affiliate links, paywall, forced account. See theme 1.
+- Licence database, tracker or compliance checker, safety wizard. A [kept directory](https://sellthatprint.com/) exists;
+  [Etsy's rule](https://web.archive.org/web/20261204165420/https://www.etsy.com/legal/creativity/) is worth knowing.
+- Live exchange rates or fees, fee tables per category, VAT on fees, a tax engine. Rates move about once a year and the Custom row takes any
+  ([Etsy](https://help.etsy.com/hc/en-us/articles/115015628847)).
+- Showing failure, markup or a setup fee to the customer; minimums per plate, part or tier; an automatic failure rate; a quiet change of the failure formula (it moves
+  the price by 0.25% at 5% failures and 1.4% at 12%). A surcharge per copy made one seller look dear
+  ([2017](https://hubs.com/talk/t/pricing-of-orders-with-multiple-copies/9666)).
+- A makerspace mode. 31 of 34 published price lists charge per gram and 4 charge for any time ([example](https://chpl.org/services/makerspace/3d-printers/)), and no
+  such site was found picking an outside calculator.
+- FAQ or app markup, invented ratings, counting on Show HN or Product Hunt. Google
+  [ended FAQ results](https://developers.google.com/search/docs/appearance/structured-data/faqpage) on 2026-05-07, and an app result
+  [needs a rating](https://developers.google.com/search/docs/appearance/structured-data/software-app).
+
+## Pricing and positioning
+
+What others charge (December 2026):
+
+| How | Examples |
+|---|---|
+| Once | Etsy sheets $2 to $49 (median about $8), 3D Print Calc $19, PrintFarm Pricer $24, PrintMate $29.99, SpoolPilot $349 |
+| Monthly | FoxTrack $12 and $39, [LayerMath](https://layermath.com/pricing) £9, [MakerQuote](https://makerquote.digico.com.mt/pricing) €7.99, [SimplyPrint](https://simplyprint.io/pricing) $5.99 to $299, [Stocksmith](https://stocksmith.io/pricing/) from $20, SpoolPilot $17.99 |
+
+- **What people pay for.** People who stay with a paid trade app name years of records, saved time and documents that look professional (26 voices). Four began to pay
+  at a cap or after learning the free version. No voice paid for a cost formula alone. `deep-pay-leave`
+- **Why a subscription or a cap would hurt here.** Price is the top reason people leave neighbouring apps (theme 1), at least six rivals are free, and a spreadsheet
+  does the sum. No maker of a standalone price calculator was found to publish usage or revenue (`makers` F2).
+- **What a donation link brings.** Little. A free pixel-art site, much larger than this app, raised about $532 in a two-week appeal and about $1,500 in all, 10% of its
+  goal ([2024-12](https://lospec.com/articles/lospec-fundraiser-results-and-future-development)). No figure for a print calculator was found.
+- **What the page should say.** Lead with "3D print price calculator" in the title. Speak to people leaving a spreadsheet or a subscription tracker. Rivals all say
+  free, no account and files stay here, so say it, but put group sharing by code and the customer link first.
+- **Where people look.** Search first: 25 completions for "3d print cost calculator" against 2 for "gcode cost calculator"
+  ([source](https://suggestqueries.google.com/complete/search)). Then [YouTube](https://www.youtube.com/results?search_query=how+to+price+3d+prints) (one video has 2
+  million views), Bambu and Prusa threads, and Etsy templates.
+
+For Nick, outside the repo, strongest evidence first:
+1. Add `/printpricer/` to the parent site's [sitemap](https://metacrystal.com/sitemap.xml). It lists six pages and not this one. The home page has no link either; the
+   [projects page](https://metacrystal.com/projects/) has.
+2. Watch the queries in Google Search Console.
+3. Answer pricing threads and say who made the tool. [3DWithUs](https://3dwithus.com/forum/topic/21-self-promo-external-links) and
+   [Prusa](https://community.prusa3d.com/faq/) allow that. Expect little: in one thread such posts got at most
+   [1 like and 3 link clicks](https://forum.bambulab.com/t/260689), in another [92 views and 6 likes](https://forum.bambulab.com/t/263921) (2026-12-06).
+4. Listings are weak: [AlternativeTo](https://alternativeto.net/faq/) declines simple online tools, and
+   [awesome-3d-printing](https://github.com/ad-si/awesome-3d-printing) wants four months plus 100 stars or press. A visit counter without cookies
+   ([GoatCounter](https://www.goatcounter.com/)) is Nick's choice.
+
+## Open questions
+
+The six questions from `docs/research/brief.md`:
+1. **What do small sellers still do by hand after the quote?** A list of orders with status, date and paid; the grams left; a floor for small orders. First make the
+   quote right (R19 to R24), then R25 and R39. Medium.
+2. **Who is worst served?** The maker of one-off custom orders, on two or three threads. Hobby sellers have many calculators and farms have free farm tools. That maker
+   needs R22, R24, R27 and R39. Low to medium.
+3. **Why do people leave, and what do they pay for?** They leave over price, ads, being locked out, or because a spreadsheet does it. They pay for records and
+   documents. Medium for neighbouring apps; no first-person account for a print calculator (`dead` F15).
+4. **What can a local-first app fix for stock and small-farm users?** A remaining weight they can trust, a history, and lists that move in and out: R25, R26, R34, R42.
+   Medium to high.
+5. **Do the last run's "do not build" calls hold?** Yes for an Etsy CSV. QR labels and a general material warning are "not now". Resin was not checked. Multi-plate 3MF
+   changed to build (R33); `brief.md` lists it as declined, but `previous-report.md` has no line on it.
+6. **What is the position, and is there revenue?** Free, no account and local-first is usual now; the whole set, group sharing and the customer link are rarer. Fairly
+   sure. Revenue: a donation link at most. Not very sure.
+
+### Decisions for Nick
+
+1. **Two new optional stored fields?** `settings.minimumOrder` (R22: the least you charge for the goods, before shipping and tax; blank is off) and
+   `product.unitLaborMinutes` (R24: minutes of handwork on each piece; blank is 0). Each joins its `keys().hasOnly` list in `firestore.rules` with a `strOrNum` line.
+   One rules-only change, deployed once by hand before any client writes them; old documents stay valid. Recommended: yes to both.
+2. **Should a typed target price reach the quote?** Today $12 typed is still quoted as $7.23 (check.md A8). The field was built only to compare, so this is a choice,
+   not a fault. R23 will show what the typed price earns either way.
+3. **Check the rest?** About three more Opus workers would cover R38 to R45 and the unchecked "do not build" lines. Suggestion: only when one of them is next in line to
+   be built.
+
+## Gaps and limits
+
+- **Would not open.** Reddit by every route, the largest hole: its pricing threads were seen only as quoted elsewhere. Etsy community replies (login), listings and
+  legal pages (two read through the Wayback Machine). Capterra, Software Advice, all3dp and Yelp. SimplyPrint's suggestions board. App Store feeds after the first page.
+  Several trade forums, Product Hunt and Indie Hackers.
+- **Not tried or not found.** G2, Facebook groups, TikTok, templates for Trello, Airtable and Notion, and a direct word from a librarian or lab manager.
+- **Not known.** Which slicers buyers of this app use, how many use a phone, how many price by markup or by margin, and what search traffic the live page gets. No test
+  in Firefox or Safari was run.
+- **Leans on very little.** R24 (two people), R23 (three), R33 (one real two-plate file), R29 (a file built from the published layout), R25 and R28 (nobody asks), R20
+  and R30 to R32 (fault only).
+- **Dates.** Fee rates were read in December 2026 and only US fees were checked. Failure rates that posters quote are guesses.
+- **Links left out.** The five Hubs invoice threads and the four wrong-material threads have no full URL in the notes; check.md D7 and D3 describe them.
