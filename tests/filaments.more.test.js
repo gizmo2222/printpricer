@@ -45,6 +45,26 @@ function wireContainer() {
   };
 }
 
+// A row on the page as the in-place update sees it: its parts, kept by the selector asked for.
+function liveRow() {
+  const parts = {};
+  const on = new Set();
+  const row = {
+    parts,
+    classList: {
+      add: c => on.add(c), remove: c => on.delete(c), contains: c => on.has(c),
+      toggle: (c, yes) => (yes ? on.add(c) : on.delete(c)),
+    },
+    querySelector: sel => (parts[sel] ??= {
+      innerHTML: '', value: '', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; },
+    }),
+  };
+  return row;
+}
+const typed = (ctl, value, rowEl) => ({
+  target: { dataset: ctl.dataset, value, closest: s => (s === '.filament-row' ? rowEl : null) },
+});
+
 function seedSpools(list = SPOOLS) { localStorage.setItem(SPOOLS_KEY, JSON.stringify(list)); }
 const rows = () => made.filter(e => e.className === 'filament-row');
 const row = (n = 0) => rows()[n];
@@ -199,15 +219,12 @@ describe('name input handler', () => {
   it('matches case-insensitively, copies cost and updates the cost input in place', () => {
     seedSpools();
     renderFilaments();
-    const cost = { value: '' };
-    const rowEl = { querySelector: sel => (sel === '[data-k="costPerKg"]' ? cost : null) };
+    const live = liveRow();
     const name = wired.inputs[0];
-    name.handlers.input({
-      target: { dataset: name.dataset, value: ' red pla ', closest: s => (s === '.filament-row' ? rowEl : null) },
-    });
+    name.handlers.input(typed(name, ' red pla ', live));
     assert.equal(filaments[0].spoolId, 's1');
     assert.equal(filaments[0].costPerKg, '22.5');
-    assert.equal(cost.value, '22.5');
+    assert.equal(live.parts['[data-k="costPerKg"]'].value, '22.5');
   });
 
   it('grams input only writes the model and leaves spoolId alone', () => {
@@ -220,16 +237,75 @@ describe('name input handler', () => {
     assert.equal(filaments[0].spoolId, 's1');
   });
 
-  it('change on an unmatched name only re-renders and keeps the row data', () => {
+  it('change on an unmatched name keeps the row data', () => {
     seedSpools();
     filaments[0] = { name: 'x', grams: '5', costPerKg: '7', spoolId: null };
     renderFilaments();
-    const before = rows().length;
     const name = wired.inputs[0];
     name.handlers.change({ target: { dataset: name.dataset, value: 'nothing' } });
-    assert.ok(rows().length > before, 're-rendered');
+    assert.equal(filaments[0].name, 'nothing');
     assert.equal(filaments[0].costPerKg, '7');
     assert.equal(filaments[0].spoolId, null);
+  });
+
+  // A rebuild took the focus from the next field and swallowed the click that left this one.
+  it('typing a name and leaving its field never rebuild the rows', () => {
+    seedSpools();
+    filaments.push({ name: 'B', grams: '2', costPerKg: '2', spoolId: null });
+    renderFilaments();
+    const before = rows().length;
+    const name = wired.inputs[0];
+    for (const value of ['gre', 'grey', 'Red PLA']) {
+      name.handlers.input(typed(name, value, liveRow()));
+      name.handlers.change(typed(name, value, liveRow()));
+    }
+    assert.equal(rows().length, before);
+    assert.equal(wired.inputs[0], name, 'the same field is still there');
+    assert.equal(filaments[0].name, 'Red PLA');
+    assert.equal(filaments[0].spoolId, 's1');
+  });
+
+  for (const event of ['input', 'change']) {
+    it(`${event}: the swatch, link tag, cost and x label follow the name where they stand`, () => {
+      seedSpools();
+      renderFilaments();
+      const name = wired.inputs[0];
+      const live = liveRow();
+      name.handlers[event](typed(name, 'edge <b>', live));
+      assert.match(live.parts['.filament-chip'].innerHTML, /class="filament-swatch" style="background:#00f"/);
+      assert.match(live.parts['.filament-tags'].innerHTML, /spool-link-tag">linked: Edge &lt;b&gt;</);
+      assert.equal(live.parts['[data-k="costPerKg"]'].value, '18');
+      assert.equal(live.parts['[data-remove]'].attrs['aria-label'], 'Remove filament 1 (edge <b>)');
+
+      name.handlers[event](typed(name, 'edge', live));
+      assert.equal(live.parts['.filament-chip'].innerHTML, '');
+      assert.equal(live.parts['.filament-tags'].innerHTML, '');
+      assert.equal(live.parts['[data-k="costPerKg"]'].value, '18', 'the cost stays when the link goes');
+      assert.equal(live.parts['[data-remove]'].attrs['aria-label'], 'Remove filament 1 (edge)');
+    });
+  }
+
+  it('a name that links or unlinks a spool rechecks the shortage of every row', () => {
+    seedSpools(); // Nearly Empty has 20 g left
+    filaments[0] = { name: '', grams: '15', costPerKg: '', spoolId: null };
+    filaments.push({ name: 'Nearly Empty', grams: '15', costPerKg: '30', spoolId: 's2' });
+    renderFilaments();
+    const live = [liveRow(), liveRow()];
+    const tags = live.map((r, i) => ({ dataset: { shortI: String(i) }, textContent: '', closest: () => r }));
+    const plain = el('filaments').querySelectorAll;
+    el('filaments').querySelectorAll = sel => (sel === '[data-short-i]'
+      ? tags.filter((_, i) => filaments[i].spoolId) // an unlinked row has no such tag
+      : plain(sel));
+    const name = wired.inputs[0];
+    name.handlers.input(typed(name, 'Nearly Empty', live[0]));
+    assert.match(tags[0].textContent, /Only 20 g left/);
+    assert.match(tags[1].textContent, /Only 20 g left/, '15 g + 15 g is more than 20 g');
+    assert.ok(live[0].classList.contains('is-short') && live[1].classList.contains('is-short'));
+
+    name.handlers.input(typed(name, 'Nearly', live[0]));
+    assert.equal(tags[1].textContent, '');
+    assert.ok(!live[0].classList.contains('is-short'), 'the unlinked row loses its mark');
+    assert.ok(!live[1].classList.contains('is-short'));
   });
 
   it('only name inputs get a change handler', () => {
@@ -255,6 +331,15 @@ describe('openSpoolPicker via the PICK button', () => {
     assert.equal(b.kids['.picker-meta'].textContent, 'PETG · 20g left · low');
     assert.equal(c.kids['.picker-meta'].textContent, 'Other · 50g left');
     assert.ok(el('picker-overlay').classList.contains('show'));
+  });
+
+  it('fills the row of the clicked button, whatever inside it was hit', () => {
+    seedSpools();
+    filaments.push({ name: '', grams: '', costPerKg: '', spoolId: null });
+    renderFilaments();
+    wired.picks[1].handlers.click({ target: { dataset: {} } });
+    pickerEls[0].clickHandlers[0]();
+    assert.deepEqual(filaments.map(f => f.spoolId), [null, 's1']);
   });
 
   it('shows the empty message when there are no spools', () => {
@@ -284,6 +369,19 @@ describe('openSpoolPicker via the PICK button', () => {
 describe('removeFilamentWithUndo via the x button', () => {
   const undoBtn = () => made.filter(e => e.tag === 'button' && e.textContent === 'Undo').at(-1);
   const toastText = () => made.filter(e => e.tag === 'span').at(-1).textContent;
+
+  // With the mouse the event's target is the glyph inside the button, which has no data-remove.
+  it('a click on the glyph inside the x removes that row and offers Undo', () => {
+    filaments[0] = { name: 'A', grams: '1', costPerKg: '1', spoolId: null };
+    filaments.push({ name: 'B', grams: '2', costPerKg: '2', spoolId: null });
+    filaments.push({ name: 'C', grams: '3', costPerKg: '3', spoolId: null });
+    renderFilaments();
+    wired.removes[1].handlers.click({ target: { dataset: {} } });
+    assert.deepEqual(filaments.map(f => f.name), ['A', 'C']);
+    assert.equal(toastText(), 'Removed filament row: B');
+    undoBtn().clickHandlers[0]({ stopPropagation() {} });
+    assert.deepEqual(filaments.map(f => f.name), ['A', 'B', 'C']);
+  });
 
   it('removes the clicked row and toasts its name', () => {
     filaments[0] = { name: 'A', grams: '1', costPerKg: '1', spoolId: null };
@@ -367,7 +465,7 @@ describe('mutation-pass additions', () => {
     assert.match(html, />&lt;u&gt;M&lt;\/u&gt; · /);
   });
 
-  it('change on a matched name links the spool, copies the name and cost before re-render', () => {
+  it('change on a matched name links the spool and copies the name and cost', () => {
     seedSpools();
     filaments[0] = { name: 'red', grams: '5', costPerKg: '7', spoolId: null };
     renderFilaments();

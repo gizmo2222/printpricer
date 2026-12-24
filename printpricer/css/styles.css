@@ -462,6 +462,8 @@ body.first-load .pane.active .block:nth-child(4) { animation-delay: 0.22s; }
   border-bottom: none !important;
   flex: 1;
 }
+/* Places the script fills when a name links the row to a spool; no box of their own. */
+.filament-chip, .filament-tags { display: contents; }
 .filament-swatch {
   display: inline-block;
   width: 16px; height: 16px;

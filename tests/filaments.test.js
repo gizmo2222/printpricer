@@ -55,14 +55,14 @@ describe('filament name input', () => {
     assert.equal(renders, 1, 'input handler must not call renderFilaments');
   });
 
-  it('re-renders on change', () => {
+  it('links on change too, and does not re-render the rows', () => {
     saveSpools([{ id: 7, name: 'PLA', costPerKg: 22, remainingGrams: 500 }]);
     filaments.push(newFilament());
     renderFilaments();
     const name = inputs.find(i => i.dataset.k === 'name');
     name.handlers.change({ target: { dataset: name.dataset, value: 'PLA' } });
     assert.equal(filaments[0].spoolId, 7);
-    assert.equal(renders, 2);
+    assert.equal(renders, 1);
   });
 });
 
@@ -79,15 +79,14 @@ describe('removeFilamentWithUndo', () => {
     const only = { name: 'Red', grams: '10', costPerKg: '20', spoolId: null };
     filaments.push(only);
     renderFilaments();
-    const rm = { dataset: { remove: '0' } };
     // trigger removal through the remove-button handler
     const removeBtns = [];
     el('filaments').querySelectorAll = sel => {
-      if (sel === '[data-remove]') return [{ addEventListener: (ev, fn) => removeBtns.push(fn) }];
+      if (sel === '[data-remove]') return [{ dataset: { remove: '0' }, addEventListener: (ev, fn) => removeBtns.push(fn) }];
       return [];
     };
     renderFilaments();
-    removeBtns[0]({ target: rm });
+    removeBtns[0]({ target: { dataset: {} } });
     assert.equal(filaments.length, 1);
     const auto = filaments[0];
     assert.notEqual(auto, only);
