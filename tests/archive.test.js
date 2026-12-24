@@ -95,6 +95,51 @@ describe('stamp and archive', () => {
     });
   });
 
+  it('undo gives back what this stamp took and keeps a change made in between', async () => {
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([
+      { id: 's1', name: 'Shared', remainingGrams: 500 },
+      { id: 's2', name: 'Short', remainingGrams: 30 },
+    ]));
+    seedSheet({ spoolId: 's1' });
+    filaments.push({ name: 'PETG', grams: '80', costPerKg: '25', spoolId: 's2' });
+    setupStamp();
+    await clickHandlers.save();
+    assert.deepEqual(spools().map(s => s.remainingGrams), [400, 0]);
+    // Another print, stamped on a second device, takes 50 g of the same spool.
+    const cur = spools();
+    cur[0].remainingGrams = 350;
+    cur[0].refillHistory.push({ date: Date.now(), op: 'print', grams: -50, afterGrams: 350, entry: 9 });
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify(cur));
+    const { id } = history()[0];
+    undoHandlers[0]({ stopPropagation() {} });
+    assert.deepEqual(history(), []);
+    assert.deepEqual(spools().map(s => s.remainingGrams), [450, 30]);
+    // Its log goes on from the other print; the log of the untouched spool is as before.
+    assert.deepEqual(spools()[0].refillHistory.map(l => [l.op, l.grams, l.afterGrams, l.entry]),
+      [['print', -100, 400, id], ['print', -50, 350, 9], ['return', 100, 450, id]]);
+    assert.deepEqual(spools()[1].refillHistory, []);
+    assert.equal(lastToast().textContent, 'Stamp undone');
+  });
+
+  it('undo leaves a spool alone that was counted by hand since, and says so', async () => {
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([
+      { id: 's1', name: 'Weighed', remainingGrams: 500 },
+      { id: 's2', name: 'Empty', remainingGrams: 0 },
+    ]));
+    seedSheet({ spoolId: 's1' });
+    filaments.push({ name: 'PETG', grams: '80', costPerKg: '25', spoolId: 's2' });
+    setupStamp();
+    await clickHandlers.save();
+    const cur = spools();
+    cur[0].remainingGrams = 512;
+    cur[0].refillHistory.push({ date: Date.now() + 5, op: 'weigh', grams: 112, afterGrams: 512, tare: 200 });
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify(cur));
+    undoHandlers[0]({ stopPropagation() {} });
+    assert.deepEqual(history(), []);
+    assert.deepEqual(spools(), cur);
+    assert.equal(lastToast().textContent, 'Stamp undone. Counted by hand since, so left as is: Weighed');
+  });
+
   it('undo shows the old count at once when the Spools pane is open', async () => {
     localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 's1', name: 'PLA', spoolGrams: 1000, remainingGrams: 500 }]));
     seedSheet({ spoolId: 's1' });
@@ -120,6 +165,36 @@ describe('stamp and archive', () => {
     assert.match(lastToast().textContent, /storage is full/i);
     assert.ok(lastToast().classList.contains('error'));
     assert.equal(spools()[0].remainingGrams, 500);
+  });
+
+  // A browser with room for one of the two lists and not for the other.
+  const fullFor = key => (k, v) => { if (k === key) throw new Error('QuotaExceededError'); return origSetItem(k, v); };
+
+  it('a stamp whose spools do not fit is not archived either', async () => {
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 's1', name: 'PLA', remainingGrams: 500 }]));
+    localStorage.setItem(HISTORY_KEY, JSON.stringify([{ id: 1, name: 'Earlier' }]));
+    seedSheet({ spoolId: 's1' });
+    setupStamp();
+    localStorage.setItem = fullFor(SPOOLS_KEY);
+    await clickHandlers.save();
+    assert.deepEqual(history(), [{ id: 1, name: 'Earlier' }]);
+    assert.deepEqual(spools(), [{ id: 's1', name: 'PLA', remainingGrams: 500 }]);
+    assert.match(lastToast().textContent, /^Storage is full, so the quote was not saved\./);
+    assert.ok(lastToast().classList.contains('error'));
+    assert.deepEqual(undoHandlers, []);
+  });
+
+  it('an undo that does not fit leaves the stamp whole', async () => {
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 's1', name: 'PLA', remainingGrams: 500 }]));
+    seedSheet({ spoolId: 's1' });
+    setupStamp();
+    await clickHandlers.save();
+    const before = [history(), spools()];
+    localStorage.setItem = fullFor(SPOOLS_KEY);
+    undoHandlers[0]({ stopPropagation() {} });
+    assert.deepEqual([history(), spools()], before);
+    assert.match(lastToast().textContent, /^Browser storage is full, so the stamp was not undone\./);
+    assert.ok(lastToast().classList.contains('error'));
   });
 
   it('A3: refuses an oversized quote in cloud mode', async () => {

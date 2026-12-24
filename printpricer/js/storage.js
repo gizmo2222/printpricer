@@ -147,20 +147,45 @@ async function pushDiff(collectionName, before, after) {
   if (anyFailed) throw firstErr;
 }
 
-// Save a collection: localStorage write + diff push to Firestore.
+// Save a collection: localStorage write + diff push to Firestore. `save.write`
+// does the first half and returns the second.
 function makeCollectionSaver(key, collectionName, kind) {
-  return function save(after) {
+  const save = after => save.write(after)();
+  save.write = after => {
     const before = readJson(key, []);
     writeLocal(key, JSON.stringify(after));
-    if (!isInCloudMode() || state.isApplyingRemote) return;
-    pushInBackground(kind, pushDiff(collectionName, before, after));
+    return () => {
+      if (!isInCloudMode() || state.isApplyingRemote) return;
+      pushInBackground(kind, pushDiff(collectionName, before, after));
+    };
   };
+  return save;
 }
 
 export const saveSpools   = makeCollectionSaver(SPOOLS_KEY,   'spools',   'spools');
 export const saveHistory  = makeCollectionSaver(HISTORY_KEY,  'archive',  'history');
 export const savePrinters = makeCollectionSaver(PRINTERS_KEY, 'printers', 'printers');
 export const saveProducts = makeCollectionSaver(PRODUCTS_KEY, 'products', 'products');
+
+/**
+ * The archive and the spools as one change, for a stamp and its undo. When the
+ * browser has no room for one of them, both stay as they were, nothing is pushed,
+ * and this throws like the other savers.
+ */
+export function saveHistoryAndSpools(history, spools) {
+  const before = localStorage.getItem(HISTORY_KEY);
+  const pushHistory = saveHistory.write(history);
+  let pushSpools;
+  try {
+    pushSpools = saveSpools.write(spools);
+  } catch (err) {
+    if (before == null) localStorage.removeItem(HISTORY_KEY);
+    else localStorage.setItem(HISTORY_KEY, before);
+    throw err;
+  }
+  pushHistory();
+  pushSpools();
+}
 
 // Used by firebase.js to seed a freshly-created group with the user's
 // existing local data. Forces a full-collection write since the remote is

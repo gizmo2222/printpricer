@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { resetApp, enterCloudMode } from './helpers/reset.js';
 import { el } from './helpers/env.js';
 import { fb, loadFirebase } from '../printpricer/js/firebase.js';
-import { saveSpools } from '../printpricer/js/storage.js';
+import { saveSpools, saveHistoryAndSpools } from '../printpricer/js/storage.js';
+import { HISTORY_KEY, SPOOLS_KEY } from '../printpricer/js/state.js';
 
 // firebase.js loads the SDK lazily (B23); load it so `fb` is set.
 await loadFirebase();
@@ -24,6 +25,45 @@ describe('storage quota (S1)', () => {
     try {
       assert.throws(() => saveSpools([{ id: 1 }]), /Quota/);
     } finally { localStorage.setItem = orig; }
+    assert.match(el('toast').textContent, /storage is full/);
+  });
+});
+
+describe('saveHistoryAndSpools: both lists or neither', () => {
+  const stored = () => [localStorage.getItem(HISTORY_KEY), localStorage.getItem(SPOOLS_KEY)];
+  let pushed;
+  beforeEach(() => {
+    enterCloudMode();
+    pushed = [];
+    fb.setDoc = async ref => { pushed.push(ref); };
+    fb.deleteDoc = async ref => { pushed.push(`-${ref}`); };
+  });
+
+  it('writes both, then pushes what changed in each', async () => {
+    localStorage.setItem(HISTORY_KEY, '[{"id":1}]');
+    localStorage.setItem(SPOOLS_KEY, '[{"id":"s1","g":5},{"id":"s2","g":5}]');
+    saveHistoryAndSpools([{ id: 2 }], [{ id: 's1', g: 5 }, { id: 's2', g: 4 }]);
+    await tick();
+    assert.deepEqual(stored(), ['[{"id":2}]', '[{"id":"s1","g":5},{"id":"s2","g":4}]']);
+    assert.deepEqual(pushed, ['groups/g1/archive/2', '-groups/g1/archive/1', 'groups/g1/spools/s2']);
+  });
+
+  it('no room for one of them: both stay as they were and nothing is pushed', async () => {
+    const orig = localStorage.setItem;
+    for (const full of [SPOOLS_KEY, HISTORY_KEY]) {
+      for (const before of ['[{"id":1}]', null]) {
+        if (before) localStorage.setItem(HISTORY_KEY, before);
+        else localStorage.removeItem(HISTORY_KEY);
+        localStorage.setItem(SPOOLS_KEY, '[{"id":"s1"}]');
+        localStorage.setItem = (k, v) => { if (k === full) throw new Error('QuotaExceededError'); return orig(k, v); };
+        try {
+          assert.throws(() => saveHistoryAndSpools([{ id: 2 }], [{ id: 's2' }]), /Quota/);
+        } finally { localStorage.setItem = orig; }
+        assert.deepEqual(stored(), [before, '[{"id":"s1"}]']);
+      }
+    }
+    await tick();
+    assert.deepEqual(pushed, []);
     assert.match(el('toast').textContent, /storage is full/);
   });
 });

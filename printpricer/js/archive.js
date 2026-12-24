@@ -1,7 +1,7 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
 import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=80';
-import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=80';
+import { loadHistory, saveHistory, loadSpools, saveSpools, saveHistoryAndSpools, getActivePrinter } from './storage.js?v=80';
 import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol, logSpoolChange, SPOOL_LOG_MAX } from './utils.js?v=80';
 import { toast, toastWithUndo, switchToPane, openPrintSheet, activePane } from './ui.js?v=80';
 import { markOnboardingComplete } from './onboarding.js?v=80';
@@ -409,8 +409,8 @@ function deleteFromHistory(id) {
 }
 
 /**
- * B41: what deleting `entry` could give back, as [{ spool, grams }] with spools
- * from the list passed in. The rows say what the stamp really took (`taken`, for
+ * B41: what deleting `entry`, or undoing its stamp, could give back, as
+ * [{ spool, grams }] with spools from the list passed in. The rows say what the stamp really took (`taken`, for
  * the whole order). Entries from before B41 do not: for them it is grams ×
  * quantity, up to a full spool. A spool whose count was set by hand after the
  * stamp (refilled, weighed or typed, its log says so) is left out, because that
@@ -450,6 +450,17 @@ function gramsPhrase(parts, verb, prep) {
   return parts.map((p, i) => `${g(p.grams)} ${i ? '' : verb + ' '}${prep} ${p.spool.name}`).join(', ');
 }
 
+// Adds the parts from gramsToPutBack to the counts as they are now, with a line in
+// each log. An undo right after the stamp takes the line of the stamp out instead.
+function putGramsBack(entry, parts, isUndo = false) {
+  for (const { spool, grams } of parts) {
+    spool.remainingGrams = +(num(spool.remainingGrams) + grams).toFixed(2);
+    const last = spool.refillHistory?.at(-1);
+    if (isUndo && last?.op === 'print' && last.entry === entry.id) spool.refillHistory = spool.refillHistory.slice(0, -1);
+    else logSpoolChange(spool, { op: 'return', entry: entry.id, grams, afterGrams: spool.remainingGrams, note: String(entry.name ?? '').slice(0, 80) });
+  }
+}
+
 // Asks, never puts grams back on its own: a job that was printed really used them.
 function offerGramsBack(entry) {
   const taken = gramsToPutBack(entry, loadSpools());
@@ -458,11 +469,13 @@ function offerGramsBack(entry) {
     const spools = loadSpools();
     const back = gramsToPutBack(entry, spools);
     if (!back.length) { toast('Nothing put back: that spool was changed in the meantime'); return; }
-    back.forEach(({ spool, grams }) => {
-      spool.remainingGrams = +(num(spool.remainingGrams) + grams).toFixed(2);
-      logSpoolChange(spool, { op: 'return', entry: entry.id, grams, afterGrams: spool.remainingGrams, note: String(entry.name ?? '').slice(0, 80) });
-    });
-    saveSpools(spools);
+    putGramsBack(entry, back);
+    try {
+      saveSpools(spools);
+    } catch {
+      toast(`Browser storage is full, so nothing was put back. Remove photos or old archive entries, then correct the count by hand: ${back.map(p => gramsPhrase([p], 'more', 'on')).join(', ')}`, true);
+      return;
+    }
     renderFilaments();
     if (activePane() === 'spools') renderSpools();
     recalc();
@@ -574,9 +587,9 @@ async function stampAndArchive() {
 
     // What each linked spool loses, worked out before the entry is saved so its
     // rows can say it (B41): `taken` is what the whole order really took, and a
-    // short spool gives only what it has. `touched` keeps the before-values.
+    // short spool gives only what it has. `touched` keeps the before-values for the log.
     const spools = loadSpools();
-    const touched = []; // [{id, before}] for undo
+    const touched = []; // [{id, before}]
     let deductedTotal = 0;
     const newlyLow = [];
     const shortages = spoolShortfalls(spools); // before deducting; never blocks
@@ -668,35 +681,35 @@ async function stampAndArchive() {
 
     const h = loadHistory();
     h.unshift(entry);
+    // Only a quote that was saved takes the grams, and only one that took them is saved.
     try {
-      saveHistory(h);
+      if (deductedTotal > 0) saveHistoryAndSpools(h, spools);
+      else saveHistory(h);
     } catch (err) {
       toast('Storage is full, so the quote was not saved. Remove photos or old archive entries and try again.', true);
       return;
     }
+    if (deductedTotal > 0) renderFilaments();
 
-    // Only a quote that was saved takes the grams.
-    if (deductedTotal > 0) {
-      saveSpools(spools);
-      renderFilaments();
-    }
-
-    // Undo: removes the new archive entry and its log lines, and restores the counts.
+    // Undo: removes the new archive entry and gives back what it took, on top of the
+    // counts as they are by then. A spool counted by hand since keeps its count.
     const undo = () => {
-      saveHistory(loadHistory().filter(x => x.id !== entry.id));
       const cur = loadSpools();
-      touched.forEach(t => {
-        const s = cur.find(x => x.id === t.id);
-        if (!s) return;
-        s.remainingGrams = t.before;
-        s.refillHistory = (s.refillHistory || []).filter(r => !(r?.op === 'print' && r.entry === entry.id));
-      });
-      saveSpools(cur);
+      const back = gramsToPutBack(entry, cur);
+      const took = new Set(rows.filter(r => r.taken > 0).map(r => r.spoolId));
+      const kept = cur.filter(s => took.has(s.id) && !back.some(p => p.spool === s)).map(s => s.name);
+      putGramsBack(entry, back, true);
+      try {
+        saveHistoryAndSpools(loadHistory().filter(x => x.id !== entry.id), cur);
+      } catch {
+        toast('Browser storage is full, so the stamp was not undone. Remove photos or old archive entries, then delete this one in the archive.', true);
+        return;
+      }
       renderFilaments();
       if (activePane() === 'spools') renderSpools();
       recalc();
       logActivity(`undid archive of "${name}"`);
-      toast('Stamp undone');
+      toast('Stamp undone' + (kept.length ? `. Counted by hand since, so left as is: ${kept.join(', ')}` : ''));
     };
 
     // One undo toast; any low-stock warning rides along in its message.

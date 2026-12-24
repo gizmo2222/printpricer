@@ -514,6 +514,17 @@ describe('B41: deleting an entry offers its grams back', () => {
     assert.equal(toastEl().textContent, 'Nothing put back: that spool was changed in the meantime');
   });
 
+  it('a full browser puts nothing back, and says what to add by hand', () => {
+    seedStamped({ id: 's1', name: 'Black', remainingGrams: 700 }, { id: 's2', name: 'Red', remainingGrams: 50 });
+    del(job([row('s1', '100', 200), row('s2', '5', 10)]));
+    const { setItem } = localStorage;
+    localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    try { putBack(); } finally { localStorage.setItem = setItem; }
+    assert.deepEqual(left(), [700, 50]);
+    assert.equal(toastEl().textContent, 'Browser storage is full, so nothing was put back. Remove photos or old archive entries, then correct the count by hand: 200 g more on Black, 10 g more on Red');
+    assert.ok(toastEl().classList.contains('error'));
+  });
+
   it('offers nothing when no grams can go back', () => {
     seedStamped({ id: 's1', name: 'Black', remainingGrams: 700 });
     for (const rows of [[row(null, '100')], [row('gone', '100', 0)], [row('s1', '100', 0)], [row('s1', '0')], []]) {
