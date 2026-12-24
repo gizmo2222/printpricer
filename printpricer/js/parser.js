@@ -6,9 +6,9 @@
 // using either per-triangle paint_color/extruder/pindex attributes, or
 // part-level extruder mappings from model_settings.config.
 
-import { settings } from './state.js?v=64';
-import { getActivePrinter } from './storage.js?v=64';
-import { parseTimeStr, fmt, formatHours } from './utils.js?v=64';
+import { settings } from './state.js?v=65';
+import { getActivePrinter } from './storage.js?v=65';
+import { parseTimeStr, fmt, formatHours } from './utils.js?v=65';
 
 // ---------- regex literals (module-scope so they aren't re-compiled) ----------
 
@@ -116,8 +116,12 @@ export function parseGcode(text) {
 
   const fm = search.match(/;\s*(?:total\s+)?filament[\s_](?:used|weight)\s*\[g\]\s*=\s*([\d.,\s]+)/i)
           || search.match(/;\s*filament[\s_]weight\s*[:=]\s*([\d.,\s]+)/i);
+  const bambu = fm ? null : bambuWeights(search, text);
   if (fm) {
     weights = fm[1].split(',').map(s => parseFloat(s.trim()));
+  } else if (bambu) {
+    weights = bambu.weights;
+    types = bambu.types;
   } else {
     const cura = curaWeights(search);
     weights = cura.weights;
@@ -125,13 +129,36 @@ export function parseGcode(text) {
   }
 
   result.filaments = weights
-    .map((w, i) => ({ w, name: types[i] || types[0] || '' }))
+    .map((w, i) => ({ w, name: types[i] ?? types[0] ?? '' }))
     .filter(({ w }) => isFinite(w) && w > 0)
     .map(({ w, name }) => filamentRow(name, w));
 
   const slicer = slicerFigures(search);
   if (slicer) result.slicer = slicer;
   return result;
+}
+
+// Bambu Studio's raw G-code (and QIDI Studio 1.x) heads the file with
+// "; total filament weight [g] : 16.27,12.07": the used slots only, in slot
+// order, with their 1-based numbers in "; filament: 1,4". filament_type lists
+// every slot, so a weight's place in its list is not its slot. A name stays blank
+// when the lists do not line up. "total filament volume [cm^3]" holds mm³ and is
+// not read.
+const BAMBU_CONFIG = 1024 * 1024;
+
+function bambuWeights(search, text) {
+  const wm = search.match(/;\s*total\s+filament\s+weight\s*\[g\]\s*:\s*([\d., \t]+)/i);
+  if (!wm) return null;
+  const weights = wm[1].split(',').map(s => parseFloat(s.trim()));
+  // The settings follow the header and grow with every filament, so this line can
+  // sit past the 16KB head.
+  const typeLine = /;\s*filament_type\s*=\s*([^\r\n]+)/i;
+  const tm = search.match(typeLine) || lineWindow(text, 0, BAMBU_CONFIG).match(typeLine);
+  const slotTypes = tm ? tm[1].split(/[,;]/).map(s => s.trim()) : [];
+  const sm = search.match(/^;\s*filament\s*:\s*(\d[\d, \t]*)$/im);
+  const slots = sm ? sm[1].split(',').map(s => parseInt(s, 10)) : slotTypes.map((_, i) => i + 1);
+  const aligned = slots.length === weights.length;
+  return { weights, types: weights.map((_, i) => (aligned && slotTypes[slots[i] - 1]) || '') };
 }
 
 // ---------- B33 cross-checks ----------
@@ -141,7 +168,7 @@ function slicerFigures(search) {
   const out = {};
   const cost = search.match(/;\s*total\s+filament\s+cost\s*[:=]\s*([\d.]+)/i)
             || search.match(/;\s*filament\s+cost\s*[:=]\s*([\d.,\s]+)/i);
-  const mm = search.match(/;\s*total\s+filament\s+length\s*\[mm\]\s*[:=]\s*([\d.]+)/i)
+  const mm = search.match(/;\s*total\s+filament\s+length\s*\[mm\]\s*[:=]\s*([\d., \t]+)/i)
           || search.match(/;\s*filament[\s_]used\s*\[mm\]\s*[:=]\s*([\d.,\s]+)/i);
   const cm3 = search.match(/;\s*(?:total\s+)?filament[\s_]used\s*\[cm3\]\s*[:=]\s*([\d.,\s]+)/i);
   if (cost) out.cost = sumList(cost[1]);

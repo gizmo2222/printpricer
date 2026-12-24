@@ -1,21 +1,21 @@
 // Entry point: wire everything up after the DOM is ready.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=64';
-import { saveSettings, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=64';
-import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=64';
-import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=64';
-import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=64';
-import { renderSpools, initSpoolsUI } from './spools.js?v=64';
-import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=64';
-import { renderHistory, initArchive } from './archive.js?v=64';
-import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=64';
-import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=64';
-import { startAuthListener, logActivity } from './firebase.js?v=64';
-import { parseGcode, parse3mf, parseStl, parseWarnings } from './parser.js?v=64';
-import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol, num } from './utils.js?v=64';
-import { initOnboarding } from './onboarding.js?v=64';
-import { initHelp } from './help.js?v=64';
-import { initSharedQuote } from './share.js?v=64';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=65';
+import { saveSettings, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=65';
+import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=65';
+import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=65';
+import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=65';
+import { renderSpools, initSpoolsUI } from './spools.js?v=65';
+import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=65';
+import { renderHistory, initArchive } from './archive.js?v=65';
+import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=65';
+import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=65';
+import { startAuthListener, logActivity } from './firebase.js?v=65';
+import { parseGcode, parse3mf, parseStl, parseWarnings } from './parser.js?v=65';
+import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol, num } from './utils.js?v=65';
+import { initOnboarding } from './onboarding.js?v=65';
+import { initHelp } from './help.js?v=65';
+import { initSharedQuote } from './share.js?v=65';
 
 // ---- title-block date ----
 (function setDate() {
@@ -49,6 +49,13 @@ const fileInput = document.getElementById('file-input');
 // A newer file supersedes one still parsing; only the latest may write.
 let fileGen = 0;
 const MAX_FILE_BYTES = 200 * 1024 * 1024;
+
+// What the last file wrote on the sheet. A later file without a weight or a time
+// clears it, so one print's numbers never pass for the next one's. Values typed
+// since, or loaded from a product or an archived quote, stay.
+const fileGrams = new WeakMap(); // filament row → the grams its file gave it
+let fileTime = null;             // the two time fields as the file left them
+
 export async function handleFile(file) {
   if (!file) return;
   const gen = ++fileGen;
@@ -73,21 +80,44 @@ export async function handleFile(file) {
     }
     // A new file is a new estimate, not an edit of the loaded product.
     clearEditingMode();
+    const missing = [];
+    const timeH = document.getElementById('time-h');
+    const timeM = document.getElementById('time-m');
     if (parsed.hours > 0) {
       const { hrs, mins } = splitHours(parsed.hours);
-      document.getElementById('time-h').value = hrs;
-      document.getElementById('time-m').value = mins;
+      timeH.value = hrs;
+      timeM.value = mins;
+      fileTime = [timeH.value, timeM.value];
+    } else {
+      if (fileTime && timeH.value === fileTime[0] && timeM.value === fileTime[1]) {
+        timeH.value = '';
+        timeM.value = '';
+      }
+      fileTime = null;
+      const kept = num(timeH.value) > 0 || num(timeM.value) > 0;
+      missing.push(`No print time in this file. ${kept ? 'The time on the sheet is unchanged.' : 'Type the time.'}`);
     }
     if (parsed.filaments.length > 0) {
       filaments.length = 0;
-      parsed.filaments.forEach(f => filaments.push({ ...f }));
-      renderFilaments();
+      parsed.filaments.forEach(f => {
+        const row = { ...f };
+        fileGrams.set(row, row.grams);
+        filaments.push(row);
+      });
+    } else {
+      const typed = filaments.filter(f => !fileGrams.has(f) || fileGrams.get(f) !== f.grams);
+      filaments.length = 0;
+      filaments.push(...typed);
+      if (filaments.length === 0) resetFilaments();
+      const kept = filaments.some(f => num(f.grams) > 0);
+      missing.push(`No filament weight in this file. ${kept ? 'The grams on the sheet are unchanged.' : 'Type the grams.'}`);
     }
+    renderFilaments();
     document.getElementById('print-name').value = file.name.replace(/\.[^.]+$/, '');
     recalc();
     if (parsed.estimated) {
       const vol = parsed.meshVolumeCm3 ? ` · ${parsed.meshVolumeCm3.toFixed(1)} cm³` : '';
-      toast(`Estimated from geometry${vol} — review values`);
+      toast([`Estimated from geometry${vol} — review values`, ...missing].join('. '), missing.length > 0);
     } else {
       const parts = [];
       if (parsed.hours) parts.push(formatHours(parsed.hours));
@@ -95,8 +125,8 @@ export async function handleFile(file) {
       // B33: flag values that look wrong, and a filament cost far from the slicer's.
       const appFilamentCost = filaments.reduce((t, f) => t + num(f.grams) / 1000 * num(f.costPerKg), 0);
       const warn = parseWarnings(parsed, { appFilamentCost });
-      if (warn.length) toast(`Loaded · ${parts.join(' · ')}. Check: ${warn.join('; ')}`, true);
-      else toast(`Loaded · ${parts.join(' · ')}`);
+      const notes = warn.length ? [...missing, `Check: ${warn.join('; ')}`] : missing;
+      toast(`Loaded · ${parts.join(' · ')}${notes.length ? `. ${notes.join(' ')}` : ''}`, notes.length > 0);
     }
   } catch (err) {
     if (gen !== fileGen) return;

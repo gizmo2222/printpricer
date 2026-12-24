@@ -9,37 +9,36 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 
 ### Core: `printpricer/js/`
 
-**main.js** (597 lines) — entry point; imports every module, wires the Estimate sheet, initial render.
-B2 inserted the backup section at 156-212 (`refreshAfterRestore` 164, `restoreFromFile` 178, buttons 202);
-rows below 155 sit about 58 lines lower than listed.
+**main.js** (657 lines) — entry point; imports every module, wires the Estimate sheet, initial render.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 3-17 | imports | all `?v=64` |
-| 19-27 | title-block date | sets `#title-date` |
-| 28-36 | tabs | `initTabs`, `onPaneShow`, `hideStickyTotal` 30 |
-| 39-42 | `initPickerOverlay`, `migrateLegacySinglePrinter` | before printer UI |
-| 44-122 | file dropzone | `fileGen` 49, `MAX_FILE_BYTES` 50, window drop guard 115 |
-| 51-100 | `handleFile` | exported; parses gcode/3mf/stl, fills filaments and time |
-| 124-155 | defaults form | save-settings 125, reset-settings 147 |
-| 156-166 | time fields, notes, target price | write `addons`, recalc |
-| 168-356 | photos | `addons.photos` is source of truth |
-| 177-204 | `renderPhotos` | thumbnails plus add cell; `photo:render` listeners 209 |
-| 212-234 | Add details disclosure | `expandDetails` 220, `collapseDetails` 224, `maybeExpandDetails` 228 |
-| 237-243 | `movePhoto` | reorder |
-| 244-354 | photo click 244, keys 275, drag 300 | delegated on `#photo-row` |
-| 358-367 | add-ons inputs | labour, packaging, shipping |
-| 369-448 | BOM rows | `addons.bom` is source of truth; `bom:render` 445 |
-| 379-384 | `updateBomCollapseState` | collapses when empty |
-| 386-402 | `renderBomRows` | |
-| 404-426 | `wireBomEvents` | delegated input/remove |
-| 428-437 | `addBomRowAndFocus` | |
-| 450-459 | save-as-product, update-product, print-estimate buttons | |
-| 461-466 | marketplace dropdown | toggles `#marketplace-custom` |
-| 467-483 | auth UI, module inits, onboarding, help, `initSharedQuote` 543 | |
-| 483-518 | keyboard shortcuts | Ctrl+P print, Ctrl+Enter save quote, 1-6 tabs, Alt+Z undo |
-| 529-531 | `initAuthUI`, `updateAccountUI`, `renderGroupSection` | pill reads "Connecting…" until the SDK settles |
-| 581-597 | initial render, deferred `startAuthListener` 597 | `initStickyTotal` 590; B23: SDK loads after first paint (rAF, then timeout 0) |
+| 3-18 | imports | all `?v=65` |
+| 20-28 | title-block date | sets `#title-date` |
+| 29-37 | tabs | `initTabs`, `onPaneShow`, `hideStickyTotal` 31 |
+| 39-44 | `initPickerOverlay`, `migrateLegacySinglePrinter` | before printer UI |
+| 45-160 | file dropzone | `fileGen` 50, `MAX_FILE_BYTES` 51, `fileGrams` 56 and `fileTime` 57 (what the last file put on the sheet, B35) |
+| 59-135 | `handleFile` | exported; parses gcode/3mf/stl, fills filaments and time, says what the file did not hold |
+| 161-203 | defaults form | save-settings 164, reset-settings 195 |
+| 204-260 | backup and restore | `refreshAfterRestore` 212, `restoreFromFile` 226 |
+| 262-290 | time fields, rush, notes, target price | write `addons`, recalc |
+| 292-480 | photos | `addons.photos` is source of truth |
+| 301-334 | `renderPhotos` | thumbnails plus add cell; `photo:render` listeners 333 |
+| 336-360 | Add details disclosure | `expandDetails` 344, `collapseDetails` 348, `maybeExpandDetails` 352 |
+| 362-370 | `movePhoto` | reorder |
+| 371-480 | photo click 371, keys 402, drag 429 | delegated on `#photo-row` |
+| 481-491 | add-ons inputs | labour, packaging, shipping |
+| 492-572 | BOM rows | `addons.bom` is source of truth; `bom:render` 568 |
+| 502-507 | `updateBomCollapseState` | collapses when empty |
+| 509-525 | `renderBomRows` | |
+| 527-549 | `wireBomEvents` | delegated input/remove |
+| 551-560 | `addBomRowAndFocus` | |
+| 573-582 | save-as-product, update-product, print-estimate buttons | |
+| 584-589 | marketplace dropdown | toggles `#marketplace-custom` |
+| 590-606 | auth UI, module inits, onboarding, help, `initSharedQuote` 605 | |
+| 607-640 | keyboard shortcuts | Ctrl+P print, Ctrl+Enter save quote, 1-6 tabs, Alt+Z undo |
+| 591-593 | `initAuthUI`, `updateAccountUI`, `renderGroupSection` | pill reads "Connecting…" until the SDK settles |
+| 641-657 | initial render, deferred `startAuthListener` 657 | `initStickyTotal` 650; B23: SDK loads after first paint (rAF, then timeout 0) |
 
 **state.js** (158 lines) — keys, constants, defaults, presets, shared mutable state.
 
@@ -233,22 +232,24 @@ case builder `t()` 28, cases about 35-145, API call 146-171. **docs/RULES-REVIEW
 
 ### Parser
 
-**parser.js** (623 lines) — G-code, 3MF and STL to `{hours, filaments[]}`.
+**parser.js** (706 lines) — G-code, 3MF and STL to `{hours, filaments[]}`.
 
 | Lines | Symbol | Note |
 |---|---|---|
 | 17-38 | `RE_*`, size caps (`MAX_GCODE_BYTES`, `MAX_XML_BYTES`, `MAX_PLACEMENTS`) 29, `attrOf` 34 | non-backtracking attribute reads |
 | 41-65 | `metadataValue`, `filePaths` 54, `filamentRow` 55, `filamentLabel` 56, `readEntry` 58 | capped zip reads |
 | 69-86 | `GCODE_HEAD/TAIL`, `lineWindow` 74 | head 16 KB, tail 64 KB, plus 64 KB before a config marker |
-| 88-133 | `parseGcode` | |
-| 138-163 | `MATERIAL_DENSITY`, `curaWeights` 143 | Cura length to grams |
-| 167-274 | `parse3mf` | five strategies: slice_info 178, plate json 202, embedded gcode 225, Prusa config 236, geometry 247 |
-| 278-301 | `parsePlateBody`, `plateMassG` 299 | heaviest plate wins |
-| 307-338 | `transformScale`, `meshVolumeMm3` 318, `triArea` 331 | |
-| 340-389 | `readPartExtruderMap`, `readFilamentLabelsFromZip` 369 | |
-| 391-405 | `massAndHours` 393 | shared 3MF and STL maths: volume x density x fill, hours from active printer |
-| 407-573 | `estimateFromGeometry` | 3MF volume per colour; calls `massAndHours` |
-| 575-623 | `parseStl` 582 | bare STL, binary or ASCII, mm; caps 10M triangles |
+| 88-139 | `parseGcode` | `=` lines first, then Bambu's colon lines, then Cura |
+| 141-162 | `BAMBU_CONFIG`, `bambuWeights` 149 | B35: raw Bambu / QIDI Studio header; slots from `; filament:`, material from `filament_type` |
+| 164-212 | `slicerFigures` 167, `parseWarnings` 186 | B33 cross-checks |
+| 217-242 | `MATERIAL_DENSITY`, `curaWeights` 222 | Cura length to grams |
+| 246-357 | `parse3mf` | five strategies: slice_info 257, plate json 281, embedded gcode, Prusa config 318, geometry |
+| 361-384 | `parsePlateBody`, `plateMassG` 382 | heaviest plate wins |
+| 390-420 | `transformScale`, `meshVolumeMm3` 401, `triArea` 414 | |
+| 423-472 | `readPartExtruderMap`, `readFilamentLabelsFromZip` 452 | |
+| 476-487 | `massAndHours` | shared 3MF and STL maths: volume x density x fill, hours from active printer |
+| 489-655 | `estimateFromGeometry` | 3MF volume per colour; calls `massAndHours` |
+| 659-706 | `parseStl` 665 | bare STL, binary or ASCII, mm; caps 10M triangles |
 
 ### Tests: `tests/`
 
@@ -276,6 +277,7 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `firebase.sdk.test.js` | 45 | 3 | B23 step 2: SDK pinned to 13.x, multi-tab offline cache, memory-cache fallback |
 | `firebase.sync.test.js` | 708 | 46 | fake `onSnapshot` registry, groups, join, rotate, leave |
 | `main.test.js` | 96 | 8 | `handleFile` |
+| `bambu-raw.test.js` | 188 | 15 | B35 raw Bambu and QIDI Studio headers, what a file without time or weight clears |
 | `backup.test.js` | 133 | 12 | build, parse, restore, cloud push |
 | `main.ui.test.js` | 567 | 55 | photos, BOM, shortcuts, defaults form, backup buttons |
 | `parser.test.js` | 284 | 41 | gcode, sliced 3mf, geometry, bad input |
@@ -311,7 +313,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
 | Lines | Section | Key ids |
 |---|---|---|
-| 3-16 | head | fonts 10, `styles.css?v=64` (14), JSZip 3.10.2 with SRI, deferred (15) |
+| 3-16 | head | fonts 10, `styles.css?v=65` (14), JSZip 3.10.2 with SRI, deferred (15) |
 | 24-48 | title block, tab bar | `title-date` 31, `account-pill` 32; `.layers` tablist 40, `button.layer[data-pane]` |
 | 51-246 | `pane-calc` (01 Estimate) | `editing-banner` 52, `onboard-card` 57, dropzone 80, Print 89, Filaments 140, Add-ons 150, BOM 181, Breakdown 200, `reset-quote` 237 |
 | 248-335 | `pane-spools` 248, `pane-printers` 277, `pane-products` 306 | `*-count`, `*-form-container`, `*-grid` |
@@ -320,7 +322,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 628 | footer | |
 | 635-710 | account modal, sticky total | `auth-signin` 649, `auth-signedin` 688, `sticky-total` 707 |
 | 712-804 | help modal | static text, formula 759 |
-| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=64` 841 | |
+| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=65` 841 | |
 
 **styles.css** (2556 lines; B20 shared-quote block 2527-2556 at the end; `.backup-note` 669, rows below 668 sit 10 lower; B9 `.spool-short-tag` 449-461, B10 `.spool-toolbar-actions` 971, rows below 448 sit 13 lower)
 
