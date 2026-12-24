@@ -250,10 +250,25 @@ describe('quantity and price breaks (B7)', () => {
     assert.ok(!html.includes('$'));
   });
 
+  it('B36: shows the time and grams of the whole order, in links already sent too', () => {
+    const p = decodeQuote(encodeQuote(quotePayload(entry({ hours: 1, grams: 30, quantity: 5,
+      filaments: [{ name: 'PLA', grams: 30 }] }))));
+    assert.equal(p.hours, 1); // the link itself keeps one unit's figures
+    assert.equal(p.grams, 30);
+    const html = quoteBodyHtml(p);
+    assert.match(html, /Print time for all 5 units: 5h 0m · Total filament: 150\.0 g</);
+    assert.match(html, />Used for all 5 units<\/th>/);
+    assert.match(html, />150\.0&nbsp;g<\/td>/);
+    assert.doesNotMatch(html, /1h 0m|[^1]30\.0(&nbsp;| )g/);
+  });
+
   it('leaves an old entry without the quantity bits', () => {
     const html = quoteBodyHtml(quotePayload(entry()));
     assert.ok(!html.includes('Quantity'));
     assert.ok(!html.includes('quote-breaks'));
+    assert.ok(!html.includes('units'));
+    assert.match(html, /Print time: 2h 30m · Total filament: 40\.3 g</);
+    assert.match(html, />Used<\/th>/);
     assert.match(html, /class="totals">[\s\S]*?<\/table>\n\n/);
   });
 });

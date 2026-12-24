@@ -127,6 +127,17 @@ describe('renderHistory', () => {
     assert.match(items[0].innerHTML, /history-price">[^<]*7\.50/);
   });
 
+  it('B36: an entry for several units shows the time and grams of the order', () => {
+    seed([entry(1, 'Five', '2026-01-10T10:00:00', 25, { quantity: 5 })]);
+    renderHistory();
+    assert.match(items[0].kids['.history-meta'].textContent, / · 5 units · 61\.7 g · 7h 30m$/);
+    items.length = 0;
+    seed([entry(1, 'One', '2026-01-10T10:00:00', 5, { quantity: 1 })]);
+    renderHistory();
+    assert.match(items[0].kids['.history-meta'].textContent, /[^s] · 12\.3 g · 1h 30m$/);
+    assert.doesNotMatch(items[0].kids['.history-meta'].textContent, /unit/);
+  });
+
   it('puts the entry name in via textContent so markup is never parsed', () => {
     seed([entry(1, '<img src=x onerror=alert(1)>', '2026-01-10T10:00:00')]);
     renderHistory();

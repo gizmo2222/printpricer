@@ -1,15 +1,15 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
-import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=65';
-import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=65';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol } from './utils.js?v=65';
-import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=65';
-import { markOnboardingComplete } from './onboarding.js?v=65';
-import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=65';
-import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=65';
-import { logActivity } from './firebase.js?v=65';
-import { clearEditingMode } from './products.js?v=65';
-import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=65';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=66';
+import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=66';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol } from './utils.js?v=66';
+import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=66';
+import { markOnboardingComplete } from './onboarding.js?v=66';
+import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=66';
+import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=66';
+import { logActivity } from './firebase.js?v=66';
+import { clearEditingMode } from './products.js?v=66';
+import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=66';
 
 let lastStampAt = 0; // double-tap guard: taps within STAMP_DEBOUNCE_MS of the last stamp are ignored
 let lastEntryId = 0; // keeps archive ids unique even within one millisecond
@@ -296,8 +296,10 @@ export function renderHistory() {
       </div>
     `;
     item.querySelector('.history-name').textContent = e.name;
+    // B36: the price is for the order; an entry stores one unit's grams and hours.
+    const qty = clampQuantity(e.quantity);
     item.querySelector('.history-meta').textContent =
-      `${dateStr} · ${num(e.grams).toFixed(1)} g · ${formatHours(num(e.hours))}` +
+      `${dateStr}${qty > 1 ? ` · ${qty} units` : ''} · ${(num(e.grams) * qty).toFixed(1)} g · ${formatHours(num(e.hours) * qty)}` +
       (e.printerName ? ' · ' + e.printerName : '') +
       (e.customerName ? ' · ' + e.customerName : '');
     list.appendChild(item);

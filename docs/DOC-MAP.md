@@ -13,7 +13,7 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 3-18 | imports | all `?v=65` |
+| 3-18 | imports | all `?v=66` |
 | 20-28 | title-block date | sets `#title-date` |
 | 29-37 | tabs | `initTabs`, `onPaneShow`, `hideStickyTotal` 31 |
 | 39-44 | `initPickerOverlay`, `migrateLegacySinglePrinter` | before printer UI |
@@ -144,42 +144,42 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 | 213-313 | `buildPrinterForm` | uses `PRINTER_PRESETS` |
 | 315-348 | `initPrintersUI` | |
 
-**products.js** (842 lines) — product catalog, edit mode, print sheets, CSV.
+**products.js** (852 lines) — product catalog, edit mode, print sheets, CSV.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 28-75 | edit-mode state and UI | `findProduct` 30, `getEditingProductId` 34, `clearEditingMode` 38, `setEditingMode` 45, banner 54, buttons 67 |
-| 80-85 | `productDisplayPrice` | |
-| 87-178 | `renderProducts` | |
-| 182-254 | `spoolIdByName`, `loadProductIntoEstimate` 190 | |
-| 263-278 | `checkProductSize` | 700 KB warn, 950 KB cloud limit |
-| 283-336 | `saveEstimateAsProduct` | update or create |
-| 343-346 | `computeProductTotals` | via `computeCost` |
-| 358-370 | `computeProductBreakdown` | `computeCost` plus printer and target delta |
-| 394-437 | `printProduct` 394, `printEstimate` 408 | |
-| 438-693 | `printSpecSheet` | |
-| 697-790 | `printProductCatalog` | |
-| 794-830 | `localYmd` 794, `exportProductsCsv` 798 | |
-| 832-842 | `initProductsUI` | |
+| 30-52 | edit-mode state and UI | `findProduct` 30, `getEditingProductId` 34, `clearEditingMode` 38, `setEditingMode` 45, banner 54, buttons 67 |
+| 82-89 | `productDisplayPrice` | |
+| 91-185 | `renderProducts` | |
+| 189-264 | `spoolIdByName`, `loadProductIntoEstimate` 197 | |
+| 273-288 | `checkProductSize` | 700 KB warn, 950 KB cloud limit |
+| 293-350 | `saveEstimateAsProduct` | update or create |
+| 357-360 | `computeProductTotals` | via `computeCost` |
+| 372-386 | `computeProductBreakdown` | `computeCost` plus printer and target delta; `rush` only comes from the unsaved estimate |
+| 410-452 | `printProduct` 410, `printEstimate` 424 | |
+| 457-666 | `printSpecSheet` | every figure is for the whole order; above quantity 1 the headings name it (B36) |
+| 718-796 | `printProductCatalog` | time, grams and target are for all units |
+| 800-840 | `localYmd` 800, `exportProductsCsv` 804 | figures cover the units in the last column, `quantity`; labour and shipping once |
+| 842-852 | `initProductsUI` | |
 
-**archive.js** (585 lines) — quote history, B18 dashboard, stamp and archive, CSV, print.
+**archive.js** (702 lines) — quote history, B18 dashboard, stamp and archive, CSV, print.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 13-47 | `lastStampAt` 13 (double-tap debounce), `applyFilter` 19, `rebuildMonthDropdown` 35 | |
-| 49-164 | dashboard: `entryKwh` 50, `entryNet` 56, `summarizeArchive` 66, `monthLabel` 108, `dashboardChart` 114, `renderDashboard` 136 | last 12 local months, kWh = electricity / snapshot $/kWh |
-| 167-260 | `renderHistory` | calls `renderDashboard` before its early returns; per-row Share link button `data-share` calls `copyShareLink` |
-| 261-321 | `applyEntryToSheet` 261, `loadFromHistory` 297, `cloneFromHistory` 306, `deleteFromHistory` 315 | |
-| 323-372 | `initArchive` | save-quote, reset, filters, CSV |
-| 374-512 | `stampAndArchive` | deducts spools, undo toast, low-stock and short-stock warning |
-| 514-520 | `localYm`, `localYmd` | local-time month and day keys |
-| 522-560 | `exportArchiveCsv` | |
-| 562-585 | `printQuote` | popup CSS only; body comes from `quoteBodyHtml(quotePayload(e))` in share.js |
+| 14-57 | `lastStampAt` 14 (double-tap debounce), `applyFilter` 27, `rebuildMonthDropdown` 45 | |
+| 93-207 | dashboard: `entryKwh` 93, `entryNet` 99, `summarizeArchive` 109, `monthLabel` 151, `dashboardChart` 157, `renderDashboard` 179 | last 12 local months, kWh = electricity / snapshot $/kWh |
+| 209-313 | `renderHistory` | calls `renderDashboard` before its early returns; per-row Share link button `data-share` calls `copyShareLink` |
+| 315-384 | `applyEntryToSheet` 315, `loadFromHistory` 360, `cloneFromHistory` 369, `deleteFromHistory` 378 | |
+| 386-452 | `initArchive` | save-quote, reset, filters, CSV |
+| 454-613 | `stampAndArchive` | deducts spools, undo toast, low-stock and short-stock warning |
+| 615-621 | `localYm`, `localYmd` | local-time month and day keys |
+| 623-673 | `exportArchiveCsv` | |
+| 675-702 | `printQuote` | popup CSS only; body comes from `quoteBodyHtml(quotePayload(e))` in share.js |
 
-**share.js** (172 lines) — B20 shareable read-only quote link in the URL fragment (`#quote=` plus base64url JSON,
+**share.js** (256 lines) — B20 shareable read-only quote link in the URL fragment (`#quote=` plus base64url JSON,
 never sent to a server, no customer name). `quotePayload` (customer-facing keys only), `encodeQuote`,
 `decodeQuote` (validates untrusted input, null on anything malformed, 16 KB cap), `shareLink`, `quoteBodyHtml`
-(one builder for the print popup and the link view), `copyShareLink` (clipboard, prompt fallback),
+(one builder for the print popup and the link view; the payload holds one unit's hours and grams, so it multiplies by `qty`), `copyShareLink` (clipboard, prompt fallback),
 `initSharedQuote` (on load and `hashchange`; fills `#shared-quote-body`, toggles `body.is-shared-quote`).
 Tests: `tests/share.test.js`, XSS case in `security.sheet.test.js`. Nothing is stored, so no rules change.
 
@@ -263,7 +263,7 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | Test file | Lines | Tests | Covers |
 |---|---|---|---|
 | `archive.test.js` | 252 | 15 | stamp, CSV, apply entry, short-stock toast |
-| `archive.render.test.js` | 600 | 41 | history list, filters, print quote, archive-double-tap |
+| `archive.render.test.js` | 786 | 55 | history list, filters, print quote, archive-double-tap |
 | `archive.dashboard.test.js` | 154 | 11 | `summarizeArchive` months, kWh, net, printers; `renderDashboard` |
 | `auth-ui.test.js` | 682 | 57 | account modal, group section, busy states |
 | `calc.test.js` | 386 | 41 | `computeCost`, `recalc`, fees, target price, callouts |
@@ -284,14 +284,14 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `printers.test.js` | 157 | 13 | migration, normalise, active display |
 | `printers.render.test.js` | 411 | 29 | list and form |
 | `products.test.js` | 298 | 27 | totals, breakdown, parity with `recalc`, size check |
-| `products.render.test.js` | 725 | 53 | catalog, edit mode, print sheets, CSV |
+| `products.render.test.js` | 888 | 63 | catalog, edit mode, print sheets, CSV |
 | `security.cloud.test.js` | 101 | 7 | listener errors, activity limit |
 | `security.inventory.test.js` | 234 | 19 | XSS in spool/printer/product cards |
 | `security.parser.test.js` | 118 | 10 | ReDoS, DAG, zip-bomb and STL caps |
 | `stl.test.js` | 110 | 12 | `parseStl` binary and ASCII, detection, errors, `handleFile` .stl |
 | `security.sheet.test.js` | 142 | 13 | print popups, CSV injection, share-quote XSS |
 | `quote.test.js` | 200 | 15 | B5 printed quote: `validDays`, customer only on print, terms, stamp/load/reset, CSV columns |
-| `share.test.js` | 200 | 16 | payload keys, encode/decode validation, `quoteBodyHtml` escaping, copy + prompt fallback, `initSharedQuote` |
+| `share.test.js` | 274 | 22 | payload keys, encode/decode validation, `quoteBodyHtml` escaping, copy + prompt fallback, `initSharedQuote` |
 | `spools.test.js` | 148 | 15 | `forecastSpoolDays`, normalise |
 | `spools.render.test.js` | 454 | 33 | list and form |
 | `spools.import.test.js` | 165 | 16 | CSV parse, header aliases, import, undo, cloud push |
@@ -313,7 +313,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
 | Lines | Section | Key ids |
 |---|---|---|
-| 3-16 | head | fonts 10, `styles.css?v=65` (14), JSZip 3.10.2 with SRI, deferred (15) |
+| 3-16 | head | fonts 10, `styles.css?v=66` (14), JSZip 3.10.2 with SRI, deferred (15) |
 | 24-48 | title block, tab bar | `title-date` 31, `account-pill` 32; `.layers` tablist 40, `button.layer[data-pane]` |
 | 51-246 | `pane-calc` (01 Estimate) | `editing-banner` 52, `onboard-card` 57, dropzone 80, Print 89, Filaments 140, Add-ons 150, BOM 181, Breakdown 200, `reset-quote` 237 |
 | 248-335 | `pane-spools` 248, `pane-printers` 277, `pane-products` 306 | `*-count`, `*-form-container`, `*-grid` |
@@ -322,7 +322,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 628 | footer | |
 | 635-710 | account modal, sticky total | `auth-signin` 649, `auth-signedin` 688, `sticky-total` 707 |
 | 712-804 | help modal | static text, formula 759 |
-| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=65` 841 | |
+| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=66` 841 | |
 
 **styles.css** (2556 lines; B20 shared-quote block 2527-2556 at the end; `.backup-note` 669, rows below 668 sit 10 lower; B9 `.spool-short-tag` 449-461, B10 `.spool-toolbar-actions` 971, rows below 448 sit 13 lower)
 

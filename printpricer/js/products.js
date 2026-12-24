@@ -14,14 +14,14 @@
 // This module owns the editingProductId state and the catalog list. The
 // Estimate sheet's input wiring + smart save buttons live in main.js.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=65';
-import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=65';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=65';
-import { toast, switchToPane, openPrintSheet } from './ui.js?v=65';
-import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=65';
-import { recalc, computeCost, clampQuantity } from './calc.js?v=65';
-import { updateActivePrinterDisplay } from './printers.js?v=65';
-import { logActivity } from './firebase.js?v=65';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=66';
+import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=66';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=66';
+import { toast, switchToPane, openPrintSheet } from './ui.js?v=66';
+import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=66';
+import { recalc, computeCost, clampQuantity } from './calc.js?v=66';
+import { updateActivePrinterDisplay } from './printers.js?v=66';
+import { logActivity } from './firebase.js?v=66';
 
 // ---------- edit-mode state (module-private) ----------
 
@@ -77,11 +77,15 @@ function updateSaveButtonsUI() {
 // ---------- list view ----------
 
 // Card/header price: the target price when set, else the computed estimate.
+// B36: both are for every unit of a product saved with a quantity, so the
+// label names it.
 function productDisplayPrice(p) {
-  if (num(p.sellPrice) > 0) return { value: +p.sellPrice, label: 'target' };
+  const qty = clampQuantity(p.quantity);
+  const forAll = qty > 1 ? ` for ${qty}` : '';
+  if (num(p.sellPrice) > 0) return { value: +p.sellPrice, label: 'target' + forAll };
   let est = 0;
   try { est = computeProductBreakdown(p).total || 0; } catch (e) { est = 0; }
-  return { value: est, label: 'est.' };
+  return { value: est, label: 'est.' + forAll };
 }
 
 export function renderProducts() {
@@ -121,7 +125,9 @@ export function renderProducts() {
     const printer = printers.find(x => String(x.id) === String(p.printerId));
     const item = document.createElement('div');
     item.className = 'spool-item' + (isEditing ? ' editing' : '');
-    const totalGrams = (p.filaments || []).reduce((s, f) => s + (+f.grams || 0), 0);
+    // B36: the price is for all units, so grams and hours are too.
+    const qty = clampQuantity(p.quantity);
+    const totalGrams = (p.filaments || []).reduce((s, f) => s + (+f.grams || 0), 0) * qty;
     const bomCount = (p.bom || []).length;
     // Catalog thumbnail uses the first photo (or legacy single photo).
     // The wrap carries the aria-label so screen readers announce
@@ -138,8 +144,9 @@ export function renderProducts() {
         <div class="spool-name"></div>
         <div class="spool-meta">
           ${printer ? `<span class="material-badge">${escapeHtml(printer.name)}</span>` : ''}
-          ${totalGrams ? `<span>${totalGrams.toFixed(1)} g</span>` : ''}
-          ${p.hours ? `<span>· ${formatHours(p.hours)}</span>` : ''}
+          ${qty > 1 ? `<span>${qty} units</span>` : ''}
+          ${totalGrams ? `<span>${qty > 1 ? '· ' : ''}${totalGrams.toFixed(1)} g</span>` : ''}
+          ${p.hours ? `<span>· ${formatHours(num(p.hours) * qty)}</span>` : ''}
           ${bomCount ? `<span>· ${bomCount} BOM item${bomCount !== 1 ? 's' : ''}</span>` : ''}
           ${p.notes ? `<span>· ${escapeHtml(p.notes)}</span>` : ''}
         </div>
@@ -368,6 +375,7 @@ export function computeProductBreakdown(p) {
     hours: p.hours, filaments: p.filaments, printer,
     laborMinutes: p.laborMinutes, packagingCost: p.packagingCost,
     shippingCost: p.shippingCost, bom: p.bom, quantity: p.quantity,
+    rush: p.rush === true, // only the unsaved estimate carries it; products never store a rush
   });
 
   const target = num(p.sellPrice);
@@ -385,14 +393,14 @@ export function computeProductBreakdown(p) {
 //   - Header (title + target sell price)
 //   - Photo (if set)
 //   - Notes (if set)
-//   - Meta grid: printer / time / filament / labor minutes
+//   - Meta grid: printer / quantity (above 1) / time / filament / labor minutes
 //   - Filaments to load (table)
 //   - Add-ons (labor / packaging / shipping — raw values, mirrors
 //     the Estimate sheet's Add-ons block)
 //   - Bill of materials kitting checklist (table)
 //   - Cost breakdown (full math: filament/electricity/machine/labor/
-//     packaging/BOM/subtotal/failure/margin/+shipping)
-//   - Estimated price stamp
+//     packaging/BOM/subtotal/failure/margin/rush/+shipping)
+//   - Estimated price stamp (with the per-unit price above quantity 1)
 //   - Target comparison + marketplace fees + Net to you (when set)
 //
 // @media print rules strip the cream/sand backgrounds so actual
@@ -436,6 +444,9 @@ export function printEstimate() {
     shippingCost:  addons.shippingCost  || '',
     filaments: filaments.map(f => ({ name: f.name, grams: f.grams, costPerKg: f.costPerKg })),
     bom: (addons.bom || []).map(b => ({ name: b.name, qty: b.qty, unitCost: b.unitCost })),
+    // B36: without these two the printed price is not the one on the sheet.
+    quantity: addons.quantity,
+    rush: !!addons.rush,
   };
   printSpecSheet(snapshot);
 }
@@ -445,13 +456,19 @@ export function printEstimate() {
 // the Estimate-sheet Print button.
 function printSpecSheet(p) {
   const r = computeProductBreakdown(p);
+  // B36: every figure on this sheet is for the whole order. Above one unit
+  // each heading names the quantity, and what counts once per order says so.
+  const qty = r.quantity;
+  const many = qty > 1;
+  const forAll = many ? ` · for ${qty} units` : '';
+  const once = many ? ', once per order' : '';
 
   const filRows = (p.filaments || []).map(f => `
     <tr>
       <td>${escapeHtml(f.name || 'Filament')}</td>
-      <td style="text-align:right;font-variant-numeric:tabular-nums">${num(f.grams).toFixed(1)}&nbsp;g</td>
+      <td style="text-align:right;font-variant-numeric:tabular-nums">${(num(f.grams) * qty).toFixed(1)}&nbsp;g</td>
       <td style="text-align:right;font-variant-numeric:tabular-nums">${fmt(num(f.costPerKg))}/kg</td>
-      <td style="text-align:right;font-variant-numeric:tabular-nums">${fmt(((num(f.grams) / 1000) * num(f.costPerKg)))}</td>
+      <td style="text-align:right;font-variant-numeric:tabular-nums">${fmt((num(f.grams) / 1000) * num(f.costPerKg) * qty)}</td>
     </tr>
   `).join('');
 
@@ -459,20 +476,20 @@ function printSpecSheet(p) {
     <tr>
       <td style="width: 22px"><span class="check"></span></td>
       <td>${escapeHtml(b.name || '')}</td>
-      <td style="text-align:right;font-variant-numeric:tabular-nums">${num(b.qty).toFixed(0)}</td>
+      <td style="text-align:right;font-variant-numeric:tabular-nums">${(num(b.qty) * qty).toFixed(0)}</td>
       <td style="text-align:right;font-variant-numeric:tabular-nums">${fmt(num(b.unitCost))}</td>
-      <td style="text-align:right;font-variant-numeric:tabular-nums">${fmt((num(b.qty) * num(b.unitCost)))}</td>
+      <td style="text-align:right;font-variant-numeric:tabular-nums">${fmt(num(b.qty) * num(b.unitCost) * qty)}</td>
     </tr>
   `).join('');
 
-  // Add-ons section — labor minutes / packaging / shipping shown as raw
-  // values. Mirrors the Estimate sheet's Add-ons block. Renders only when
-  // any of the three is non-zero (an empty Add-ons section adds noise).
+  // Add-ons section — labor minutes and shipping as typed, packaging for all
+  // units. Mirrors the Estimate sheet's Add-ons block. Renders only when any
+  // of the three is non-zero (an empty Add-ons section adds noise).
   const hasAddons = num(p.laborMinutes) > 0 || num(p.packagingCost) > 0 || num(p.shippingCost) > 0;
   const addonsRows = hasAddons ? [
-    num(p.laborMinutes)  > 0 ? `<tr><td>Labor</td><td style="text-align:right;font-variant-numeric:tabular-nums">${num(p.laborMinutes).toFixed(0)} min</td></tr>` : '',
-    num(p.packagingCost) > 0 ? `<tr><td>Packaging</td><td style="text-align:right;font-variant-numeric:tabular-nums">${fmt(num(p.packagingCost))}</td></tr>` : '',
-    num(p.shippingCost)  > 0 ? `<tr><td>Default shipping (passthrough)</td><td style="text-align:right;font-variant-numeric:tabular-nums">${fmt(num(p.shippingCost))}</td></tr>` : '',
+    num(p.laborMinutes)  > 0 ? `<tr><td>Labor${once}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${num(p.laborMinutes).toFixed(0)} min</td></tr>` : '',
+    num(p.packagingCost) > 0 ? `<tr><td>Packaging${many ? `, ${fmt(num(p.packagingCost))} per unit` : ''}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${fmt(r.packagingCost)}</td></tr>` : '',
+    num(p.shippingCost)  > 0 ? `<tr><td>Default shipping (passthrough)${once}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${fmt(num(p.shippingCost))}</td></tr>` : '',
   ].filter(Boolean).join('') : '';
 
   // Cost breakdown rows — full math, mirrors the on-screen Estimate sheet.
@@ -489,6 +506,7 @@ function printSpecSheet(p) {
     `<tr class="sub"><td>Subtotal</td><td>${fmt(r.subtotal)}</td></tr>`,
     `<tr><td>Failure markup (${r.failurePct}%)</td><td>${fmt(r.failureAmt)}</td></tr>`,
     `<tr><td>Profit margin (${r.marginPct}%)</td><td>${fmt(r.marginAmt)}</td></tr>`,
+    r.rushAmt       > 0 ? `<tr><td>Rush surcharge (${r.rushPct}%)</td><td>${fmt(r.rushAmt)}</td></tr>` : '',
     r.shippingCost  > 0 ? `<tr><td>+ Shipping (passthrough)</td><td>${fmt(r.shippingCost)}</td></tr>` : '',
     r.roundAmt > 0.000001 ? `<tr><td>Rounding</td><td>${fmt(r.roundAmt)}</td></tr>` : '',
   ].filter(Boolean).join('');
@@ -496,7 +514,7 @@ function printSpecSheet(p) {
   // Target comparison — only if user set a target sell price
   const targetCompare = (r.targetDelta != null) ? `
     <div class="target-cmp ${r.targetDelta >= 0 ? 'over' : 'under'}">
-      <span>Target ${fmt(r.target)}</span>
+      <span>Target ${fmt(r.target)}${many ? ` for ${qty} units` : ''}</span>
       <span>${r.targetDelta >= 0 ? '+' : '−'}${fmt(Math.abs(r.targetDelta))} ${r.targetDelta >= 0 ? 'over' : 'under'}</span>
     </div>` : '';
 
@@ -517,9 +535,10 @@ function printSpecSheet(p) {
   h1 { font-size: 24px; letter-spacing: 0.5px; margin: 0 0 2px; }
   .target { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .target small { display:block; font-size: 10px; letter-spacing: 1.4px; text-transform: uppercase; color: #6a7585; font-weight: 400; }
-  .meta-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 18px 0 24px; padding: 12px; background: #f5efdc; border: 1px dashed #b8a878; }
+  .meta-grid { display: grid; grid-template-columns: repeat(${many ? 5 : 4}, 1fr); gap: 14px; margin: 18px 0 24px; padding: 12px; background: #f5efdc; border: 1px dashed #b8a878; }
   .meta-cell .k { font-size: 9px; letter-spacing: 1.4px; text-transform: uppercase; color: #6a7585; margin-bottom: 2px; }
   .meta-cell .v { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .meta-cell .s { font-size: 11px; color: #6a7585; font-variant-numeric: tabular-nums; }
   h2 { font-size: 13px; letter-spacing: 1.6px; text-transform: uppercase; color: #1f4e7a; border-bottom: 1px solid #d4cdb8; padding-bottom: 4px; margin: 24px 0 8px; }
   th, td { padding: 7px 8px; border-bottom: 1px solid #e8e0c8; text-align: left; font-size: 13px; }
   th { font-size: 10px; letter-spacing: 1.4px; text-transform: uppercase; color: #6a7585; }
@@ -599,6 +618,7 @@ function printSpecSheet(p) {
     .meta-grid { padding: 6px 8px; gap: 8px; margin: 8px 0 10px; border-style: solid; border-color: #d4cdb8; }
     .meta-cell .k { font-size: 7.5px; letter-spacing: 1.1px; margin-bottom: 0; }
     .meta-cell .v { font-size: 11px; }
+    .meta-cell .s { font-size: 8.5px; }
     /* Section headings — small, tight margins, ink-black (blueprint can
        wash out on low-cyan printers) */
     h2 {
@@ -636,7 +656,7 @@ function printSpecSheet(p) {
     <div class="stamp">${String(p.id).startsWith('EST') ? 'Estimate · spec sheet' : 'Workshop spec · build sheet'}</div>
     <h1>${escapeHtml(p.name)}</h1>
   </div>
-  ${num(p.sellPrice) > 0 ? `<div class="target">${fmt((+p.sellPrice))}<small>Target sell</small></div>` : ''}
+  ${num(p.sellPrice) > 0 ? `<div class="target">${fmt((+p.sellPrice))}<small>Target sell${forAll}</small></div>` : ''}
 </div>
 
 ${(() => {
@@ -649,37 +669,37 @@ ${p.notes ? `<div class="notes">${escapeHtml(p.notes)}</div>` : ''}
 
 <div class="meta-grid">
   <div class="meta-cell"><div class="k">Printer</div><div class="v">${escapeHtml(r.printer?.name || '— any —')}</div></div>
-  <div class="meta-cell"><div class="k">Print time</div><div class="v">${r.hours > 0 ? formatHours(r.hours) : '—'}</div></div>
-  <div class="meta-cell"><div class="k">Filament</div><div class="v">${r.filGrams.toFixed(1)} g</div></div>
-  <div class="meta-cell"><div class="k">Labor</div><div class="v">${p.laborMinutes ? `${num(p.laborMinutes)} min` : '—'}</div></div>
+${many ? `  <div class="meta-cell"><div class="k">Quantity</div><div class="v">${qty} units</div></div>\n` : ''}  <div class="meta-cell"><div class="k">Print time</div><div class="v">${r.hours > 0 ? formatHours(r.hours * qty) : '—'}</div>${many && r.hours > 0 ? `<div class="s">${formatHours(r.hours)} per unit</div>` : ''}</div>
+  <div class="meta-cell"><div class="k">Filament</div><div class="v">${r.filGrams.toFixed(1)} g</div>${many && r.filGrams > 0 ? `<div class="s">${(r.filGrams / qty).toFixed(1)} g per unit</div>` : ''}</div>
+  <div class="meta-cell"><div class="k">Labor</div><div class="v">${p.laborMinutes ? `${num(p.laborMinutes)} min` : '—'}</div>${many && num(p.laborMinutes) > 0 ? '<div class="s">once per order</div>' : ''}</div>
 </div>
 
-${filRows ? `<h2>Filaments to load</h2>
+${filRows ? `<h2>Filaments to load${forAll}</h2>
 <table>
   <thead><tr><th>Color / type</th><th style="text-align:right">Grams</th><th style="text-align:right">$ / kg</th><th style="text-align:right">Cost</th></tr></thead>
   <tbody>${filRows}</tbody>
   <tfoot><tr><td colspan="3" style="text-align:right">Filament total</td><td style="text-align:right">${fmt(r.filCost)}</td></tr></tfoot>
 </table>` : ''}
 
-${addonsRows ? `<h2>Add-ons</h2>
+${addonsRows ? `<h2>Add-ons${forAll}</h2>
 <table>
   ${addonsRows}
 </table>` : ''}
 
-${bomRows ? `<h2>Bill of materials · kitting checklist</h2>
+${bomRows ? `<h2>Bill of materials · kitting checklist${forAll}</h2>
 <table>
   <thead><tr><th></th><th>Item</th><th style="text-align:right">Qty</th><th style="text-align:right">Unit $</th><th style="text-align:right">Total</th></tr></thead>
   <tbody>${bomRows}</tbody>
   <tfoot><tr><td colspan="4" style="text-align:right">BOM total</td><td style="text-align:right">${fmt(r.bomCost)}</td></tr></tfoot>
 </table>` : ''}
 
-<h2>Cost breakdown</h2>
+<h2>Cost breakdown${forAll}</h2>
 <table class="breakdown">
   <tbody>${breakdownRows}</tbody>
 </table>
 
 <div class="estimated-stamp">
-  <span class="label">Estimated price</span>
+  <span class="label">Estimated price${forAll}${many ? ` · ${fmt(r.unitPrice)} per unit` : ''}</span>
   <span class="value">${fmt(r.total)}</span>
 </div>
 
@@ -715,14 +735,17 @@ function printProductCatalog() {
   const rows = sorted.map(p => {
     const printer = printers.find(x => String(x.id) === String(p.printerId));
     const t = computeProductTotals(p);
+    // B36: time, filament and target in a row are for all units; both ends of
+    // the row name the quantity.
+    const qty = clampQuantity(p.quantity);
     return `
       <tr>
-        <td><strong>${escapeHtml(p.name)}</strong>${p.notes ? `<div class="sub">${escapeHtml(p.notes)}</div>` : ''}</td>
+        <td><strong>${escapeHtml(p.name)}</strong>${qty > 1 ? `<div class="sub">${qty} units</div>` : ''}${p.notes ? `<div class="sub">${escapeHtml(p.notes)}</div>` : ''}</td>
         <td>${escapeHtml(printer?.name || '—')}</td>
-        <td style="text-align:right;font-variant-numeric:tabular-nums">${p.hours ? formatHours(+p.hours) : '—'}</td>
+        <td style="text-align:right;font-variant-numeric:tabular-nums">${p.hours ? formatHours(num(p.hours) * qty) : '—'}</td>
         <td style="text-align:right;font-variant-numeric:tabular-nums">${t.filGrams ? t.filGrams.toFixed(1) + ' g' : '—'}</td>
         <td style="text-align:right;font-variant-numeric:tabular-nums">${t.bomCount || '—'}</td>
-        <td style="text-align:right;font-variant-numeric:tabular-nums;font-weight:700">${num(p.sellPrice) > 0 ? fmt(+p.sellPrice) : '—'}</td>
+        <td style="text-align:right;font-variant-numeric:tabular-nums;font-weight:700">${num(p.sellPrice) > 0 ? fmt(+p.sellPrice) + (qty > 1 ? `<div class="sub">for ${qty} units</div>` : '') : '—'}</td>
       </tr>
     `;
   }).join('');
@@ -785,26 +808,30 @@ function exportProductsCsv() {
   const rows = all.map(p => {
     const printer = printers.find(x => String(x.id) === String(p.printerId));
     const t = computeProductTotals(p);
+    // B36: every figure in a row is for all units in its quantity column;
+    // labour and shipping count once per order.
+    const qty = clampQuantity(p.quantity);
     return {
       name: p.name,
       notes: p.notes || '',
       sell_price: (+p.sellPrice || 0).toFixed(2),
       printer: printer?.name || '',
-      hours: (+p.hours || 0).toFixed(3),
+      hours: ((+p.hours || 0) * qty).toFixed(3),
       total_grams: t.filGrams.toFixed(2),
       filament_cost: t.filCost.toFixed(2),
-      filaments: (p.filaments || []).map(f => `${f.name}:${num(f.grams).toFixed(1)}g@${fmt(num(f.costPerKg))}`).join('; '),
+      filaments: (p.filaments || []).map(f => `${f.name}:${(num(f.grams) * qty).toFixed(1)}g@${fmt(num(f.costPerKg))}`).join('; '),
       labor_minutes: num(p.laborMinutes).toFixed(0),
-      packaging: num(p.packagingCost).toFixed(2),
+      packaging: (num(p.packagingCost) * qty).toFixed(2),
       shipping: num(p.shippingCost).toFixed(2),
       bom_count: t.bomCount,
       bom_total: t.bomCost.toFixed(2),
-      bom_items: (p.bom || []).map(b => `${b.name}:${num(b.qty).toFixed(0)}@${fmt(num(b.unitCost))}`).join('; '),
+      bom_items: (p.bom || []).map(b => `${b.name}:${(num(b.qty) * qty).toFixed(0)}@${fmt(num(b.unitCost))}`).join('; '),
+      quantity: qty,
     };
   });
   const cols = [
     'name','notes','sell_price','printer','hours','total_grams','filament_cost','filaments',
-    'labor_minutes','packaging','shipping','bom_count','bom_total','bom_items',
+    'labor_minutes','packaging','shipping','bom_count','bom_total','bom_items','quantity',
   ];
   const csv = toCsv(rows, cols);
   const filename = `printpricer-products-${localYmd(new Date())}.csv`;

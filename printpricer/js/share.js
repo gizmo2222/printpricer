@@ -4,10 +4,10 @@
 // margin, spool ids or customer fields. Anything decoded from a link is
 // untrusted and validated before it reaches the page.
 
-import { settings } from './state.js?v=65';
-import { loadHistory } from './storage.js?v=65';
-import { num, fmt, escapeHtml, formatHours, printBizHeader, cleanSymbol } from './utils.js?v=65';
-import { toast } from './ui.js?v=65';
+import { settings } from './state.js?v=66';
+import { loadHistory } from './storage.js?v=66';
+import { num, fmt, escapeHtml, formatHours, printBizHeader, cleanSymbol } from './utils.js?v=66';
+import { toast } from './ui.js?v=66';
 
 const MAX_ENCODED = 16384;
 const MAX_FILAMENTS = 20;
@@ -152,8 +152,12 @@ export function shareLink(payload) {
 
 // The customer-facing quote markup, shared by the print popup and the link view.
 export function quoteBodyHtml(p) {
+  // B36: the payload holds one unit's time and grams, also in links already
+  // sent, so the order's figures are worked out here.
+  const qty = wholeQty(p.qty) || 1;
+  const forAll = qty > 1 ? ` for all ${qty} units` : '';
   const fil = (p.filaments || []).map(f =>
-    `<tr><td>${escapeHtml(f.name || 'Filament')}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${num(f.grams).toFixed(1)}&nbsp;g</td></tr>`
+    `<tr><td>${escapeHtml(f.name || 'Filament')}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${(num(f.grams) * qty).toFixed(1)}&nbsp;g</td></tr>`
   ).join('');
   const shipping = num(p.shipping);
   // The symbol is cleaned (no HTML characters), escaped anyway.
@@ -170,7 +174,6 @@ export function quoteBodyHtml(p) {
     ? `<div class="quote-to"><div class="quote-label">Prepared for</div>${c.name ? `<div class="quote-to-name">${escapeHtml(c.name)}</div>` : ''}${c.contact ? `<div>${multiline(c.contact)}</div>` : ''}</div>`
     : '';
   // B7: quantity line and price-break table, only when the quote has them.
-  const qty = wholeQty(p.qty);
   const qtyLine = qty > 1
     ? `<div class="sub quote-qty">Quantity ${qty}, ${money(num(p.total) / qty)} per unit</div>`
     : '';
@@ -189,10 +192,10 @@ ${printBizHeader(biz)}
 ${customer}
 
 ${fil ? `<table>
-  <thead><tr><th>Filament</th><th style="text-align:right">Used</th></tr></thead>
+  <thead><tr><th>Filament</th><th style="text-align:right">Used${forAll}</th></tr></thead>
   <tbody>${fil}</tbody>
 </table>` : ''}
-<div class="sub">Print time: ${formatHours(num(p.hours))}${num(p.grams) ? ' · Total filament: ' + num(p.grams).toFixed(1) + ' g' : ''}</div>
+<div class="sub">Print time${forAll}: ${formatHours(num(p.hours) * qty)}${num(p.grams) ? ' · Total filament: ' + (num(p.grams) * qty).toFixed(1) + ' g' : ''}</div>
 
 <table class="totals">
   ${lines.join('\n')}
