@@ -95,6 +95,18 @@ describe('stamp and archive', () => {
     });
   });
 
+  it('undo shows the old count at once when the Spools pane is open', async () => {
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 's1', name: 'PLA', spoolGrams: 1000, remainingGrams: 500 }]));
+    seedSheet({ spoolId: 's1' });
+    setupStamp();
+    await clickHandlers.save();
+    const { querySelector, createElement } = document;
+    document.querySelector = () => ({ dataset: { pane: 'spools' } });
+    document.createElement = tag => { const e = createElement(tag); e.querySelector = () => el('spool-part'); return e; };
+    try { undoHandlers[0]({ stopPropagation() {} }); } finally { document.querySelector = querySelector; }
+    assert.match(el('block-detail-spools').innerHTML, /0\.50 KG/);
+  });
+
   it('A2: a full localStorage shows a toast and does not deduct spools', async () => {
     localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 's1', name: 'PLA', remainingGrams: 500 }]));
     seedSheet({ spoolId: 's1' });

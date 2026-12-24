@@ -92,6 +92,11 @@ export function openPrintSheet(html) {
   return true;
 }
 
+/** Close an open Undo toast, as any new toast does, without running its undo. */
+export function closeUndo() {
+  if (undoCloseFn) undoCloseFn();
+}
+
 // A toast with a button, "Undo" unless `label` says otherwise. The undoFn runs
 // on click; auto-dismisses after `windowMs` (default 5000).
 export function toastWithUndo(msg, undoFn, windowMs = 5000, label = 'Undo') {

@@ -480,9 +480,8 @@ describe('spec sheet (printProduct / printEstimate)', () => {
     assert.match(h, /Markup on cost \(20%\)<\/td><td>\$5\.19<\/td>/);
     assert.match(h, /\+ Shipping \(passthrough\)<\/td><td>\$4\.00<\/td>/);
     assert.match(h, /<span class="value">\$35\.13<\/span>/);
-    assert.match(h, /Target \$40\.00/);
-    assert.match(h, /\+\$4\.87 over/);
-    assert.match(h, /class="target-cmp over"/);
+    // Cost 23.58 + 10% + 4 = 29.938; Etsy keeps 0.20 + 9.5% + 0.25 = 4.25 of $40.
+    assert.match(h, /class="target-cmp over"><span>At \$40\.00: profit \$5\.81 \(14\.5% of the price\), \$2\.91 per print hour, fees \$4\.25<\/span>/);
     assert.match(h, /Etsy US fees<\/td><td class="rust">−\$3\.79/);
     assert.match(h, /Net to you<\/td><td>\$31\.34/);
     assert.match(h, /Prusa MK4/);
@@ -495,11 +494,10 @@ describe('spec sheet (printProduct / printEstimate)', () => {
     assert.match(h, /100\.0 g/);
   });
 
-  it('shows an under-target comparison with a minus sign', async () => {
+  it('shows a target price that loses money as a loss', async () => {
     ready({ sellPrice: '30' });
     await print();
-    assert.match(popup.html, /class="target-cmp under"/);
-    assert.match(popup.html, /−\$5\.13 under/);
+    assert.match(popup.html, /class="target-cmp under"><span>At \$30\.00: profit -\$3\.24 \(/);
   });
 
   it('omits target, marketplace and optional rows when they do not apply', async () => {
@@ -803,7 +801,7 @@ describe('quantity and rush on the outputs (B36)', () => {
     assert.match(h, /Subtotal<\/td><td>\$21\.50</);
     assert.match(h, /Estimated price · for 5 units · \$5\.10 per unit<\/span>\s*<span class="value">\$25\.50</);
     assert.match(h, /<small>Target sell · for 5 units<\/small>/);
-    assert.match(h, /Target \$40\.00 for 5 units</);
+    assert.match(h, /<span>At \$40\.00 for the order of 5: profit /);
   });
 
   it('the spec sheet for one unit names no quantity', async () => {
@@ -832,6 +830,33 @@ describe('quantity and rush on the outputs (B36)', () => {
     printEstimate();
     assert.equal(el('bd-total').textContent, '$19.60');
     assert.match(popup.html, /<span class="value">\$19\.60</);
+    assert.doesNotMatch(popup.html, /VAT/);
+
+    // With VAT the stamp is the price before VAT, and what the buyer pays follows.
+    settings.vatPct = '20';
+    recalc();
+    printEstimate();
+    assert.match(popup.html, /<span class="label">Price before VAT · for 5 units<\/span>\s*<span class="value">\$19\.60</);
+    assert.match(popup.html, /VAT \/ sales tax \(20%\)<\/td><td>\$3\.92</);
+    assert.match(popup.html, /Price incl\. VAT · \$4\.70 per unit<\/td><td>\$23\.52</);
+    assert.doesNotMatch(popup.html, /Estimated price/);
+  });
+
+  it('a printed estimate says the same about the target price as the sheet', () => {
+    Object.assign(settings, { marginPct: '20', marketplacePreset: 'etsy' });
+    el('time-h').value = '1'; el('time-m').value = '';
+    filaments.push({ name: 'PLA', grams: '30', costPerKg: '20' });
+    Object.assign(addons, { packagingCost: '1', shippingCost: '4', quantity: 5 });
+    for (const [vat, target, tone] of [['', '40', 'over'], ['20', '40', 'over'], ['20', '12', 'under']]) {
+      settings.vatPct = vat;
+      addons.sellPrice = target;
+      recalc();
+      printEstimate();
+      const line = el('target-delta').textContent;
+      assert.match(line, /^At \$\d+\.00 for the order of 5: profit .+ per print hour, fees /);
+      assert.ok(popup.html.includes(`<div class="target-cmp ${tone}"><span>${line}</span></div>`), line);
+      assert.ok(el('target-compare').classList.contains(tone));
+    }
   });
 
   it('a product saved from a rush job stores no rush and is priced without it', async () => {

@@ -171,13 +171,14 @@ The app has five numbered layers (tabs):
 - **02 — Spools** — filament inventory: track what you have, what's low, what each cost
 - **03 — Printers** — workshop fleet: per-machine wattage, hourly rate, throughput, multi-color overhead
 - **04 — Defaults** — workspace-wide values: filament cost, electricity rate, failure %, markup %, geometry density / fill fraction
-- **05 — Archive** — saved estimates; click Load to bring one back into the calculator. The totals count every estimate until you mark one accepted, printed or paid; from then on they count only those and list the rest as not won yet
+- **05 — Archive** — saved estimates; click Load to bring one back into the calculator. The totals count every estimate until you mark one accepted, printed or paid; from then on they count only those and list the rest as not won yet. In the CSV, hours, grams, filaments and parts are for one unit, the quantity has its own column, and the amounts of money are for the whole order
 
 ---
 
 ## What customers see
 
 The printed quote, the quote link and the printed product catalog leave out the printer, the grams and the print time.
+The description shows as typed, so a slicer's file name in it can still tell the printer and the print time.
 To show them, tick **Show printer, grams and print time to customers** in Defaults, under Business Info, and save the
 defaults. The choice stays on this device: it is not shared with a group and not in the backup. Links already sent stay as
 they are.

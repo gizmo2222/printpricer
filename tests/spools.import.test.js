@@ -125,6 +125,12 @@ describe('parseSpoolCsv', () => {
     assert.equal(skipped, 2);
   });
 
+  it('never reads kilograms, ounces or percent as grams', () => {
+    const left = header => parseSpoolCsv(`name,spool weight,${header}\nBlack,1000,0.75`).spools[0].remainingGrams;
+    for (const unit of ['kg', ' KG ', 'mg', 'lb', 'lbs', 'oz', '%']) assert.equal(left(`Remaining [${unit}]`), 1000, unit);
+    for (const h of ['Remaining [g]', 'Remaining [grams]', 'Remaining']) assert.equal(left(h), 0.75, h);
+  });
+
   it('throws without a name column, on an empty file, and past the row cap', () => {
     assert.throws(() => parseSpoolCsv('material,color\nPLA,#fff'), /No name column/);
     assert.throws(() => parseSpoolCsv(''), /empty/);
@@ -210,6 +216,18 @@ describe('parseSpoolCsv: an OctoPrint SpoolManager export', () => {
     const [a, b] = list({ 'Spool Name': '2.85" ABS', Vendor: 'The "good" one', Note: '1/2"' }, { 'Spool Name': 'Next, one' });
     assert.deepEqual([a.name, a.vendor, a.remainingGrams], ['2.85" ABS', 'The "good" one', 337.5]);
     assert.deepEqual([b.name, b.remainingGrams, b.costPerKg], ['Next, one', 337.5, 28]);
+  });
+
+  it('a line break or an inch mark in a note does not make another spool', () => {
+    const rows = list({ Note: 'dried twice\n\nfits the 2.85" tube, "slow"' }, { 'Spool Name': 'Next', Note: 'x\r\ny' }, { 'Spool Name': 'Last' });
+    assert.deepEqual(rows.map(s => [s.name, s.remainingGrams]), [['Matte black', 337.5], ['Next', 337.5], ['Last', 337.5]]);
+  });
+
+  it('is known without its used-weight column too; the spool then counts as full', () => {
+    const heads = SPOOLMANAGER.filter(h => h !== 'Used weight [g]');
+    const text = [heads, heads.map(h => MATTE[h] ?? '-')].map(r => r.map(c => `"${c}"`).join(',') + '\n').join('');
+    const [s] = parseSpoolCsv(text, 5).spools;
+    assert.deepEqual([s.costPerKg, s.spoolGrams, s.remainingGrams], [28, 750, 750]);
   });
 
   it('reads the same list after a spreadsheet saved it with its own quoting', () => {

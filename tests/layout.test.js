@@ -22,4 +22,16 @@ describe('layout (B28)', () => {
     assert.deepEqual(filled, [['btn', 'btn-stamp']]);
     assert.match(row, /class="btn btn-ghost" id="update-product"/);
   });
+
+  // A browser draws no ::after on an <input>, so a hint there never shows.
+  it('keeps the hints of the money and markup fields on the box around the input', () => {
+    for (const id of ['print-target-price', 'addon-labor', 'addon-packaging', 'addon-shipping', 's-margin', 's-overhead', 's-rush']) {
+      const at = html.indexOf(` id="${id}"`);
+      const input = html.slice(html.lastIndexOf('<', at), html.indexOf('>', at));
+      const box = html.slice(html.lastIndexOf('<div class="field', at), at);
+      assert.match(input, /^<input /, id);
+      assert.doesNotMatch(input, /data-hint/, id);
+      assert.match(box.slice(0, box.indexOf('>')), / data-hint="[^"]{10,}"/, id);
+    }
+  });
 });

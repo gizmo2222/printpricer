@@ -6,9 +6,9 @@
 // using either per-triangle paint_color/extruder/pindex attributes, or
 // part-level extruder mappings from model_settings.config.
 
-import { settings } from './state.js?v=78';
-import { getActivePrinter } from './storage.js?v=78';
-import { parseTimeStr, fmt, formatHours } from './utils.js?v=78';
+import { settings } from './state.js?v=79';
+import { getActivePrinter } from './storage.js?v=79';
+import { parseTimeStr, fmt, formatHours } from './utils.js?v=79';
 
 // ---------- regex literals (module-scope so they aren't re-compiled) ----------
 
@@ -30,6 +30,7 @@ const MAX_GCODE_BYTES = 256 * 1024 * 1024;
 const MAX_XML_BYTES   = 64 * 1024 * 1024;
 const MAX_PLACEMENTS  = 20000;
 const MAX_PLATES      = 1000; // each one becomes a tick box
+const MAX_BGCODE_TEXT = 4 * 1024 * 1024; // one block of settings; a slicer writes some 20 KB
 
 const ATTR_RE = new Map(); // one compiled regex per attribute name
 const attrOf = (attrs, name) => {
@@ -188,6 +189,7 @@ export function parseBgcode(buf) {
     const start = at + (packed ? 12 : 8) + (type === 5 ? 6 : 2); // a thumbnail has three parameters
     if (start + length + checksum > size) throw new Error(BGCODE_ERROR);
     if (!packed && (type === 3 || type === 4)) {
+      if (length > MAX_BGCODE_TEXT) throw new Error(BGCODE_ERROR);
       text[type] ??= new TextDecoder().decode(new Uint8Array(buf, start, length));
     }
     at = start + length + checksum;

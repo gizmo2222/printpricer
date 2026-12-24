@@ -3,7 +3,7 @@ import { describe, it, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { el } from './helpers/env.js';
 import { resetApp, setPrinters } from './helpers/reset.js';
-import { settings, filaments, HISTORY_KEY } from '../printpricer/js/state.js';
+import { settings, filaments, addons, HISTORY_KEY } from '../printpricer/js/state.js';
 import { recalc, computeCost, breakEvenPrice, displayedTotal, loadSettingsToForm } from '../printpricer/js/calc.js';
 import { fmt, cleanSymbol, setCurrencySymbol, getCurrencySymbol } from '../printpricer/js/utils.js';
 import { initArchive, exportArchiveCsv } from '../printpricer/js/archive.js';
@@ -133,6 +133,21 @@ describe('VAT on the Estimate sheet', () => {
     assert.equal(text('bd-vat'), '€20.00');
     assert.equal(text('bd-gross'), '€120.00');
     assert.equal(text('sticky-total-value'), '€120.00');
+  });
+
+  it('the break-even price is what the buyer pays, like the target price', () => {
+    seed();
+    recalc();
+    assert.equal(text('bd-breakeven-label'), 'Break-even price');
+    const net = Number(text('bd-breakeven').slice(1));
+    assert.ok(net > 0);
+    settings.vatPct = '20';
+    recalc();
+    assert.equal(text('bd-breakeven-label'), 'Break-even price (incl. VAT)');
+    assert.equal(text('bd-breakeven'), '$' + (net * 1.2).toFixed(2));
+    addons.sellPrice = text('bd-breakeven').slice(1);
+    recalc();
+    assert.match(text('target-delta'), /: profit \$0\.00 \(/);
   });
 
   it('stamping stores the rate, symbol, VAT and gross on the entry; CSV carries them', async () => {

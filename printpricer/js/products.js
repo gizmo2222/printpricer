@@ -14,14 +14,14 @@
 // This module owns the editingProductId state and the catalog list. The
 // Estimate sheet's input wiring + smart save buttons live in main.js.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=78';
-import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId, loadJobDetails } from './storage.js?v=78';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=78';
-import { toast, switchToPane, openPrintSheet } from './ui.js?v=78';
-import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=78';
-import { recalc, computeCost, clampQuantity } from './calc.js?v=78';
-import { updateActivePrinterDisplay } from './printers.js?v=78';
-import { logActivity } from './firebase.js?v=78';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=79';
+import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId, loadJobDetails } from './storage.js?v=79';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=79';
+import { toast, switchToPane, openPrintSheet } from './ui.js?v=79';
+import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=79';
+import { recalc, computeCost, clampQuantity, targetLine } from './calc.js?v=79';
+import { updateActivePrinterDisplay } from './printers.js?v=79';
+import { logActivity } from './firebase.js?v=79';
 
 // ---------- edit-mode state (module-private) ----------
 
@@ -378,11 +378,7 @@ export function computeProductBreakdown(p) {
     rush: p.rush === true, // only the unsaved estimate carries it; products never store a rush
   });
 
-  const target = num(p.sellPrice);
-  // The target is what the buyer pays, so it is compared with the price incl. VAT.
-  const targetDelta = target > 0 && c.total > 0 ? (target - c.gross) : null;
-
-  return { printer, ...c, target, targetDelta };
+  return { printer, ...c, target: num(p.sellPrice) };
 }
 
 // ---------- per-product print: clean spec sheet ----------
@@ -511,12 +507,18 @@ function printSpecSheet(p) {
     r.roundAmt > 0.000001 ? `<tr><td>Rounding</td><td>${fmt(r.roundAmt)}</td></tr>` : '',
   ].filter(Boolean).join('');
 
-  // Target comparison — only if user set a target sell price
-  const targetCompare = (r.targetDelta != null) ? `
-    <div class="target-cmp ${r.targetDelta >= 0 ? 'over' : 'under'}">
-      <span>Target ${fmt(r.target)}${many ? ` for ${qty} units` : ''}</span>
-      <span>${r.targetDelta >= 0 ? '+' : '−'}${fmt(Math.abs(r.targetDelta))} ${r.targetDelta >= 0 ? 'over' : 'under'}</span>
-    </div>` : '';
+  // What the order earns at the typed target price, as on the Estimate sheet
+  const atTarget = targetLine(r.target, r);
+  const targetCompare = atTarget ? `
+    <div class="target-cmp ${atTarget.tone}"><span>${escapeHtml(atTarget.text)}</span></div>` : '';
+
+  // With VAT on, the stamp reads "before VAT" and what the buyer pays follows, as on the Estimate sheet.
+  const perUnit = amount => (many ? ` · ${fmt(amount)} per unit` : '');
+  const vatPanel = r.vatPct > 0 ? `
+    <table class="net-panel">
+      <tr><td>VAT / sales tax (${r.vatPct}%)</td><td>${fmt(r.vatAmt)}</td></tr>
+      <tr class="gross-row"><td>Price incl. VAT${perUnit(r.unitGross)}</td><td>${fmt(r.gross)}</td></tr>
+    </table>` : '';
 
   // Marketplace net — only when a marketplace is selected and fees > 0
   const marketplacePanel = (r.presetKey !== 'none' && r.feeAmt > 0) ? `
@@ -572,6 +574,7 @@ function printSpecSheet(p) {
   .net-panel td:last-child { text-align: right; }
   .net-panel td.rust { color: #a13c1f; }
   .net-panel tr.net-row td { border-top: 1.5px solid #4a6a3a; color: #4a6a3a; font-size: 16px; font-weight: 700; }
+  .net-panel tr.gross-row td { border-top: 1.5px solid #16202d; font-size: 16px; font-weight: 700; }
   .footer { margin-top: 36px; font-size: 11px; color: #6a7585; letter-spacing: 0.5px; }
   /* Product photos on the spec sheet — single-row flex layout that
      auto-fits as many photos as the product has. Each photo gets an
@@ -644,7 +647,7 @@ function printSpecSheet(p) {
     /* Marketplace net panel — tight */
     .net-panel { margin-top: 5px; }
     .net-panel td { padding: 3px 6px; }
-    .net-panel tr.net-row td { font-size: 12px; }
+    .net-panel tr.net-row td, .net-panel tr.gross-row td { font-size: 12px; }
     /* Footer — small, single line */
     .footer { margin-top: 10px; font-size: 9px; letter-spacing: 0.4px; }
     section, h2, table { page-break-inside: avoid; }
@@ -699,10 +702,11 @@ ${bomRows ? `<h2>Bill of materials · kitting checklist${forAll}</h2>
 </table>
 
 <div class="estimated-stamp">
-  <span class="label">Estimated price${forAll}${many ? ` · ${fmt(r.unitPrice)} per unit` : ''}</span>
+  <span class="label">${r.vatPct > 0 ? `Price before VAT${forAll}` : `Estimated price${forAll}${perUnit(r.unitPrice)}`}</span>
   <span class="value">${fmt(r.total)}</span>
 </div>
 
+${vatPanel}
 ${targetCompare}
 ${marketplacePanel}
 

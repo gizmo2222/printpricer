@@ -1030,6 +1030,9 @@ select.input {
   z-index: 400;
 }
 .comma-note:empty { padding: 0; border: 0; box-shadow: none; }
+/* A hint opens above its field, where the comma note may stand: the note wins. */
+body:has(.comma-note:not(:empty)) [data-hint]::after,
+body:has(.comma-note:not(:empty)) [data-hint]::before { opacity: 0; }
 
 /* ---------- picker overlay ---------- */
 .picker-overlay {

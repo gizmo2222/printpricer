@@ -18,27 +18,27 @@
   <!-- Cache-buster query string is bumped on each meaningful release so
        browsers fetch the new module set instead of stale ES-module copies.
        Bump this when you ship CSS or JS changes. -->
-  <link rel="stylesheet" href="css/styles.css?v=78">
+  <link rel="stylesheet" href="css/styles.css?v=79">
   <!-- B26: fetch the whole module graph in parallel instead of import by import.
        Each href must carry the same ?v= as the imports or the module loads twice.
        The Firebase SDK is left out on purpose: it loads lazily after first paint. -->
-  <link rel="modulepreload" href="js/state.js?v=78">
-  <link rel="modulepreload" href="js/utils.js?v=78">
-  <link rel="modulepreload" href="js/ui.js?v=78">
-  <link rel="modulepreload" href="js/storage.js?v=78">
-  <link rel="modulepreload" href="js/calc.js?v=78">
-  <link rel="modulepreload" href="js/filaments.js?v=78">
-  <link rel="modulepreload" href="js/firebase.js?v=78">
-  <link rel="modulepreload" href="js/auth-ui.js?v=78">
-  <link rel="modulepreload" href="js/activity.js?v=78">
-  <link rel="modulepreload" href="js/spools.js?v=78">
-  <link rel="modulepreload" href="js/printers.js?v=78">
-  <link rel="modulepreload" href="js/products.js?v=78">
-  <link rel="modulepreload" href="js/archive.js?v=78">
-  <link rel="modulepreload" href="js/share.js?v=78">
-  <link rel="modulepreload" href="js/parser.js?v=78">
-  <link rel="modulepreload" href="js/onboarding.js?v=78">
-  <link rel="modulepreload" href="js/help.js?v=78">
+  <link rel="modulepreload" href="js/state.js?v=79">
+  <link rel="modulepreload" href="js/utils.js?v=79">
+  <link rel="modulepreload" href="js/ui.js?v=79">
+  <link rel="modulepreload" href="js/storage.js?v=79">
+  <link rel="modulepreload" href="js/calc.js?v=79">
+  <link rel="modulepreload" href="js/filaments.js?v=79">
+  <link rel="modulepreload" href="js/firebase.js?v=79">
+  <link rel="modulepreload" href="js/auth-ui.js?v=79">
+  <link rel="modulepreload" href="js/activity.js?v=79">
+  <link rel="modulepreload" href="js/spools.js?v=79">
+  <link rel="modulepreload" href="js/printers.js?v=79">
+  <link rel="modulepreload" href="js/products.js?v=79">
+  <link rel="modulepreload" href="js/archive.js?v=79">
+  <link rel="modulepreload" href="js/share.js?v=79">
+  <link rel="modulepreload" href="js/parser.js?v=79">
+  <link rel="modulepreload" href="js/onboarding.js?v=79">
+  <link rel="modulepreload" href="js/help.js?v=79">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js" defer integrity="sha512-/ICos1xr6gGjsbC2d7Z6D0hmKAnNbkCv5Pp803Q75xgHowbEcgI4CVOHMHUux/ZorCuod6dzuJOjfNoCKV0tRw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
@@ -149,10 +149,10 @@
               <label for="print-notes">Notes <span class="label-muted">(optional · not shown to customers)</span></label>
               <input type="text" id="print-notes" placeholder="deadline · special instructions">
             </div>
-            <div class="field">
+            <div class="field" data-hint="What you want to charge for the whole order, VAT included. The line under the estimated price shows what it earns: profit, profit per print hour and marketplace fees. The quote keeps the estimated price.">
               <label for="print-target-price">Target sell price <span class="label-muted">(optional)</span></label>
               <div class="suffix-wrap">
-                <input type="number" id="print-target-price" min="0" step="0.01" placeholder="0.00" data-hint="What you want to charge for the whole order, VAT included. The line under the estimated price shows what it earns: profit, profit per print hour and marketplace fees. The quote keeps the estimated price.">
+                <input type="number" id="print-target-price" min="0" step="0.01" placeholder="0.00">
                 <span class="suffix cur">$</span>
               </div>
             </div>
@@ -208,24 +208,24 @@
           <div class="block-detail" id="block-detail-addons">Labor · packaging · shipping<span class="id">C</span></div>
         </header>
         <div class="input-row-3">
-          <div class="field">
+          <div class="field" data-hint="Setup + supports + post-processing + packaging time. Costed at the workspace's labor rate (set in Defaults). Counted once per order, whatever the quantity.">
             <label for="addon-labor">Labor minutes <span class="label-muted">(once per order)</span></label>
             <div class="suffix-wrap">
-              <input type="number" id="addon-labor" min="0" step="1" placeholder="0" data-hint="Setup + supports + post-processing + packaging time. Costed at the workspace's labor rate (set in Defaults). Counted once per order, whatever the quantity.">
+              <input type="number" id="addon-labor" min="0" step="1" placeholder="0">
               <span class="suffix">min</span>
             </div>
           </div>
-          <div class="field">
+          <div class="field" data-hint="Box, mailer, labels, padding — anything that goes with the print. Folded into COGS so the failure markup and your markup apply.">
             <label for="addon-packaging">Packaging <span class="label-muted">(per unit)</span></label>
             <div class="suffix-wrap">
-              <input type="number" id="addon-packaging" min="0" step="0.01" placeholder="0.00" data-hint="Box, mailer, labels, padding — anything that goes with the print. Folded into COGS so the failure markup and your markup apply.">
+              <input type="number" id="addon-packaging" min="0" step="0.01" placeholder="0.00">
               <span class="suffix cur">$</span>
             </div>
           </div>
-          <div class="field">
+          <div class="field" data-hint="Postage cost. Treated as a passthrough (added to the customer total but not marked up — you don't profit on shipping). Counted once per order, whatever the quantity.">
             <label for="addon-shipping">Shipping <span class="label-muted">(once per order)</span></label>
             <div class="suffix-wrap">
-              <input type="number" id="addon-shipping" min="0" step="0.01" placeholder="0.00" data-hint="Postage cost. Treated as a passthrough (added to the customer total but not marked up — you don't profit on shipping). Counted once per order, whatever the quantity.">
+              <input type="number" id="addon-shipping" min="0" step="0.01" placeholder="0.00">
               <span class="suffix cur">$</span>
             </div>
           </div>
@@ -294,7 +294,7 @@
         <div class="breakdown profit-lines" id="bd-profit" hidden>
           <div class="breakdown-row" data-hint="What is left of the price after every cost, the failure markup, shipping and marketplace fees."><span class="label" id="bd-profit-label">Profit</span><span class="leader"></span><span class="value" id="bd-profit-amt">$0.00</span></div>
           <div class="breakdown-row" id="bd-profit-hour-row" data-hint="Profit after every cost, the failure markup and marketplace fees, divided by print hours."><span class="label">Profit per print hour</span><span class="leader"></span><span class="value" id="bd-profit-hour">—</span></div>
-          <div class="breakdown-row" data-hint="The lowest price that covers every cost, the failure markup and marketplace fees, with no profit."><span class="label">Break-even price</span><span class="leader"></span><span class="value" id="bd-breakeven">—</span></div>
+          <div class="breakdown-row" data-hint="The lowest price that covers every cost, the failure markup and marketplace fees, with no profit."><span class="label" id="bd-breakeven-label">Break-even price</span><span class="leader"></span><span class="value" id="bd-breakeven">—</span></div>
         </div>
         <div class="print-link-row" id="print-link-row" style="display:none">
           <button type="button" class="btn-print-link" id="print-estimate" data-hint="Open a printable spec sheet of the current Estimate — description, photos, filaments, add-ons, BOM, full breakdown, total. Doesn't save anything.">Print this estimate →</button>
@@ -529,20 +529,20 @@
               <span class="suffix">%</span>
             </div>
           </div>
-          <div class="field">
+          <div class="field" data-hint="Added on top of what the job costs you. It is not the share of the price you keep: 30% on cost is 23% of the price, before fees.">
             <label for="s-margin">Markup on cost</label>
             <div class="suffix-wrap">
-              <input type="number" id="s-margin" min="0" max="500" step="1" placeholder="e.g. 30" data-hint="Added on top of what the job costs you. It is not the share of the price you keep: 30% on cost is 23% of the price, before fees.">
+              <input type="number" id="s-margin" min="0" max="500" step="1" placeholder="e.g. 30">
               <span class="suffix">%</span>
             </div>
           </div>
         </div>
 
         <div class="input-row">
-          <div class="field">
+          <div class="field" data-hint="Rent, software, insurance and other costs you pay every month whatever you print. Spread over the print hours below as an overhead line; the failure markup and your markup apply to it.">
             <label for="s-overhead">Monthly fixed costs</label>
             <div class="suffix-wrap">
-              <input type="number" id="s-overhead" min="0" step="0.01" placeholder="e.g. 120" data-hint="Rent, software, insurance and other costs you pay every month whatever you print. Spread over the print hours below as an overhead line; the failure markup and your markup apply to it.">
+              <input type="number" id="s-overhead" min="0" step="0.01" placeholder="e.g. 120">
               <span class="suffix cur">$</span>
             </div>
           </div>
@@ -557,10 +557,10 @@
         <p class="backup-note" id="overhead-rate">Set both to add an overhead line per print hour.</p>
 
         <div class="input-row">
-          <div class="field">
+          <div class="field" data-hint="Added to the price after the markup when an estimate is marked Rush. Shipping is not marked up.">
             <label for="s-rush">Rush surcharge</label>
             <div class="suffix-wrap">
-              <input type="number" id="s-rush" min="0" max="500" step="1" placeholder="e.g. 25" data-hint="Added to the price after the markup when an estimate is marked Rush. Shipping is not marked up.">
+              <input type="number" id="s-rush" min="0" max="500" step="1" placeholder="e.g. 25">
               <span class="suffix">%</span>
             </div>
           </div>
@@ -640,7 +640,7 @@
             <option value="shopify">Shopify (2.9% + $0.30 payment only)</option>
             <option value="custom">Custom</option>
           </select>
-          <p class="note-11">US rates, checked December 2026. For another country, choose Custom. Etsy charges its listing fee for every unit; a set sold as one listing counts as one unit.</p>
+          <p class="note-11">US rates, checked December 2026. For another country, choose Custom. Etsy charges its listing fee for every unit; a set sold as one listing counts as one unit. Amazon's rate is for the Professional plan (the Individual plan adds $0.99 per item), Shopify's for the Basic plan.</p>
         </div>
         <div id="marketplace-custom" style="display:none">
           <div class="input-row">
@@ -714,7 +714,7 @@
           <input type="checkbox" id="s-job-details" aria-describedby="s-job-details-note">
           <span>Show printer, grams and print time to customers</span>
         </label>
-        <p class="note-11" id="s-job-details-note">Covers the printed quote, the quote link and the printed catalog. Filament names show either way. Kept on this device only; links already sent stay as they are.</p>
+        <p class="note-11" id="s-job-details-note">Covers the printed quote, the quote link and the printed catalog. Filament names show either way, and so does the description as typed: a slicer's file name can hold the printer and the print time. Kept on this device only; links already sent stay as they are.</p>
       </section>
 
       <section class="block">
@@ -751,7 +751,7 @@
 <span class="kw">markup</span>       <span class="op">=</span>  ( subtotal <span class="op">+</span> failure ) × markup %<br>
 <span class="kw">price</span>        <span class="op">=</span>  subtotal <span class="op">+</span> failure <span class="op">+</span> markup <span class="op">+</span> shipping<br>
 <br>
-<span class="kw">fees</span>         <span class="op">=</span>  listing <span class="op">+</span> price × txn % <span class="op">+</span> price × payment % <span class="op">+</span> payment flat<br>
+<span class="kw">fees</span>         <span class="op">=</span>  listing × units <span class="op">+</span> price × txn % <span class="op">+</span> price × payment % <span class="op">+</span> payment flat<br>
 <span class="kw">net</span>          <span class="op">=</span>  price <span class="op">−</span> fees
         </div>
       </section>
@@ -1009,6 +1009,6 @@
 
   <datalist id="spool-list"></datalist>
 
-  <script type="module" src="js/main.js?v=78"></script>
+  <script type="module" src="js/main.js?v=79"></script>
 </body>
 </html>

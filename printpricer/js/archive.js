@@ -1,15 +1,16 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
-import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=78';
-import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=78';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol, logSpoolChange } from './utils.js?v=78';
-import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=78';
-import { markOnboardingComplete } from './onboarding.js?v=78';
-import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=78';
-import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=78';
-import { logActivity } from './firebase.js?v=78';
-import { clearEditingMode } from './products.js?v=78';
-import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=78';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=79';
+import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=79';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol, logSpoolChange, SPOOL_LOG_MAX } from './utils.js?v=79';
+import { toast, toastWithUndo, switchToPane, openPrintSheet, activePane } from './ui.js?v=79';
+import { markOnboardingComplete } from './onboarding.js?v=79';
+import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=79';
+import { renderSpools } from './spools.js?v=79';
+import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=79';
+import { logActivity } from './firebase.js?v=79';
+import { clearEditingMode } from './products.js?v=79';
+import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=79';
 
 let lastStampAt = 0; // double-tap guard: taps within STAMP_DEBOUNCE_MS of the last stamp are ignored
 let lastEntryId = 0; // keeps archive ids unique even within one millisecond
@@ -413,7 +414,9 @@ function deleteFromHistory(id) {
  * the whole order). Entries from before B41 do not: for them it is grams ×
  * quantity, up to a full spool. A spool whose count was set by hand after the
  * stamp (refilled, weighed or typed, its log says so) is left out, because that
- * count is right. Later prints and grams put back do not make it so.
+ * count is right. Later prints and grams put back do not make it so. Also left
+ * out: a spool that got this entry's grams back already, and one whose log no
+ * longer holds the stamp (undone, never saved, or too many lines ago).
  */
 function gramsToPutBack(entry, spools) {
   const stampedAt = new Date(entry?.date).getTime();
@@ -422,7 +425,11 @@ function gramsToPutBack(entry, spools) {
   for (const f of entry?.filaments || []) {
     const spool = f?.spoolId ? spools.find(s => s.id === f.spoolId) : null;
     if (!spool) continue;
-    if ((spool.refillHistory || []).some(r => r?.op !== 'print' && r?.op !== 'return' && new Date(r?.date).getTime() > stampedAt)) continue;
+    const log = spool.refillHistory || [];
+    const logged = op => log.some(r => r?.op === op && r.entry === entry.id);
+    if (logged('return')) continue;
+    if (f.taken != null ? !logged('print') : log.length >= SPOOL_LOG_MAX && !(new Date(log[0]?.date).getTime() <= stampedAt)) continue;
+    if (log.some(r => r?.op !== 'print' && r?.op !== 'return' && new Date(r?.date).getTime() > stampedAt)) continue;
     let part = parts.find(p => p.spool === spool);
     if (!part) parts.push(part = { spool, grams: 0 });
     if (f.taken != null) {
@@ -450,13 +457,14 @@ function offerGramsBack(entry) {
   toastWithUndo(`Deleted. ${gramsPhrase(taken, 'was taken', 'from')}`, () => {
     const spools = loadSpools();
     const back = gramsToPutBack(entry, spools);
-    if (!back.length) return;
+    if (!back.length) { toast('Nothing put back: that spool was changed in the meantime'); return; }
     back.forEach(({ spool, grams }) => {
       spool.remainingGrams = +(num(spool.remainingGrams) + grams).toFixed(2);
-      logSpoolChange(spool, { op: 'return', grams, afterGrams: spool.remainingGrams, note: String(entry.name ?? '').slice(0, 80) });
+      logSpoolChange(spool, { op: 'return', entry: entry.id, grams, afterGrams: spool.remainingGrams, note: String(entry.name ?? '').slice(0, 80) });
     });
     saveSpools(spools);
     renderFilaments();
+    if (activePane() === 'spools') renderSpools();
     recalc();
     logActivity(`put ${gramsPhrase(back, 'back', 'on')}`);
     toast(gramsPhrase(back, 'back', 'on'));
@@ -685,6 +693,7 @@ async function stampAndArchive() {
       });
       saveSpools(cur);
       renderFilaments();
+      if (activePane() === 'spools') renderSpools();
       recalc();
       logActivity(`undid archive of "${name}"`);
       toast('Stamp undone');

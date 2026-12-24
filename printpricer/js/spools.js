@@ -5,12 +5,12 @@
 // note. `op` is refill, weigh (with the empty weight as `tare`), edit (typed),
 // print (a stamp, with the archive entry's id as `entry`) or return (put back).
 
-import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=78';
-import { loadSpools, saveSpools, loadHistory } from './storage.js?v=78';
-import { escapeHtml, num, safeColor, fmt, logSpoolChange } from './utils.js?v=78';
-import { toast, toastWithUndo, friendlyError } from './ui.js?v=78';
-import { renderFilaments } from './filaments.js?v=78';
-import { logActivity } from './firebase.js?v=78';
+import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=79';
+import { loadSpools, saveSpools, loadHistory } from './storage.js?v=79';
+import { escapeHtml, num, safeColor, fmt, logSpoolChange } from './utils.js?v=79';
+import { toast, toastWithUndo, friendlyError } from './ui.js?v=79';
+import { renderFilaments } from './filaments.js?v=79';
+import { logActivity } from './firebase.js?v=79';
 
 /** Clamp raw spool form strings to non-negative numbers. */
 export function normalizeSpoolInput(f) {
@@ -131,6 +131,7 @@ export function parseCsv(text) {
 }
 
 // Header aliases, matched after lower-casing, dropping a unit such as [g] and turning _ and . into spaces.
+// A column in kg, mg, lb, oz or % keeps its unit and so stays unknown: its numbers are not grams.
 const CSV_ALIASES = {
   name: ['name', 'spool', 'filament', 'filament name', 'spool name'],
   material: ['material', 'type', 'filament material'],
@@ -153,14 +154,14 @@ const SPOOL_EXPORTS = [
     prices: { price: ['initial_weight', 'filament.weight'], 'filament.price': ['filament.weight', 'initial_weight'] },
   },
   {
-    marks: ['spool name', 'total weight [g]', 'used weight [g]'],
+    marks: ['spool name', 'total weight [g]'],
     full: ['total weight [g]'],
     prices: { cost: ['total weight [g]'] },
   },
 ];
 
 function headerKey(h) {
-  return String(h).toLowerCase().replace(/\[[^\]]*\]\s*$/, '').replace(/[_.]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return String(h).toLowerCase().replace(/\[(?!\s*(?:kg|mg|lbs?|oz|%)\s*\])[^\]]*\]\s*$/, '').replace(/[_.]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function csvNumber(v) {
@@ -185,7 +186,8 @@ function exportFigures(kind, head, row) {
 function spoolManagerRows(text) {
   const src = String(text).replace(/^\uFEFF/, '');
   if (!/^"spool name","/i.test(src)) return null;
-  const rows = src.split(/\r?\n/).filter(Boolean).map(line => line.replace(/^"|"$/g, '').split('","'));
+  // A row ends at quote, line break, quote. A line break inside a note does not end it.
+  const rows = src.replace(/^"|"\s*$/g, '').split(/"(?:\r?\n)+"/).map(row => row.split('","'));
   return rows.every(r => r.length === rows[0].length) ? rows : null;
 }
 

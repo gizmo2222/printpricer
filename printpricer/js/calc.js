@@ -4,10 +4,10 @@
 //   - sticky total bar visibility
 //   - earned block-detail callouts on Estimate sheet headers
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=78';
-import { getActivePrinter, loadJobDetails } from './storage.js?v=78';
-import { num, fmt, formatHours, escapeHtml, setCurrencySymbol, getCurrencySymbol } from './utils.js?v=78';
-import { activePane } from './ui.js?v=78';
+import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=79';
+import { getActivePrinter, loadJobDetails } from './storage.js?v=79';
+import { num, fmt, formatHours, escapeHtml, setCurrencySymbol, getCurrencySymbol } from './utils.js?v=79';
+import { activePane } from './ui.js?v=79';
 
 // Set the symbol before any module renders money.
 setCurrencySymbol(settings.currencySymbol);
@@ -242,6 +242,25 @@ const shareText = (share, vatPct) =>
 // A loss as it is shown: less than half a cent below zero reads $0.00.
 const isLoss = amount => Math.round(amount * 100) < 0;
 
+/**
+ * What the order earns at the typed target price: { text, tone }, or null
+ * without a target or a price. The target is what the buyer pays for the whole
+ * order, VAT included; `c` is what computeCost returned. The sheet and the
+ * printed estimate both show this line. tone: 'over' earns, 'under' loses.
+ */
+export function targetLine(target, c) {
+  if (!(target > 0 && c.total > 0)) return null;
+  const at = priceEarns(target, { cost: c.cost, quantity: c.quantity, hours: c.hours * c.quantity, vatPct: c.vatPct });
+  return {
+    text: `At ${fmt(target)}${c.quantity > 1 ? ` for the order of ${c.quantity}` : ''}: ` + [
+      `profit ${fmt(at.profit)} (${shareText(at.share, c.vatPct)})`,
+      at.perHour === null ? '' : `${fmt(at.perHour)} per print hour`,
+      at.fee > 0 ? `fees ${fmt(at.fee)}` : '',
+    ].filter(Boolean).join(', '),
+    tone: Math.round(at.profit * 100) > 0 ? 'over' : isLoss(at.profit) ? 'under' : '',
+  };
+}
+
 export function recalc() {
   const inputs = sheetInputs();
   const printer = inputs.printer;
@@ -274,7 +293,10 @@ export function recalc() {
   setValue('bd-net',       fmt(net));
   setValue('sticky-total-value', fmt(gross));
   setValue('bd-profit-hour', c.profitPerHour === null ? '—' : fmt(c.profitPerHour) + '/h');
-  setValue('bd-breakeven',   Number.isFinite(c.breakEven) ? fmt(c.breakEven) : '—');
+  // With VAT on it includes VAT, like the target price it is compared with.
+  setValue('bd-breakeven',   Number.isFinite(c.breakEven) ? fmt(c.breakEven * (1 + vatPct / 100)) : '—');
+  const evenLabel = document.getElementById('bd-breakeven-label');
+  if (evenLabel) evenLabel.textContent = `Break-even price${vatPct > 0 ? ' (incl. VAT)' : ''}`;
   // B7: per-unit price, only when pricing more than one unit
   setValue('bd-unit', fmt(c.unitGross));
   const unitLabel = document.getElementById('bd-unit-label');
@@ -320,25 +342,14 @@ export function recalc() {
   if (printLink) printLink.style.display = total > 0 ? 'flex' : 'none';
 
   // Target sell price: what the order earns at the price typed on the sheet
-  const target = num(addons.sellPrice);
+  const target = targetLine(num(addons.sellPrice), c);
   const cmp = document.getElementById('target-compare');
   const cmpVal = document.getElementById('target-delta');
   if (cmp && cmpVal) {
-    if (target > 0 && total > 0) {
-      // The target is what the buyer pays for the order, VAT included.
-      const at = priceEarns(target, { cost: c.cost, quantity: c.quantity, hours: hours * c.quantity, vatPct });
-      cmpVal.textContent = `At ${fmt(target)}${c.quantity > 1 ? ` for the order of ${c.quantity}` : ''}: ` + [
-        `profit ${fmt(at.profit)} (${shareText(at.share, vatPct)})`,
-        at.perHour === null ? '' : `${fmt(at.perHour)} per print hour`,
-        at.fee > 0 ? `fees ${fmt(at.fee)}` : '',
-      ].filter(Boolean).join(', ');
-      cmp.classList.toggle('over',  Math.round(at.profit * 100) > 0);
-      cmp.classList.toggle('under', isLoss(at.profit));
-      cmp.style.display = '';
-    } else {
-      cmp.style.display = 'none';
-      cmp.classList.remove('over', 'under');
-    }
+    if (target) cmpVal.textContent = target.text;
+    cmp.classList.toggle('over', target?.tone === 'over');
+    cmp.classList.toggle('under', target?.tone === 'under');
+    cmp.style.display = target ? '' : 'none';
   }
 
   updateBlockCallouts({ printer, hours, totalGrams: c.filGrams / c.quantity, total, bomCost: bomCost / c.quantity });

@@ -153,6 +153,14 @@ describe('parseBgcode (B45)', () => {
     ]) assert.throws(() => parseBgcode(bad), { message: REFUSED });
   });
 
+  it('refuses a block of settings far larger than a slicer writes', () => {
+    const lines = printerLines();
+    const padded = size => bgcode([block(PRINTER, lines + ';'.repeat(size - Buffer.byteLength(lines)))]);
+    const limit = 4 * 1024 * 1024;
+    assert.equal(parseBgcode(padded(limit)).filaments.length, 2);
+    assert.throws(() => parseBgcode(padded(limit + 1)), { message: REFUSED });
+  });
+
   it('refuses a file whose figures are all compressed', () => {
     const blocks = [block(PRINTER, printerLines(), { packed: true }), block(PRINT, ini(FIGURES), { packed: true })];
     assert.throws(() => parseBgcode(bgcode(blocks)), { message: REFUSED });

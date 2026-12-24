@@ -1,21 +1,21 @@
 // Entry point: wire everything up after the DOM is ready.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=78';
-import { saveSettings, saveJobDetails, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=78';
-import { initTabs, onPaneShow, initPickerOverlay, initCommaNote, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=78';
-import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=78';
-import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=78';
-import { renderSpools, initSpoolsUI } from './spools.js?v=78';
-import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=78';
-import { renderHistory, initArchive } from './archive.js?v=78';
-import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=78';
-import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=78';
-import { startAuthListener, logActivity } from './firebase.js?v=78';
-import { parseGcode, parseBgcode, parse3mf, parseStl, parseWarnings, plateMassG, sumPlates } from './parser.js?v=78';
-import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol, num } from './utils.js?v=78';
-import { initOnboarding } from './onboarding.js?v=78';
-import { initHelp } from './help.js?v=78';
-import { initSharedQuote } from './share.js?v=78';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=79';
+import { saveSettings, saveJobDetails, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=79';
+import { initTabs, onPaneShow, initPickerOverlay, initCommaNote, toast, toastWithUndo, closeUndo, friendlyError, activePane } from './ui.js?v=79';
+import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=79';
+import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=79';
+import { renderSpools, initSpoolsUI } from './spools.js?v=79';
+import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=79';
+import { renderHistory, initArchive } from './archive.js?v=79';
+import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=79';
+import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=79';
+import { startAuthListener, logActivity } from './firebase.js?v=79';
+import { parseGcode, parseBgcode, parse3mf, parseStl, parseWarnings, plateMassG, sumPlates } from './parser.js?v=79';
+import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol, num } from './utils.js?v=79';
+import { initOnboarding } from './onboarding.js?v=79';
+import { initHelp } from './help.js?v=79';
+import { initSharedQuote } from './share.js?v=79';
 
 // ---- title-block date ----
 (function setDate() {
@@ -52,6 +52,7 @@ const fileInput = document.getElementById('file-input');
 // A newer file supersedes one still parsing; only the latest may write.
 let fileGen = 0;
 const MAX_FILE_BYTES = 200 * 1024 * 1024;
+const MAX_FILAMENTS = 256; // more than any printer feeds; thousands of rows would lock the page
 
 // What the last file wrote on the sheet. A later file without a weight or a time
 // clears it, so one print's numbers never pass for the next one's. Values typed
@@ -82,6 +83,9 @@ export async function handleFile(file) {
     if (gen !== fileGen) return;
     if (!parsed.hours && parsed.filaments.length === 0) {
       throw new Error('No time or filament data found in this file');
+    }
+    if (parsed.filaments.length > MAX_FILAMENTS) {
+      throw new Error(`This file lists more than ${MAX_FILAMENTS} filaments, so it was not read.`);
     }
     // A new file is a new estimate, not an edit of the loaded product.
     clearEditingMode();
@@ -175,6 +179,7 @@ function countPlates() {
 platesList.addEventListener('change', e => {
   const plate = plateSet?.plates[e.target.dataset.plate];
   if (!plate) return;
+  closeUndo(); // a row put back now would bring the grams of the old ticks
   const { plates, ticked, rows, off, blank } = plateSet;
   if (e.target.checked) ticked.add(plate); else ticked.delete(plate);
   const sum = sumPlates(plates.filter(p => ticked.has(p)));
@@ -657,8 +662,8 @@ document.getElementById('bom-expand-btn')?.addEventListener('click', addBomRowAn
 // Other modules (products.js loadProductIntoEstimate, archive.js applyEntryToSheet)
 // fully replace addons.bom and dispatch this event to trigger a re-render.
 document.addEventListener('bom:render', renderBomRows);
-// Another sheet was loaded, so the plates of the last file no longer describe it.
-document.addEventListener('bom:render', () => showPlates(null));
+// Another sheet was loaded, so the last file's plates and time no longer describe it.
+document.addEventListener('bom:render', () => { fileTime = null; showPlates(null); });
 
 wireBomEvents();
 renderBomRows();
@@ -699,10 +704,10 @@ initSharedQuote();
 
 // ---- keyboard shortcuts ----
 document.addEventListener('keydown', e => {
-  // Don't intercept when typing in inputs. The drop zone's file field takes no
-  // typing and keeps the focus once a file is chosen, so it doesn't count.
+  // Don't intercept when typing in inputs. A file field and a tick box take no
+  // typing and keep the focus once used, so they don't count.
   const tag = (e.target.tagName || '').toUpperCase();
-  const inField = (tag === 'INPUT' && e.target.type !== 'file') || tag === 'TEXTAREA' || tag === 'SELECT' || !!e.target.isContentEditable;
+  const inField = (tag === 'INPUT' && !['file', 'checkbox'].includes(e.target.type)) || tag === 'TEXTAREA' || tag === 'SELECT' || !!e.target.isContentEditable;
   const overlayOpen = ['account-modal', 'help-modal', 'picker-overlay'].some(id => document.getElementById(id)?.classList.contains('show'));
   // Ctrl+P / Cmd+P on the Estimate pane → custom spec-sheet print.
   // Browsers' default Ctrl+P would print the entire app page (layer

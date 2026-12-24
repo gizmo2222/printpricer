@@ -63,7 +63,7 @@ describe('computeProductBreakdown', () => {
     close(b.total, subtotal * 1.1 * 1.4 + 4);
     close(b.feeAmt, 0.2 + b.total * 0.095 + 0.25);
     close(b.net, b.total - b.feeAmt);
-    close(b.targetDelta, 30 - b.total);
+    assert.equal(b.target, 30);
     assert.equal(b.printer.name, 'X1C');
   });
 
@@ -102,8 +102,8 @@ describe('computeProductBreakdown', () => {
     close(b.feeAmt, b.total * 0.1);
   });
 
-  it('has no target delta without a target price', () => {
-    assert.equal(computeProductBreakdown({ ...product, sellPrice: '' }).targetDelta, null);
+  it('has no target without a target price', () => {
+    assert.equal(computeProductBreakdown({ ...product, sellPrice: '' }).target, 0);
   });
 
   it('is all zeros for an empty product', () => {
@@ -111,7 +111,7 @@ describe('computeProductBreakdown', () => {
     const b = computeProductBreakdown({});
     assert.equal(b.total, 0);
     assert.equal(b.net, 0);
-    assert.equal(b.targetDelta, null);
+    assert.equal(b.target, 0);
   });
 });
 
