@@ -254,13 +254,14 @@ export async function importSpoolsFromFile(file) {
     if (!spools.length) throw new Error('No spools found: every row was missing a name.');
     const skipText = skipped ? `, ${skipped} row${skipped === 1 ? '' : 's'} skipped` : '';
     if (!confirm(`Import ${spools.length} spool${spools.length === 1 ? '' : 's'}${skipText}?`)) return;
-    const before = loadSpools();
-    saveSpools([...before, ...spools]);
+    saveSpools([...loadSpools(), ...spools]);
     renderSpools();
     renderFilaments();
     logActivity(`imported ${spools.length} spools from CSV`);
     toastWithUndo(`Imported ${spools.length} spool${spools.length === 1 ? '' : 's'}`, () => {
-      saveSpools(before);
+      // Out of the list as it is by now: the others may have changed since.
+      const imported = new Set(spools.map(s => s.id));
+      saveSpools(loadSpools().filter(s => !imported.has(s.id)));
       renderSpools();
       renderFilaments();
       toast('Import undone');
@@ -530,7 +531,7 @@ function buildSpoolForm(editing) {
   const weighNote  = wrap.querySelector('#sf-weigh-note');
   const openedWith = remainingInput.value;
   let typedLeft = openedWith; // Remaining without the scale, for when the reading is cleared
-  let countSet = false;       // Remaining was typed or refilled in this form
+  let countSet = false;       // Remaining was typed or refilled in this form, and not emptied again
   // Firefox hands over '' for text that is not a number, which is not the same as blank.
   const typed = field => (field.validity?.badInput ? 'not a number' : field.value);
   const weigh = () => weighSpool({
@@ -551,7 +552,7 @@ function buildSpoolForm(editing) {
   const onWeigh = done => { remainingInput.value = showWeighed(done).left ?? typedLeft; };
   const onCount = () => {
     typedLeft = remainingInput.value;
-    countSet = true;
+    countSet = typed(remainingInput) !== '';
     scaleInput.value = '';
     showWeighed(true);
   };
@@ -561,7 +562,7 @@ function buildSpoolForm(editing) {
   }
   remainingInput.addEventListener('input', onCount);
   spoolGramsInput.addEventListener('input', () => {
-    if (!editing) typedLeft = spoolGramsInput.value; // a new spool starts full
+    if (!editing && !countSet) typedLeft = spoolGramsInput.value; // a new spool starts full
     onWeigh(true);
   });
   showWeighed(true);
@@ -590,10 +591,12 @@ function buildSpoolForm(editing) {
     if (!name) { toast('Spool name required', true); return; }
     const weighed = weigh();
     if (weighed.error) { toast(weighed.text, true); return; }
+    const left = weighed.left ?? typed(remainingInput);
+    if (left === '' || isNaN(left)) { toast('Type how much is left on the spool, or 0 if it is empty.', true); return; }
     const norm = normalizeSpoolInput({
       costPerKg: wrap.querySelector('#sf-cost').value,
       spoolGrams: wrap.querySelector('#sf-spool-grams').value,
-      remainingGrams: weighed.left ?? remainingInput.value,
+      remainingGrams: left,
     });
     const data = {
       name,
@@ -618,18 +621,21 @@ function buildSpoolForm(editing) {
     const all = loadSpools();
     if (editing) {
       const idx = all.findIndex(x => x.id === editing.id);
-      if (idx !== -1) {
-        // The count may have changed since the form opened. A Remaining nobody
-        // touched keeps it as it is now, and the log takes the change from there.
-        const before = Math.max(0, num(all[idx].remainingGrams));
-        if (!weighLine && !countSet && remainingInput.value === openedWith) data.remainingGrams = before;
-        const afterGrams = data.remainingGrams;
-        const grams = +(afterGrams - before).toFixed(2);
-        const spool = { ...all[idx], ...data, refillHistory: all[idx].refillHistory || [] };
-        if (weighLine) logSpoolChange(spool, { ...weighLine, grams, afterGrams });
-        else if (grams) logSpoolChange(spool, { op: grams > 1 ? 'refill' : 'edit', grams, afterGrams });
-        all[idx] = spool;
+      if (idx === -1) {
+        toast('That spool was deleted in the meantime, so nothing was saved.', true);
+        renderSpools(); // closes the form too
+        return;
       }
+      // The count may have changed since the form opened. A Remaining nobody
+      // touched keeps it as it is now, and the log takes the change from there.
+      const before = Math.max(0, num(all[idx].remainingGrams));
+      if (!weighLine && !countSet && remainingInput.value === openedWith) data.remainingGrams = before;
+      const afterGrams = data.remainingGrams;
+      const grams = +(afterGrams - before).toFixed(2);
+      const spool = { ...all[idx], ...data, refillHistory: all[idx].refillHistory || [] };
+      if (weighLine) logSpoolChange(spool, { ...weighLine, grams, afterGrams });
+      else if (grams) logSpoolChange(spool, { op: grams > 1 ? 'refill' : 'edit', grams, afterGrams });
+      all[idx] = spool;
       toast('Spool updated');
     } else {
       const newSpool = { id: Date.now(), ...data, refillHistory: [] };

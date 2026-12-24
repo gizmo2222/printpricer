@@ -323,6 +323,43 @@ describe('edit form', () => {
     assert.ok(form());
   });
 
+  it('an emptied Remaining is refused, and 0 is an empty spool', async () => {
+    put([S()]);
+    renderSpools();
+    await btn('edit', 1).fire('click');
+    const left = form().byId['sf-remaining'];
+    for (const [value, badInput] of [['', false], ['', true]]) { // Firefox hands over '' for text too
+      left.value = value;
+      left.validity = { badInput };
+      await left.fire('input');
+      await form().byId['sf-save'].fire('click');
+      assert.equal(el('toast').textContent, 'Type how much is left on the spool, or 0 if it is empty.');
+      assert.ok(el('toast').classList.contains('error'));
+      assert.deepEqual(spools(), [S()]);
+    }
+    left.value = '0';
+    left.validity = { badInput: false };
+    await left.fire('input');
+    await form().byId['sf-save'].fire('click');
+    assert.equal(spools()[0].remainingGrams, 0);
+    assert.equal(form(), null);
+  });
+
+  it('a spool deleted while its form is open is not "updated"', async () => {
+    enterCloudMode();
+    put([S(), S({ id: 2, name: 'Other' })]);
+    renderSpools();
+    await btn('edit', 1).fire('click');
+    put([S({ id: 2, name: 'Other' })]); // in another tab, or by a group member
+    await form().byId['sf-save'].fire('click');
+    assert.equal(el('toast').textContent, 'That spool was deleted in the meantime, so nothing was saved.');
+    assert.ok(el('toast').classList.contains('error'));
+    assert.deepEqual(spools(), [S({ id: 2, name: 'Other' })]);
+    assert.equal(form(), null);
+    assert.deepEqual(activity, []);
+    assert.deepEqual(pushed, []);
+  });
+
   it('logs the update to the group activity feed', async () => {
     enterCloudMode();
     put([S()]);
@@ -660,6 +697,18 @@ describe('add form and initSpoolsUI', () => {
     f.byId['sf-spool-grams'].value = '750';
     await f.byId['sf-spool-grams'].fire('input');
     assert.equal(f.byId['sf-remaining'].value, '750');
+  });
+
+  it('a count typed on a new spool stays when the full weight comes after it', async () => {
+    await fire('spool-add-btn', 'click');
+    const f = form(), full = f.byId['sf-spool-grams'], left = f.byId['sf-remaining'];
+    const type = async (field, value) => { field.value = value; await field.fire('input'); };
+    await type(left, '400');
+    await type(full, '750');
+    assert.equal(left.value, '400');
+    await type(left, ''); // emptied again: it follows the full weight as before
+    for (const v of ['5', '50', '500']) await type(full, v);
+    assert.equal(left.value, '500');
   });
 
   it('save adds a normalised spool with empty refill history', async () => {

@@ -265,6 +265,18 @@ describe('importSpoolsFromFile', () => {
     assert.match(toastEl().textContent, /Import undone/);
   });
 
+  it('undo takes out the imported spools and leaves what changed since', async () => {
+    saveSpools([OLD]);
+    await importSpoolsFromFile(csvFile('name,material\nA,PLA\nB,PETG\n'));
+    const [old, a, b] = loadSpools();
+    const used = { ...old, remainingGrams: 4 }, added = { ...OLD, id: 2, name: 'Added' };
+    saveSpools([used, { ...a, notes: 'opened' }, b, added]); // by a group member, or in another tab
+    const keys = docHandlers('keydown');
+    keys[keys.length - 1]({ altKey: true, key: 'z', preventDefault() {} });
+    assert.deepEqual(loadSpools(), [used, added]);
+    assert.match(toastEl().textContent, /Import undone/);
+  });
+
   it('changes nothing when the confirm is declined', async () => {
     saveSpools([OLD]);
     await importSpoolsFromFile(csvFile('name\nA'));
