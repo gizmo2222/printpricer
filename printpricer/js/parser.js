@@ -6,9 +6,9 @@
 // using either per-triangle paint_color/extruder/pindex attributes, or
 // part-level extruder mappings from model_settings.config.
 
-import { settings } from './state.js?v=72';
-import { getActivePrinter } from './storage.js?v=72';
-import { parseTimeStr, fmt, formatHours } from './utils.js?v=72';
+import { settings } from './state.js?v=73';
+import { getActivePrinter } from './storage.js?v=73';
+import { parseTimeStr, fmt, formatHours } from './utils.js?v=73';
 
 // ---------- regex literals (module-scope so they aren't re-compiled) ----------
 
@@ -159,6 +159,45 @@ function bambuWeights(search, text) {
   const slots = sm ? sm[1].split(',').map(s => parseInt(s, 10)) : slotTypes.map((_, i) => i + 1);
   const aligned = slots.length === weights.length;
   return { weights, types: weights.map((_, i) => (aligned && slotTypes[slots[i] - 1]) || '') };
+}
+
+// ---------- bgcode ----------
+
+// PrusaSlicer's binary G-code (layout: doc/specifications.md in prusa3d/libbgcode):
+// a 10-byte header, then blocks, all little-endian. The printer block (3) and the
+// print block (4) hold the slicer's figures as key=value lines. PrusaSlicer 2.9 writes
+// the printer block plain and deflates the print block, which repeats the same figures,
+// so a compressed block is passed over. Checksums are not checked: a size that runs
+// past the end of the file is refused, and a figure is only read under its own key.
+const BGCODE_ERROR = 'This .bgcode file could not be read. In PrusaSlicer, File > Convert > "Convert binary G-code to ASCII" makes a .gcode file to drop here instead.';
+
+export function parseBgcode(buf) {
+  const view = new DataView(buf);
+  const size = buf.byteLength;
+  if (size < 10 || view.getUint32(0, true) !== 0x45444347) throw new Error(BGCODE_ERROR); // "GCDE"
+  const checksum = view.getUint16(8, true) ? 4 : 0;
+  const text = {}; // block type → its lines; a file holds one block of each
+  let at = 10;
+  while (at + 8 <= size) {
+    const type = view.getUint16(at, true);
+    if (type === 1) break; // the toolpath; every figure stands before it
+    const packed = view.getUint16(at + 2, true) !== 0;
+    if (packed && at + 12 > size) throw new Error(BGCODE_ERROR);
+    const length = view.getUint32(at + (packed ? 8 : 4), true);
+    const start = at + (packed ? 12 : 8) + (type === 5 ? 6 : 2); // a thumbnail has three parameters
+    if (start + length + checksum > size) throw new Error(BGCODE_ERROR);
+    if (!packed && (type === 3 || type === 4)) {
+      text[type] ??= new TextDecoder().decode(new Uint8Array(buf, start, length));
+    }
+    at = start + length + checksum;
+  }
+  // Only the lines with figures: the object list among them can be long, and holds
+  // whatever names the models have. As comment lines, parseGcode reads them.
+  const lines = `${text[3] ?? ''}\n${text[4] ?? ''}`.split('\n')
+    .filter(l => /^(?:total )?filament|^estimated printing time/.test(l));
+  const result = parseGcode(lines.map(l => `; ${l}`).join('\n'));
+  if (!result.hours && !result.filaments.length) throw new Error(BGCODE_ERROR);
+  return result;
 }
 
 // ---------- B33 cross-checks ----------

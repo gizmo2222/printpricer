@@ -11,27 +11,27 @@
   <!-- Cache-buster query string is bumped on each meaningful release so
        browsers fetch the new module set instead of stale ES-module copies.
        Bump this when you ship CSS or JS changes. -->
-  <link rel="stylesheet" href="css/styles.css?v=72">
+  <link rel="stylesheet" href="css/styles.css?v=73">
   <!-- B26: fetch the whole module graph in parallel instead of import by import.
        Each href must carry the same ?v= as the imports or the module loads twice.
        The Firebase SDK is left out on purpose: it loads lazily after first paint. -->
-  <link rel="modulepreload" href="js/state.js?v=72">
-  <link rel="modulepreload" href="js/utils.js?v=72">
-  <link rel="modulepreload" href="js/ui.js?v=72">
-  <link rel="modulepreload" href="js/storage.js?v=72">
-  <link rel="modulepreload" href="js/calc.js?v=72">
-  <link rel="modulepreload" href="js/filaments.js?v=72">
-  <link rel="modulepreload" href="js/firebase.js?v=72">
-  <link rel="modulepreload" href="js/auth-ui.js?v=72">
-  <link rel="modulepreload" href="js/activity.js?v=72">
-  <link rel="modulepreload" href="js/spools.js?v=72">
-  <link rel="modulepreload" href="js/printers.js?v=72">
-  <link rel="modulepreload" href="js/products.js?v=72">
-  <link rel="modulepreload" href="js/archive.js?v=72">
-  <link rel="modulepreload" href="js/share.js?v=72">
-  <link rel="modulepreload" href="js/parser.js?v=72">
-  <link rel="modulepreload" href="js/onboarding.js?v=72">
-  <link rel="modulepreload" href="js/help.js?v=72">
+  <link rel="modulepreload" href="js/state.js?v=73">
+  <link rel="modulepreload" href="js/utils.js?v=73">
+  <link rel="modulepreload" href="js/ui.js?v=73">
+  <link rel="modulepreload" href="js/storage.js?v=73">
+  <link rel="modulepreload" href="js/calc.js?v=73">
+  <link rel="modulepreload" href="js/filaments.js?v=73">
+  <link rel="modulepreload" href="js/firebase.js?v=73">
+  <link rel="modulepreload" href="js/auth-ui.js?v=73">
+  <link rel="modulepreload" href="js/activity.js?v=73">
+  <link rel="modulepreload" href="js/spools.js?v=73">
+  <link rel="modulepreload" href="js/printers.js?v=73">
+  <link rel="modulepreload" href="js/products.js?v=73">
+  <link rel="modulepreload" href="js/archive.js?v=73">
+  <link rel="modulepreload" href="js/share.js?v=73">
+  <link rel="modulepreload" href="js/parser.js?v=73">
+  <link rel="modulepreload" href="js/onboarding.js?v=73">
+  <link rel="modulepreload" href="js/help.js?v=73">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js" defer integrity="sha512-/ICos1xr6gGjsbC2d7Z6D0hmKAnNbkCv5Pp803Q75xgHowbEcgI4CVOHMHUux/ZorCuod6dzuJOjfNoCKV0tRw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
@@ -92,19 +92,19 @@
           <button class="onboard-step" data-onboard-jump="calc" type="button">
             <span class="num">STEP 03</span>
             <span class="label">Drop a file</span>
-            <span class="hint">Drag a .gcode, .3mf or .stl below — print time and filament weight auto-fill.</span>
+            <span class="hint">Drag a .gcode, .bgcode, .3mf or .stl below — print time and filament weight auto-fill.</span>
           </button>
         </div>
       </div>
 
-      <label class="dropsheet" id="dropzone" data-hint="Drop a sliced file (.gcode / .3mf) to auto-fill print time and filament weight. Model-only 3MFs and bare .stl files fall back to a geometry-based estimate.">
+      <label class="dropsheet" id="dropzone" data-hint="Drop a sliced file (.gcode / .bgcode / .3mf) to auto-fill print time and filament weight. Model-only 3MFs and bare .stl files fall back to a geometry-based estimate.">
         <span class="icon"></span>
         <span class="text">
           <strong>Drop project file</strong>
-          <span class="hint">.gcode · .gco · .3mf · .stl — auto-fills time and filament</span>
+          <span class="hint">.gcode · .gco · .bgcode · .3mf · .stl — auto-fills time and filament</span>
           <span class="privacy">Files are read on this device and never uploaded</span>
         </span>
-        <input type="file" id="file-input" accept=".gcode,.gco,.g,.3mf,.stl">
+        <input type="file" id="file-input" accept=".gcode,.gco,.g,.bgcode,.bgc,.3mf,.stl">
       </label>
 
       <section class="block">
@@ -896,7 +896,7 @@
         <ol>
           <li>Open <span class="layer-name">03 Printers</span> and add at least one printer. Its wattage, hourly rate, and throughput drive every estimate.</li>
           <li><em>(Optional)</em> Open <span class="layer-name">02 Spools</span> and add the filament you have on hand. This auto-fills the cost on the Estimate sheet and tracks remaining grams as you print.</li>
-          <li>On <span class="layer-name">01 Estimate</span>, drag a <code>.gcode</code>, <code>.3mf</code> or <code>.stl</code> file onto the drop zone — print time and filament weight fill in automatically. Or enter values manually.</li>
+          <li>On <span class="layer-name">01 Estimate</span>, drag a <code>.gcode</code>, <code>.bgcode</code>, <code>.3mf</code> or <code>.stl</code> file onto the drop zone — print time and filament weight fill in automatically. Or enter values manually.</li>
           <li>Click <strong>Stamp &amp; Archive</strong> to save the quote. You have 8 seconds to undo.</li>
         </ol>
       </div>
@@ -923,6 +923,7 @@
         <h4>What files the app reads</h4>
         <ul>
           <li><code>.gcode</code> from PrusaSlicer / OrcaSlicer / SuperSlicer / Cura / Bambu Studio — reads the print time and the grams the slicer wrote into the file. Some Bambu Studio files hold no grams; the app then says so and you type them.</li>
+          <li><code>.bgcode</code> (binary G-code from PrusaSlicer) — reads the same print time and grams. If one cannot be read, use <strong>File &gt; Convert &gt; Convert binary G-code to ASCII</strong> in PrusaSlicer and drop the <code>.gcode</code> it makes.</li>
           <li><code>.3mf</code> sliced from Bambu Studio / OrcaSlicer — reads <code>slice_info.config</code> (filament weights + prediction time) or the embedded gcode.</li>
           <li><code>.3mf</code> model-only (downloaded from MakerWorld / Printables, project saved before slicing) — falls back to <strong>geometry-based estimation</strong>: parses the mesh, computes volume × density × fill fraction, and proportions per filament by part-volume share. ±30% accurate; tune the factors in <span class="layer-name">05 Defaults</span>.</li>
           <li>Bare <code>.stl</code> (binary or ASCII, assumed to be in mm) — geometry-based estimate: one filament row from mesh volume × density × fill fraction; print time from the active printer's throughput.</li>
@@ -993,6 +994,6 @@
 
   <datalist id="spool-list"></datalist>
 
-  <script type="module" src="js/main.js?v=72"></script>
+  <script type="module" src="js/main.js?v=73"></script>
 </body>
 </html>

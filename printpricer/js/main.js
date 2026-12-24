@@ -1,21 +1,21 @@
 // Entry point: wire everything up after the DOM is ready.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=72';
-import { saveSettings, saveJobDetails, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=72';
-import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=72';
-import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=72';
-import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=72';
-import { renderSpools, initSpoolsUI } from './spools.js?v=72';
-import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=72';
-import { renderHistory, initArchive } from './archive.js?v=72';
-import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=72';
-import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=72';
-import { startAuthListener, logActivity } from './firebase.js?v=72';
-import { parseGcode, parse3mf, parseStl, parseWarnings } from './parser.js?v=72';
-import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol, num } from './utils.js?v=72';
-import { initOnboarding } from './onboarding.js?v=72';
-import { initHelp } from './help.js?v=72';
-import { initSharedQuote } from './share.js?v=72';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=73';
+import { saveSettings, saveJobDetails, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=73';
+import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=73';
+import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=73';
+import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=73';
+import { renderSpools, initSpoolsUI } from './spools.js?v=73';
+import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=73';
+import { renderHistory, initArchive } from './archive.js?v=73';
+import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=73';
+import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=73';
+import { startAuthListener, logActivity } from './firebase.js?v=73';
+import { parseGcode, parseBgcode, parse3mf, parseStl, parseWarnings } from './parser.js?v=73';
+import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol, num } from './utils.js?v=73';
+import { initOnboarding } from './onboarding.js?v=73';
+import { initHelp } from './help.js?v=73';
+import { initSharedQuote } from './share.js?v=73';
 
 // ---- title-block date ----
 (function setDate() {
@@ -67,12 +67,14 @@ export async function handleFile(file) {
     }
     if (/\.(gcode|gco|g)$/.test(name)) {
       parsed = parseGcode(await file.text());
+    } else if (/\.bgc(ode)?$/.test(name)) {
+      parsed = parseBgcode(await file.arrayBuffer());
     } else if (name.endsWith('.3mf')) {
       parsed = await parse3mf(file);
     } else if (name.endsWith('.stl')) {
       parsed = parseStl(await file.arrayBuffer());
     } else {
-      throw new Error('Use a .gcode, .3mf or .stl file');
+      throw new Error('Use a .gcode, .bgcode, .3mf or .stl file');
     }
     if (gen !== fileGen) return;
     if (!parsed.hours && parsed.filaments.length === 0) {
