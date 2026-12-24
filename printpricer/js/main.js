@@ -1,21 +1,21 @@
 // Entry point: wire everything up after the DOM is ready.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=76';
-import { saveSettings, saveJobDetails, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=76';
-import { initTabs, onPaneShow, initPickerOverlay, initCommaNote, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=76';
-import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=76';
-import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=76';
-import { renderSpools, initSpoolsUI } from './spools.js?v=76';
-import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=76';
-import { renderHistory, initArchive } from './archive.js?v=76';
-import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=76';
-import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=76';
-import { startAuthListener, logActivity } from './firebase.js?v=76';
-import { parseGcode, parseBgcode, parse3mf, parseStl, parseWarnings } from './parser.js?v=76';
-import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol, num } from './utils.js?v=76';
-import { initOnboarding } from './onboarding.js?v=76';
-import { initHelp } from './help.js?v=76';
-import { initSharedQuote } from './share.js?v=76';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=77';
+import { saveSettings, saveJobDetails, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=77';
+import { initTabs, onPaneShow, initPickerOverlay, initCommaNote, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=77';
+import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=77';
+import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=77';
+import { renderSpools, initSpoolsUI } from './spools.js?v=77';
+import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=77';
+import { renderHistory, initArchive } from './archive.js?v=77';
+import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=77';
+import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=77';
+import { startAuthListener, logActivity } from './firebase.js?v=77';
+import { parseGcode, parseBgcode, parse3mf, parseStl, parseWarnings, plateMassG, sumPlates } from './parser.js?v=77';
+import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol, num } from './utils.js?v=77';
+import { initOnboarding } from './onboarding.js?v=77';
+import { initHelp } from './help.js?v=77';
+import { initSharedQuote } from './share.js?v=77';
 
 // ---- title-block date ----
 (function setDate() {
@@ -118,6 +118,7 @@ export async function handleFile(file) {
       missing.push(`No filament weight in this file. ${kept ? 'The grams on the sheet are unchanged.' : 'Type the grams.'}`);
     }
     renderFilaments();
+    showPlates(parsed.plates);
     document.getElementById('print-name').value = file.name.replace(/\.[^.]+$/, '');
     recalc();
     if (parsed.estimated) {
@@ -125,6 +126,7 @@ export async function handleFile(file) {
       toast([`Estimated from geometry${vol} — review values`, ...missing].join('. '), missing.length > 0);
     } else {
       const parts = [];
+      if (parsed.plates) parts.push(`${parsed.plates.length} plates`);
       if (parsed.hours) parts.push(formatHours(parsed.hours));
       if (parsed.filaments.length) parts.push(`${parsed.filaments.length} filament${parsed.filaments.length > 1 ? 's' : ''}`);
       // B33: flag values that look wrong, and a filament cost far from the slicer's.
@@ -138,6 +140,88 @@ export async function handleFile(file) {
     toast(err.message || 'Could not parse file', true);
   }
 }
+
+// ---- plates of a sliced 3MF ----
+// All plates of a file are added up at first; a tick per plate under the drop zone
+// leaves one out. A tick recounts only what the file put on the sheet: values typed
+// over it, rows added by hand and rows deleted stay as they are. The ticks are not
+// saved, so the line goes away as soon as another sheet is loaded.
+const platesList = document.getElementById('plates-list');
+let plateSet = null; // { plates, ticked, rows: label → its row, off: rows a tick took off, blank }
+
+function showPlates(plates) {
+  plateSet = plates ? {
+    plates,
+    ticked: new Set(plates),
+    rows: new Map(filaments.map(f => [f.name, f])),
+    off: new Set(),
+    blank: null,
+  } : null;
+  platesList.innerHTML = (plates || []).map((p, i) => {
+    const grams = plateMassG(p);
+    const text = [`Plate ${p.name}`, grams > 0 ? `${grams.toFixed(1)} g` : 'no weight', p.hours > 0 ? formatHours(p.hours) : 'no time'];
+    return `<label class="check"><input type="checkbox" data-plate="${i}" checked><span>${escapeHtml(text.join(' · '))}</span></label>`;
+  }).join('');
+  document.getElementById('plates').hidden = !plates;
+  countPlates();
+}
+
+function countPlates() {
+  const all = plateSet ? plateSet.plates.length : 0;
+  const n = plateSet ? plateSet.ticked.size : 0;
+  document.getElementById('plates-count').textContent = !all ? '' : n === all ? `${all} plates added` : `${n} of ${all} plates added`;
+}
+
+platesList.addEventListener('change', e => {
+  const plate = plateSet?.plates[e.target.dataset.plate];
+  if (!plate) return;
+  const { plates, ticked, rows, off, blank } = plateSet;
+  if (e.target.checked) ticked.add(plate); else ticked.delete(plate);
+  const sum = sumPlates(plates.filter(p => ticked.has(p)));
+  const typed = new Set();
+
+  const timeH = document.getElementById('time-h');
+  const timeM = document.getElementById('time-m');
+  if (timeH.value === fileTime[0] && timeM.value === fileTime[1]) {
+    const { hrs, mins } = sum.hours > 0 ? splitHours(sum.hours) : { hrs: '', mins: '' };
+    timeH.value = hrs;
+    timeM.value = mins;
+    fileTime = [timeH.value, timeM.value];
+  } else {
+    typed.add('time');
+  }
+
+  const grams = new Map(sum.filaments.map(f => [f.name, f.grams]));
+  const fromFile = [];
+  for (const [label, row] of rows) {
+    const onSheet = filaments.includes(row);
+    if (!onSheet && !off.has(row)) continue; // deleted by hand
+    if (onSheet && row.grams !== fileGrams.get(row)) {
+      typed.add('grams');
+      fromFile.push(row);
+    } else if (grams.has(label)) {
+      row.grams = grams.get(label);
+      fileGrams.set(row, row.grams);
+      off.delete(row);
+      fromFile.push(row);
+    } else {
+      off.add(row); // keeps its spool and cost for the next tick
+    }
+  }
+  const files = new Set(rows.values());
+  const byHand = filaments.filter(f => !files.has(f) && !(f === blank && !f.name && !f.spoolId && f.grams === ''));
+  filaments.length = 0;
+  filaments.push(...fromFile, ...byHand);
+  plateSet.blank = null;
+  if (filaments.length === 0) {
+    resetFilaments();
+    plateSet.blank = filaments[0];
+  }
+  countPlates();
+  renderFilaments();
+  recalc();
+  if (typed.size) toast(`The ${[...typed].join(' and ')} you typed ${typed.has('grams') ? 'stay' : 'stays'}.`, true);
+});
 
 fileInput.addEventListener('change', e => {
   const f = e.target.files[0];
@@ -573,6 +657,8 @@ document.getElementById('bom-expand-btn')?.addEventListener('click', addBomRowAn
 // Other modules (products.js loadProductIntoEstimate, archive.js applyEntryToSheet)
 // fully replace addons.bom and dispatch this event to trigger a re-render.
 document.addEventListener('bom:render', renderBomRows);
+// Another sheet was loaded, so the plates of the last file no longer describe it.
+document.addEventListener('bom:render', () => showPlates(null));
 
 wireBomEvents();
 renderBomRows();

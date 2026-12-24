@@ -713,6 +713,19 @@ body.first-load .pane.active .block:nth-child(4) { animation-delay: 0.22s; }
   margin-top: 4px;
 }
 
+/* ---------- plates of a sliced 3MF ---------- */
+.plates { margin: calc(-1 * var(--space-2)) 0 var(--space-5); }
+.plates-count {
+  display: block;
+  font-family: var(--condensed);
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.plates-list { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
+.plates .note-xs { margin-bottom: 0; }
+
 /* ---------- select ---------- */
 select.input {
   appearance: none; cursor: pointer;

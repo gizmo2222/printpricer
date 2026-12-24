@@ -64,7 +64,7 @@ Drop a `.gcode`, `.gco`, `.bgcode`, `.3mf`, or `.stl` file onto the upload zone,
 | PrusaSlicer / OrcaSlicer / SuperSlicer | `.gcode` | Reads `; estimated printing time` and `; filament used [g]` |
 | PrusaSlicer | `.bgcode`, `.bgc` (binary) | Reads the same time, grams and materials from the file's printer block, which PrusaSlicer 2.9 writes uncompressed. Compressed blocks are skipped. A file that gives no figures is refused with the way round: **File > Convert > Convert binary G-code to ASCII** in PrusaSlicer |
 | Bambu Studio / QIDI Studio | `.gcode` (raw) | Reads `; total estimated time:` and `; total filament weight [g] :`, with the material from `; filament_type`. A Bambu Studio file for one of its own printers often holds no weight; the toast then asks for the grams and the last file's filament rows are cleared |
-| Bambu Studio / OrcaSlicer | `.3mf` (sliced) | Reads `slice_info.config` and `plate_*.json` for prediction time and per-filament `used_g` |
+| Bambu Studio / OrcaSlicer | `.3mf` (sliced) | Reads `slice_info.config` and `plate_*.json` for prediction time and per-filament `used_g`. Several sliced plates (saved with *Export all plate sliced file*) are added up; a tick per plate leaves one out, and the quantity then counts sets |
 | Bambu Studio / PrusaSlicer | `.gcode.3mf` | Reads the embedded gcode |
 | Cura | `.gcode` | Reads `;TIME:` and `;Filament used: 1.23m` (per extruder), converted to grams. Uses `material_diameter` and the material type if the file states them, else 1.75 mm and the **Density** from Defaults (a known material uses its own density: PLA 1.24, PETG 1.27, ABS 1.04, ASA 1.07, TPU 1.21, PC 1.20, nylon 1.14) |
 | **Any slicer** | `.3mf` (model-only) | Falls back to **geometry-based estimation** — see below |

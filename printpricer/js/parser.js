@@ -6,9 +6,9 @@
 // using either per-triangle paint_color/extruder/pindex attributes, or
 // part-level extruder mappings from model_settings.config.
 
-import { settings } from './state.js?v=76';
-import { getActivePrinter } from './storage.js?v=76';
-import { parseTimeStr, fmt, formatHours } from './utils.js?v=76';
+import { settings } from './state.js?v=77';
+import { getActivePrinter } from './storage.js?v=77';
+import { parseTimeStr, fmt, formatHours } from './utils.js?v=77';
 
 // ---------- regex literals (module-scope so they aren't re-compiled) ----------
 
@@ -29,6 +29,7 @@ const RE_ITEM         = /<item\b([^>]*?)\/?>/gi;
 const MAX_GCODE_BYTES = 256 * 1024 * 1024;
 const MAX_XML_BYTES   = 64 * 1024 * 1024;
 const MAX_PLACEMENTS  = 20000;
+const MAX_PLATES      = 1000; // each one becomes a tick box
 
 const ATTR_RE = new Map(); // one compiled regex per attribute name
 const attrOf = (attrs, name) => {
@@ -225,14 +226,21 @@ function slicerFigures(search) {
 export function parseWarnings(parsed, { appFilamentCost = 0 } = {}) {
   const out = [];
   if (!parsed || parsed.estimated) return out;
-  const hours = Math.max(0, +parsed.hours || 0);
-  const grams = (parsed.filaments || []).reduce((t, f) => t + Math.max(0, +f.grams || 0), 0);
+  const grams = plateMassG(parsed);
   const sl = parsed.slicer || {};
-  if (hours > 500) out.push(`print time of ${formatHours(hours)} is unusually long`);
-  if (grams > 10000) out.push(`${(grams / 1000).toFixed(1)} kg of filament is unusually heavy`);
-  if (hours >= 0.1 && grams > 0) {
-    const gph = grams / hours;
-    if (gph > 250 || gph < 0.3) out.push(`${gph < 10 ? gph.toFixed(1) : Math.round(gph)} g per hour is unusual`);
+  // Each plate is a print of its own, so several plates are checked one by one.
+  // A few warnings are enough for one message.
+  const prints = parsed.plates ? parsed.plates.map(p => [`plate ${p.name}: `, p]) : [['', parsed]];
+  for (const [where, p] of prints) {
+    if (out.length >= 3) break;
+    const hours = Math.max(0, +p.hours || 0);
+    const mass = plateMassG(p);
+    if (hours > 500) out.push(`${where}print time of ${formatHours(hours)} is unusually long`);
+    if (mass > 10000) out.push(`${where}${(mass / 1000).toFixed(1)} kg of filament is unusually heavy`);
+    if (hours >= 0.1 && mass > 0) {
+      const gph = mass / hours;
+      if (gph > 250 || gph < 0.3) out.push(`${where}${gph < 10 ? gph.toFixed(1) : Math.round(gph)} g per hour is unusual`);
+    }
   }
   if (grams > 0 && sl.volumeCm3 > 0) {
     const d = grams / sl.volumeCm3;
@@ -297,23 +305,24 @@ export async function parse3mf(file) {
   const xml = await readByRegex(/slice_info\.config$/i);
   if (xml !== null) {
     const plates = [];
-    let pm;
-    while ((pm = RE_PLATE.exec(xml))) plates.push(parsePlateBody(pm[1]));
-    RE_PLATE.lastIndex = 0;
+    for (const [, body] of xml.matchAll(RE_PLATE)) {
+      if (plates.length === MAX_PLATES) throw new Error('This 3MF has too many plates to read.');
+      plates.push(parsePlateBody(body, plates.length + 1));
+    }
     if (plates.length === 0) {
       const flat = parsePlateBody(xml);
       if (flat.hours > 0 || flat.filaments.length > 0) plates.push(flat);
     }
-    let chosen = null;
-    for (let i = 0; i < plates.length; i++) {
-      if (plates[i].hours === 0 && plates[i].filaments.length === 0) continue;
-      if (!chosen || plateMassG(plates[i]) > plateMassG(chosen)) {
-        chosen = plates[i];
-      }
-    }
-    if (chosen) {
-      result.hours = chosen.hours;
-      result.filaments = chosen.filaments;
+    // Every sliced plate counts, added up here and not taken from a total in the
+    // file. Without a time or a weight on any plate the steps below fill the gap,
+    // and they read the first plate only, so then this step does the same.
+    const sliced = plates.filter(p => p.hours > 0 || p.filaments.length > 0);
+    const sum = sumPlates(sliced);
+    if (sliced.length > 1 && sum.hours > 0 && sum.filaments.length > 0) {
+      Object.assign(result, sum, { plates: sliced });
+    } else if (sliced.length > 0) {
+      result.hours = sliced[0].hours;
+      result.filaments = sliced[0].filaments;
     }
   }
 
@@ -397,12 +406,15 @@ export async function parse3mf(file) {
 
 // ---------- plate-body parsing helpers ----------
 
-function parsePlateBody(body) {
-  const plate = { hours: 0, filaments: [] };
+// `name` is the slicer's own number for the plate. A file can leave plates out,
+// so its first one may be plate 3.
+function parsePlateBody(body, position = 1) {
+  const index = metadataValue(body, /^index$/i)?.trim();
+  const plate = { name: /^\d{1,4}$/.test(index) ? index : String(position), hours: 0, filaments: [] };
   const pred = metadataValue(body, /^prediction$/i);
   if (pred !== undefined) {
     const v = parseFloat(pred);
-    if (isFinite(v)) plate.hours = v / 3600;
+    if (isFinite(v) && v > 0) plate.hours = v / 3600;
   }
   const filTags = body.match(RE_FILAMENT_TAG) || [];
   filTags.forEach((tag, idx) => {
@@ -412,14 +424,30 @@ function parsePlateBody(body) {
     if (g) {
       const grams = parseFloat(g);
       if (isFinite(grams) && grams > 0) {
-        plate.filaments.push(filamentRow(filamentLabel(t, c) || `Filament ${idx + 1}`, grams));
+        // A filament without type and colour goes by its slot, which is the same on every plate.
+        const id = attrOf(tag, 'id');
+        const slot = /^\d{1,4}$/.test(id) ? id : idx + 1;
+        plate.filaments.push(filamentRow(filamentLabel(t, c) || `Filament ${slot}`, grams));
       }
     }
   });
   return plate;
 }
-function plateMassG(p) {
-  return p.filaments.reduce((s, f) => s + (+f.grams || 0), 0);
+
+/** Grams of filament on one plate, or in a whole parsed file. */
+export function plateMassG(p) {
+  return (p.filaments || []).reduce((s, f) => s + Math.max(0, +f.grams || 0), 0);
+}
+
+/** Adds up plates: the hours, and one row per material and colour in the order they first appear. */
+export function sumPlates(plates) {
+  const grams = new Map();
+  let hours = 0;
+  for (const p of plates) {
+    hours += p.hours;
+    for (const f of p.filaments) grams.set(f.name, (grams.get(f.name) || 0) + +f.grams);
+  }
+  return { hours, filaments: [...grams].map(([name, g]) => filamentRow(name, g)) };
 }
 
 // ---------- geometry estimator ----------

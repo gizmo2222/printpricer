@@ -385,6 +385,129 @@ describe('photos', () => {
   });
 });
 
+describe('plates of a sliced 3MF (B49)', () => {
+  const realZip = globalThis.JSZip;
+  afterEach(() => { globalThis.JSZip = realZip; });
+  const twoPlates = () => Object.assign(
+    readFileSync(new URL('./fixtures/sliced-multiplate.3mf', import.meta.url)), { name: 'Set.3mf' });
+  // Two plates that share one filament: 10 g and 1 h, 20 g and 2 h.
+  const sharedPlates = () => {
+    const xml = [1, 2].map(n => `<plate><metadata key="index" value="${n}"/><metadata key="prediction" value="${n * 3600}"/>` +
+      `<filament id="1" type="PLA" color="#FF0000FF" used_g="${n * 10}"/></plate>`).join('');
+    const files = { 'Metadata/slice_info.config': { dir: false, async: async () => `<config>${xml}</config>` } };
+    globalThis.JSZip = { loadAsync: async () => ({ files, file: p => files[p] || null }) };
+    return { name: 'Shared.3mf' };
+  };
+  const tickPlate = (i, checked) => fire('plates-list', 'change', { target: { dataset: { plate: String(i) }, checked } });
+  const sheet = () => filaments.map(f => [f.name, f.grams]);
+  const time = () => [String(el('time-h').value), String(el('time-m').value)];
+  const line = () => el('plates-count').textContent;
+  const shown = () => !el('plates').hidden;
+  const ALL = [['PLA #FF0000FF', '10.00'], ['Filament 2', '2.50'], ['PETG', '20.00'], ['PLA #00FF00FF', '5.00']];
+
+  it('adds up both plates and says so, with a tick for each', async () => {
+    await handleFile(twoPlates());
+    assert.deepEqual(time(), ['3', '0']);
+    assert.deepEqual(sheet(), ALL);
+    assert.equal(toastEl().textContent, 'Loaded · 2 plates · 3h 0m · 4 filaments');
+    assert.ok(shown());
+    assert.equal(line(), '2 plates added');
+    const html = el('plates-list').innerHTML;
+    assert.match(html, /data-plate="0" checked><span>Plate 1 · 12\.5 g · 1h 0m<\/span>/);
+    assert.match(html, /data-plate="1" checked><span>Plate 2 · 25\.0 g · 2h 0m<\/span>/);
+  });
+
+  it('takes an unticked plate off the sheet and brings it back with its spool and cost', async () => {
+    await handleFile(twoPlates());
+    Object.assign(filaments[0], { spoolId: 7, costPerKg: '31' });
+    await tickPlate(0, false);
+    assert.deepEqual(time(), ['2', '0']);
+    assert.deepEqual(sheet(), ALL.slice(2));
+    assert.equal(line(), '1 of 2 plates added');
+    await tickPlate(0, true);
+    assert.deepEqual(time(), ['3', '0']);
+    assert.deepEqual(sheet(), ALL);
+    assert.equal(line(), '2 plates added');
+    assert.deepEqual([filaments[0].spoolId, filaments[0].costPerKg], [7, '31']);
+    assert.ok(!toastEl().classList.contains('error'));
+  });
+
+  it('recounts a filament that both plates use', async () => {
+    await handleFile(sharedPlates());
+    assert.deepEqual(sheet(), [['PLA #FF0000FF', '30.00']]);
+    const row = filaments[0];
+    await tickPlate(1, false);
+    assert.deepEqual([time(), sheet()], [['1', '0'], [['PLA #FF0000FF', '10.00']]]);
+    await tickPlate(0, false);
+    await tickPlate(1, true);
+    assert.deepEqual([time(), sheet()], [['2', '0'], [['PLA #FF0000FF', '20.00']]]);
+    assert.equal(filaments[0], row);
+  });
+
+  it('leaves a typed time or typed grams alone and says so', async () => {
+    await handleFile(sharedPlates());
+    el('time-h').value = '9';
+    await tickPlate(1, false);
+    assert.deepEqual([time(), sheet()], [['9', '0'], [['PLA #FF0000FF', '10.00']]]);
+    assert.equal(toastEl().textContent, 'The time you typed stays.');
+    assert.ok(toastEl().classList.contains('error'));
+
+    filaments[0].grams = '12';
+    await tickPlate(1, true);
+    assert.deepEqual([time(), sheet()], [['9', '0'], [['PLA #FF0000FF', '12']]]);
+    assert.equal(toastEl().textContent, 'The time and grams you typed stay.');
+
+    await handleFile(sharedPlates());
+    filaments[0].grams = '12';
+    await tickPlate(1, false);
+    assert.deepEqual([time(), sheet()], [['1', '0'], [['PLA #FF0000FF', '12']]]);
+    assert.equal(toastEl().textContent, 'The grams you typed stay.');
+  });
+
+  it('keeps rows added by hand, and does not bring back a row that was deleted', async () => {
+    await handleFile(twoPlates());
+    filaments.splice(1, 1); // Filament 2
+    filaments.push({ name: 'Support', grams: '3', costPerKg: '', spoolId: null });
+    await tickPlate(0, false);
+    assert.deepEqual(sheet(), [ALL[2], ALL[3], ['Support', '3']]);
+    await tickPlate(0, true);
+    assert.deepEqual(sheet(), [ALL[0], ALL[2], ALL[3], ['Support', '3']]);
+  });
+
+  it('leaves one blank row when no plate is ticked, gone again with the next tick', async () => {
+    await handleFile(twoPlates());
+    await tickPlate(0, false);
+    await tickPlate(1, false);
+    assert.deepEqual([time(), sheet()], [['', ''], [['', '']]]);
+    assert.equal(line(), '0 of 2 plates added');
+    await tickPlate(1, true);
+    assert.deepEqual([time(), sheet()], [['2', '0'], ALL.slice(2)]);
+    // Something typed into the blank row makes it a row like any other.
+    await tickPlate(1, false);
+    filaments[0].grams = '8';
+    await tickPlate(1, true);
+    assert.deepEqual(sheet(), [...ALL.slice(2), ['', '8']]);
+  });
+
+  it('shows the line until another file or another sheet is loaded', async () => {
+    await handleFile(twoPlates());
+    await handleFile(gcodeFile('broken.gcode', '; nothing here'));
+    assert.ok(toastEl().classList.contains('error'));
+    assert.ok(shown() && line() === '2 plates added');
+    await handleFile(gcodeFile('Benchy.gcode', prusa));
+    assert.deepEqual([shown(), line(), el('plates-list').innerHTML], [false, '', '']);
+
+    await handleFile(twoPlates());
+    assert.ok(shown());
+    await Promise.all(docHandlers('bom:render').map(h => h()));
+    assert.deepEqual([shown(), line()], [false, '']);
+    // A late event from a line that is gone changes nothing.
+    const before = [time(), sheet()];
+    await tickPlate(0, false);
+    assert.deepEqual([time(), sheet()], before);
+  });
+});
+
 describe('BOM rows', () => {
   const realQS = document.querySelector;
   let block;

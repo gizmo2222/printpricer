@@ -1,9 +1,9 @@
-import { describe, it, beforeEach } from 'node:test';
+import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resetApp, setPrinters } from './helpers/reset.js';
 import { settings } from '../printpricer/js/state.js';
-import { parseGcode, parse3mf } from '../printpricer/js/parser.js';
+import { parseGcode, parse3mf, parseWarnings, plateMassG, sumPlates } from '../printpricer/js/parser.js';
 
 const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url));
 const gcode = (name) => fixture(name).toString('utf8');
@@ -140,14 +140,17 @@ describe('parseGcode', () => {
 });
 
 describe('parse3mf: sliced files', () => {
-  it('picks the heaviest plate from slice_info.config', async () => {
+  it('adds up every sliced plate in slice_info.config', async () => {
     const r = await parse3mf(fixture('sliced-multiplate.3mf'));
-    close(r.hours, 2);
+    close(r.hours, 3);
     // White (#FFFFFFFF) is dropped from the name; the 0 g TPU row is skipped.
     assert.deepEqual(rows(r.filaments), [
+      { name: 'PLA #FF0000FF', grams: '10.00' },
+      { name: 'Filament 2', grams: '2.50' },
       { name: 'PETG', grams: '20.00' },
       { name: 'PLA #00FF00FF', grams: '5.00' },
     ]);
+    assert.deepEqual(r.plates.map((p) => [p.name, p.hours, plateMassG(p)]), [['1', 1, 12.5], ['2', 2, 25]]);
     assert.equal(r.estimated, undefined);
   });
 
@@ -171,6 +174,120 @@ describe('parse3mf: sliced files', () => {
     close(r.hours, 1.5);
     assert.equal(r.estimated, true);
     assert.deepEqual(rows(r.filaments), [{ name: 'Estimated · adjust if needed', grams: '0.37' }]);
+  });
+});
+
+describe('parse3mf: several plates (B49)', () => {
+  const realZip = globalThis.JSZip;
+  afterEach(() => { globalThis.JSZip = realZip; });
+
+  const plate = ({ index, seconds, weight, used = [] }) => '<plate>' +
+    (index === undefined ? '' : `<metadata key="index" value="${index}"/>`) +
+    (seconds === undefined ? '' : `<metadata key="prediction" value="${seconds}"/>`) +
+    (weight === undefined ? '' : `<metadata key="weight" value="${weight}"/>`) +
+    used.map(([id, type, color, g]) => `<filament id="${id}" type="${type}" color="${color}" used_g="${g}"/>`).join('') +
+    '</plate>';
+  // An archive that holds only a slice_info.config with these plates.
+  const read = (...plates) => {
+    const files = { 'Metadata/slice_info.config': { dir: false, async: async () => `<config>${plates.map(plate).join('')}</config>` } };
+    globalThis.JSZip = { loadAsync: async () => ({ files, file: (p) => files[p] || null }) };
+    return parse3mf(new Uint8Array(1));
+  };
+  const RED = '#FF0000FF';
+
+  it('puts the same material and colour in one row, whatever its slot', async () => {
+    const r = await read(
+      { index: 1, seconds: 3600, used: [[1, 'PLA', RED, '10.10'], [2, 'PETG', RED, '1.00']] },
+      { index: 2, seconds: 1800, used: [[3, 'PLA', RED, '20.20'], [1, 'PLA', '#0000FFFF', '4.00']] });
+    close(r.hours, 1.5);
+    assert.deepEqual(rows(r.filaments), [
+      { name: 'PLA #FF0000FF', grams: '30.30' },
+      { name: 'PETG #FF0000FF', grams: '1.00' },
+      { name: 'PLA #0000FFFF', grams: '4.00' },
+    ]);
+  });
+
+  it('knows a filament without type and colour by its slot', async () => {
+    const r = await read(
+      { index: 1, seconds: 3600, used: [[1, 'PLA', RED, '10'], [3, '', '', '5']] },
+      { index: 2, seconds: 3600, used: [[3, '', '', '6']] });
+    assert.deepEqual(rows(r.filaments), [
+      { name: 'PLA #FF0000FF', grams: '10.00' },
+      { name: 'Filament 3', grams: '11.00' },
+    ]);
+  });
+
+  it('leaves out plates that were not sliced, and the others keep their numbers', async () => {
+    const r = await read(
+      { index: 1 },
+      { index: 2, seconds: 3600, used: [[1, 'PLA', RED, '10']] },
+      { index: 3, seconds: 0 },
+      { index: 4, seconds: 3600, used: [[1, 'PLA', RED, '20']] });
+    assert.deepEqual(r.plates.map((p) => p.name), ['2', '4']);
+    close(r.hours, 2);
+    assert.deepEqual(rows(r.filaments), [{ name: 'PLA #FF0000FF', grams: '30.00' }]);
+  });
+
+  it('numbers a plate by its place when the file gives no usable number', async () => {
+    const used = [[1, 'PLA', RED, '10']];
+    const r = await read({ seconds: 60, used }, { index: '<b>x', seconds: 60, used }, { index: 7, seconds: 60, used });
+    assert.deepEqual(r.plates.map((p) => p.name), ['1', '2', '7']);
+  });
+
+  it('gives no plates when only one was sliced, even if it is not the first', async () => {
+    const r = await read({ index: 1 }, { index: 2, seconds: 3600, used: [[1, 'PLA', RED, '10']] });
+    assert.equal(r.plates, undefined);
+    close(r.hours, 1);
+    assert.deepEqual(rows(r.filaments), [{ name: 'PLA #FF0000FF', grams: '10.00' }]);
+  });
+
+  it('adds up the filament rows and takes no total from the slicer', async () => {
+    const r = await read(
+      { index: 1, seconds: 3600, weight: '999', used: [[1, 'PLA', RED, '10']] },
+      { index: 2, seconds: 3600, weight: '999', used: [[1, 'PLA', RED, '20']] });
+    assert.deepEqual(rows(r.filaments), [{ name: 'PLA #FF0000FF', grams: '30.00' }]);
+    assert.equal(plateMassG(r), 30);
+  });
+
+  it('counts a plate that has only a time or only a weight', async () => {
+    const r = await read({ index: 1, seconds: 3600 }, { index: 2, used: [[1, 'PLA', RED, '20']] });
+    assert.deepEqual(r.plates.map((p) => [p.name, p.hours, plateMassG(p)]), [['1', 1, 0], ['2', 0, 20]]);
+    close(r.hours, 1);
+    assert.deepEqual(rows(r.filaments), [{ name: 'PLA #FF0000FF', grams: '20.00' }]);
+  });
+
+  it('reads one plate, as before, when no plate has a weight', async () => {
+    const r = await read({ index: 1, seconds: 3600 }, { index: 2, seconds: 7200 });
+    assert.equal(r.plates, undefined);
+    close(r.hours, 1);
+    assert.deepEqual(r.filaments, []);
+  });
+
+  it('refuses a file with more plates than could be ticked', async () => {
+    const many = (n) => read(...Array.from({ length: n }, () => ({ seconds: 60, used: [[1, 'PLA', RED, '1']] })));
+    assert.equal((await many(1000)).plates.length, 1000);
+    await assert.rejects(many(1001), /too many plates/);
+  });
+
+  it('checks each plate by itself, not the sum', async () => {
+    const used = (g) => [[1, 'PLA', RED, String(g)]];
+    const hours = (h) => h * 3600;
+    // 600 h and 12 kg together, but no single print is that long or heavy.
+    assert.deepEqual(parseWarnings(await read(
+      { index: 1, seconds: hours(300), used: used(6000) }, { index: 2, seconds: hours(300), used: used(6000) })), []);
+    assert.deepEqual(parseWarnings(await read(
+      { index: 1, seconds: hours(2), used: used(20) }, { index: 5, seconds: hours(600), used: used(6000) })),
+    ['plate 5: print time of 600h 0m is unusually long']);
+    // The sum hides a plate whose weight does not fit its time.
+    assert.deepEqual(parseWarnings(await read(
+      { index: 1, seconds: hours(10), used: used(100) }, { index: 2, seconds: hours(1), used: used(400) })),
+    ['plate 2: 400 g per hour is unusual']);
+    const bad = Array.from({ length: 40 }, (_, i) => ({ index: i + 1, seconds: hours(600), used: used(6000) }));
+    assert.equal(parseWarnings(await read(...bad)).length, 3);
+  });
+
+  it('adds up no plates to nothing', () => {
+    assert.deepEqual(sumPlates([]), { hours: 0, filaments: [] });
   });
 });
 
