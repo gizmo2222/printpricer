@@ -6,6 +6,8 @@ export const SPOOLS_KEY          = 'printpricer:spools';
 export const PRINTERS_KEY        = 'printpricer:printers';
 export const PRODUCTS_KEY        = 'printpricer:products';
 export const ACTIVE_PRINTER_KEY  = 'printpricer:activePrinterId';
+// B43: '1' when customers may see printer, grams and print time. Per device.
+export const JOB_DETAILS_KEY     = 'printpricer:customerJobDetails';
 export const LOW_STOCK_THRESHOLD = 50;
 
 // Marketplace fee presets — listing fee per unit + transaction % + payment

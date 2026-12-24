@@ -1,9 +1,9 @@
 // Account pill, sign-in modal, and the group section inside the Defaults pane.
 
-import { CLOUD_ENABLED, state } from './state.js?v=70';
-import { toast, trapFocus, focusFirstIn, friendlyError } from './ui.js?v=70';
-import { loadSpools, loadPrinters, loadProducts, loadHistory } from './storage.js?v=70';
-import { doSignIn, doSignUp, doSignOut, createGroup, joinGroupByCode, leaveGroup, rotateJoinCode, cloudLoadFailed, isFirebaseLoading } from './firebase.js?v=70';
+import { CLOUD_ENABLED, state } from './state.js?v=71';
+import { toast, trapFocus, focusFirstIn, friendlyError } from './ui.js?v=71';
+import { loadSpools, loadPrinters, loadProducts, loadHistory } from './storage.js?v=71';
+import { doSignIn, doSignUp, doSignOut, createGroup, joinGroupByCode, leaveGroup, rotateJoinCode, cloudLoadFailed, isFirebaseLoading } from './firebase.js?v=71';
 
 let sdkWaitDisabled = false;
 export function updateAccountUI() {

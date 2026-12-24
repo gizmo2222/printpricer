@@ -1,15 +1,15 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
-import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=70';
-import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=70';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol } from './utils.js?v=70';
-import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=70';
-import { markOnboardingComplete } from './onboarding.js?v=70';
-import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=70';
-import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=70';
-import { logActivity } from './firebase.js?v=70';
-import { clearEditingMode } from './products.js?v=70';
-import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=70';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=71';
+import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=71';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol } from './utils.js?v=71';
+import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=71';
+import { markOnboardingComplete } from './onboarding.js?v=71';
+import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=71';
+import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=71';
+import { logActivity } from './firebase.js?v=71';
+import { clearEditingMode } from './products.js?v=71';
+import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=71';
 
 let lastStampAt = 0; // double-tap guard: taps within STAMP_DEBOUNCE_MS of the last stamp are ignored
 let lastEntryId = 0; // keeps archive ids unique even within one millisecond

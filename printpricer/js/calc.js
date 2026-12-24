@@ -4,10 +4,10 @@
 //   - sticky total bar visibility
 //   - earned block-detail callouts on Estimate sheet headers
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=70';
-import { getActivePrinter } from './storage.js?v=70';
-import { num, fmt, formatHours, escapeHtml, setCurrencySymbol, getCurrencySymbol } from './utils.js?v=70';
-import { activePane } from './ui.js?v=70';
+import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=71';
+import { getActivePrinter, loadJobDetails } from './storage.js?v=71';
+import { num, fmt, formatHours, escapeHtml, setCurrencySymbol, getCurrencySymbol } from './utils.js?v=71';
+import { activePane } from './ui.js?v=71';
 
 // Set the symbol before any module renders money.
 setCurrencySymbol(settings.currencySymbol);
@@ -463,6 +463,8 @@ export function loadSettingsToForm() {
   document.getElementById('s-biz-notes').value     = settings.businessNotes || '';
   document.getElementById('s-quote-valid').value   = settings.quoteValidDays ?? '';
   document.getElementById('s-pay-terms').value     = settings.paymentTerms || '';
+  const jobDetails = document.getElementById('s-job-details');
+  if (jobDetails) jobDetails.checked = loadJobDetails();
   const ohEl = document.getElementById('s-overhead');
   if (ohEl) ohEl.value = settings.monthlyOverhead || '';
   const ohHrsEl = document.getElementById('s-overhead-hours');

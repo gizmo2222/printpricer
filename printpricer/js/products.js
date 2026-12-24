@@ -14,14 +14,14 @@
 // This module owns the editingProductId state and the catalog list. The
 // Estimate sheet's input wiring + smart save buttons live in main.js.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=70';
-import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=70';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=70';
-import { toast, switchToPane, openPrintSheet } from './ui.js?v=70';
-import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=70';
-import { recalc, computeCost, clampQuantity } from './calc.js?v=70';
-import { updateActivePrinterDisplay } from './printers.js?v=70';
-import { logActivity } from './firebase.js?v=70';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=71';
+import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId, loadJobDetails } from './storage.js?v=71';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=71';
+import { toast, switchToPane, openPrintSheet } from './ui.js?v=71';
+import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=71';
+import { recalc, computeCost, clampQuantity } from './calc.js?v=71';
+import { updateActivePrinterDisplay } from './printers.js?v=71';
+import { logActivity } from './firebase.js?v=71';
 
 // ---------- edit-mode state (module-private) ----------
 
@@ -724,6 +724,8 @@ function printProductCatalog() {
   const bizEmail = settings.businessEmail || '';
   const bizNotes = settings.businessNotes || '';
   const issued = new Date();
+  // B43: the box in Defaults decides here too, this sheet can go to customers.
+  const details = loadJobDetails();
 
   // Sort: sell price desc, then alpha (so a customer skim hits the high-ticket items first)
   const sorted = all.slice().sort((a, b) => {
@@ -741,9 +743,9 @@ function printProductCatalog() {
     return `
       <tr>
         <td><strong>${escapeHtml(p.name)}</strong>${qty > 1 ? `<div class="sub">${qty} units</div>` : ''}${p.notes ? `<div class="sub">${escapeHtml(p.notes)}</div>` : ''}</td>
-        <td>${escapeHtml(printer?.name || '—')}</td>
+        ${details ? `<td>${escapeHtml(printer?.name || '—')}</td>
         <td style="text-align:right;font-variant-numeric:tabular-nums">${p.hours ? formatHours(num(p.hours) * qty) : '—'}</td>
-        <td style="text-align:right;font-variant-numeric:tabular-nums">${t.filGrams ? t.filGrams.toFixed(1) + ' g' : '—'}</td>
+        <td style="text-align:right;font-variant-numeric:tabular-nums">${t.filGrams ? t.filGrams.toFixed(1) + ' g' : '—'}</td>` : ''}
         <td style="text-align:right;font-variant-numeric:tabular-nums">${t.bomCount || '—'}</td>
         <td style="text-align:right;font-variant-numeric:tabular-nums;font-weight:700">${num(p.sellPrice) > 0 ? fmt(+p.sellPrice) + (qty > 1 ? `<div class="sub">for ${qty} units</div>` : '') : '—'}</td>
       </tr>
@@ -775,16 +777,16 @@ ${bizHeader}
   <thead>
     <tr>
       <th>Product</th>
-      <th>Printer</th>
+      ${details ? `<th>Printer</th>
       <th style="text-align:right">Print time</th>
-      <th style="text-align:right">Filament</th>
+      <th style="text-align:right">Filament</th>` : ''}
       <th style="text-align:right">BOM</th>
       <th style="text-align:right">Target</th>
     </tr>
   </thead>
   <tbody>${rows}</tbody>
   <tfoot>
-    <tr><td colspan="5" style="text-align:right">Catalog total (target prices)</td><td style="text-align:right">${fmt(totalCatalogValue)}</td></tr>
+    <tr><td colspan="${details ? 5 : 2}" style="text-align:right">Catalog total (target prices)</td><td style="text-align:right">${fmt(totalCatalogValue)}</td></tr>
   </tfoot>
 </table>
 

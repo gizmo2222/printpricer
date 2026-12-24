@@ -47,7 +47,7 @@ Takes the inputs that determine the real cost of a 3D print and gives you a quot
 - **Markup on cost** — % added on top of subtotal plus failure. It is not the share of the price: 30% on cost is 23% of the price, before fees. The sheet shows the profit in money and as a share of the price, and what a typed target price would earn.
 - **Shipping** — added to the price after the markup.
 - **Marketplace fees** — listing fee for every unit + transaction % + payment % + flat payment fee, taken off the price to show what you net. The presets are US rates, checked in December 2026 (eBay without a store: 13.6% + $0.40, or $0.30 on an order of $10 or less). For another country, type its rates under Custom.
-- **Quantity** — units in the order. Filament, electricity, machine time, packaging and hardware count per unit; labour and shipping are setup costs counted once. The breakdown shows the per-unit price, and saved quotes carry a 1 / 5 / 10 / 25 price-break table. The printed estimate, spec sheet, quote, product card, product catalog, archive list and product CSV name the quantity and show the print time and filament of the whole order.
+- **Quantity** — units in the order. Filament, electricity, machine time, packaging and hardware count per unit; labour and shipping are setup costs counted once. The breakdown shows the per-unit price, and saved quotes carry a 1 / 5 / 10 / 25 price-break table. The printed estimate, spec sheet, quote, product card, product catalog, archive list and product CSV name the quantity. Where they show print time and filament, it is for the whole order.
 
 The full formula is on the **05 Defaults** tab and in the help (?) panel.
 
@@ -171,6 +171,13 @@ The app has five numbered layers (tabs):
 - **05 — Archive** — saved estimates; click Load to bring one back into the calculator. The totals count every estimate until you mark one accepted, printed or paid; from then on they count only those and list the rest as not won yet
 
 ---
+
+## What customers see
+
+The printed quote, the quote link and the printed product catalog leave out the printer, the grams and the print time.
+To show them, tick **Show printer, grams and print time to customers** in Defaults, under Business Info, and save the
+defaults. The choice stays on this device: it is not shared with a group and not in the backup. Links already sent stay as
+they are.
 
 ## Backup and restore
 

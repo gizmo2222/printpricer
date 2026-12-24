@@ -5,7 +5,9 @@ import { el, fire, docHandlers } from './helpers/env.js';
 // Elements main.js captures at import time must stay the same objects, so this
 // file never calls resetEnv/resetApp (they would orphan those captures).
 const { handleFile } = await import('../printpricer/js/main.js');
-const { settings, defaultSettings, filaments, addons, SETTINGS_KEY } = await import('../printpricer/js/state.js');
+const { settings, defaultSettings, filaments, addons, SETTINGS_KEY, JOB_DETAILS_KEY } = await import('../printpricer/js/state.js');
+const { loadJobDetails, buildBackup } = await import('../printpricer/js/storage.js');
+const { loadSettingsToForm } = await import('../printpricer/js/calc.js');
 const { readFileSync } = await import('node:fs');
 const prusa = readFileSync(new URL('./fixtures/prusa.gcode', import.meta.url), 'utf8');
 
@@ -139,6 +141,29 @@ describe('settings buttons', () => {
     assert.equal(addons.rush, true);
     await fire('rush-job', 'change', { target: { value: '' } });
     assert.equal(addons.rush, false);
+  });
+  it('B43: keeps the customer details box on this device, off by default, never in the settings', async () => {
+    loadSettingsToForm();
+    assert.equal(el('s-job-details').checked, false);
+    el('s-job-details').checked = true;
+    assert.equal(loadJobDetails(), false); // nothing changes before Save
+    await fire('save-settings', 'click');
+    assert.equal(loadJobDetails(), true);
+    assert.equal(el('s-job-details').checked, true);
+    // a new settings field would be refused by the group's rules
+    assert.doesNotMatch(localStorage.getItem(SETTINGS_KEY), /detail/i);
+    assert.doesNotMatch(JSON.stringify(buildBackup()), /customerJobDetails/i);
+    el('s-job-details').checked = false;
+    await fire('save-settings', 'click');
+    assert.equal(loadJobDetails(), false);
+    assert.equal(localStorage.getItem(JOB_DETAILS_KEY), null);
+    el('s-job-details').checked = true;
+    await fire('save-settings', 'click');
+    const realConfirm = globalThis.confirm;
+    globalThis.confirm = () => true;
+    try { await fire('reset-settings', 'click'); } finally { globalThis.confirm = realConfirm; }
+    assert.equal(loadJobDetails(), false);
+    assert.equal(el('s-job-details').checked, false);
   });
   it('reset-settings blanks everything and reloads the form when confirmed', async () => {
     const realConfirm = globalThis.confirm;

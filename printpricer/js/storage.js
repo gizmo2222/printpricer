@@ -5,11 +5,11 @@
 // first, then opportunistically push to Firestore when in cloud mode.
 
 import {
-  SETTINGS_KEY, HISTORY_KEY, SPOOLS_KEY, PRINTERS_KEY, PRODUCTS_KEY, ACTIVE_PRINTER_KEY,
+  SETTINGS_KEY, HISTORY_KEY, SPOOLS_KEY, PRINTERS_KEY, PRODUCTS_KEY, ACTIVE_PRINTER_KEY, JOB_DETAILS_KEY,
   settings, defaultSettings, state, isInCloudMode,
-} from './state.js?v=70';
-import { updateSyncIndicator, toast } from './ui.js?v=70';
-import { fb } from './firebase.js?v=70';
+} from './state.js?v=71';
+import { updateSyncIndicator, toast } from './ui.js?v=71';
+import { fb } from './firebase.js?v=71';
 
 // ---------- read helpers ----------
 
@@ -33,6 +33,15 @@ export function loadActivePrinterId() {
 export function saveActivePrinterId(id) {
   if (id == null) localStorage.removeItem(ACTIVE_PRINTER_KEY);
   else localStorage.setItem(ACTIVE_PRINTER_KEY, String(id));
+}
+// B43: whether the printed quote, the quote link and the printed catalog name
+// the printer, the grams and the print time. Off unless ticked; never synced.
+export function loadJobDetails() {
+  return localStorage.getItem(JOB_DETAILS_KEY) === '1';
+}
+export function saveJobDetails(on) {
+  if (on) writeLocal(JOB_DETAILS_KEY, '1');
+  else localStorage.removeItem(JOB_DETAILS_KEY);
 }
 export function getActivePrinter() {
   const id = loadActivePrinterId();

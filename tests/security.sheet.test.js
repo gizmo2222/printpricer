@@ -5,6 +5,7 @@ import { el, docHandlers } from './helpers/env.js';
 // main.js captures elements at import time, so never call resetEnv/resetApp here.
 const { handleFile } = await import('../printpricer/js/main.js');
 const { settings, defaultSettings, filaments, addons, HISTORY_KEY, PRODUCTS_KEY } = await import('../printpricer/js/state.js');
+const { saveJobDetails } = await import('../printpricer/js/storage.js');
 const { renderHistory, applyEntryToSheet, printQuote } = await import('../printpricer/js/archive.js');
 const { renderProducts, loadProductIntoEstimate, printEstimate, clearEditingMode } = await import('../printpricer/js/products.js');
 
@@ -128,12 +129,14 @@ describe('dos-zip-bomb-1 (part)', () => {
 describe('xss-share-quote-1', () => {
   it('escapes business, printer and filament strings in the printed quote and the share link body', async () => {
     const evil = '<script>alert(1)</script><img src=x onerror=alert(2)>';
+    saveJobDetails(true); // the printer name is on the quote only with the box ticked
     localStorage.setItem(HISTORY_KEY, JSON.stringify([{
       id: 7, name: evil, date: new Date().toISOString(), printerName: evil, grams: 1, hours: 1,
       filaments: [{ name: evil, grams: 1 }], breakdown: { total: 3 },
       settingsSnapshot: { businessName: evil, businessEmail: evil, businessNotes: evil },
     }]));
     printQuote(7);
+    assert.equal(popup.html.split('&lt;script&gt;alert(1)').length - 1 >= 4, true, 'name, printer, filament and business are all there, escaped');
     assert.doesNotMatch(popup.html.replace('<script>window.onload', ''), /<script>alert|<img src=x/);
     const { quotePayload, encodeQuote, decodeQuote, quoteBodyHtml } = await import('../printpricer/js/share.js');
     const body = quoteBodyHtml(decodeQuote(encodeQuote(quotePayload(JSON.parse(localStorage.getItem(HISTORY_KEY))[0]))));

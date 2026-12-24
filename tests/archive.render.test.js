@@ -8,6 +8,7 @@ import {
 import { initArchive, renderHistory, printQuote, exportArchiveCsv, setEntryStatus, entryStatus } from '../printpricer/js/archive.js';
 import { setEditingMode, getEditingProductId } from '../printpricer/js/products.js';
 import { onboardingComplete } from '../printpricer/js/onboarding.js';
+import { saveJobDetails } from '../printpricer/js/storage.js';
 import { fb, loadFirebase } from '../printpricer/js/firebase.js';
 
 // firebase.js loads the SDK lazily (B23); load it so `fb` is set.
@@ -754,7 +755,26 @@ describe('printQuote', () => {
     assert.equal(opened, false);
   });
 
+  it('B43: leaves printer, grams and print time off the printed quote until the box is ticked', () => {
+    seed([entry(5, 'Q', '2026-01-10T10:00:00', 30, {
+      printerName: 'Prusa', hours: 2, grams: 12.34, filaments: [{ name: 'PLA', grams: 12.34 }],
+      breakdown: { total: 30, shipping: 0 },
+    })]);
+    const print = () => {
+      let html = '';
+      withPopup({ document: { write: s => { html += s; }, close() {} } }, () => printQuote(5));
+      return html;
+    };
+    const plain = print();
+    assert.match(plain, /<td>PLA<\/td>/);
+    assert.match(plain, /Total<\/td><td>\$30\.00/);
+    assert.doesNotMatch(plain, /Prusa|12\.3|Print time|Used/);
+    saveJobDetails(true);
+    assert.match(print(), /Prusa[\s\S]*12\.3&nbsp;g[\s\S]*Print time: 2h 0m · Total filament: 12\.3 g/);
+  });
+
   it('writes filament rows, escaped business info, shipping line, and total', () => {
+    saveJobDetails(true);
     seed([entry(123456789, 'A <b>', '2026-01-10T10:00:00', 30, {
       printerName: 'Prusa',
       filaments: [{ name: 'PLA & co', grams: 12.34 }, { grams: 1 }],

@@ -7,6 +7,7 @@ import {
   renderProducts, initProductsUI, saveEstimateAsProduct, loadProductIntoEstimate,
   setEditingMode, clearEditingMode, getEditingProductId, printEstimate, checkProductSize,
 } from '../printpricer/js/products.js';
+import { saveJobDetails } from '../printpricer/js/storage.js';
 import { fb, loadFirebase } from '../printpricer/js/firebase.js';
 import { recalc } from '../printpricer/js/calc.js';
 
@@ -621,7 +622,28 @@ describe('printProductCatalog', () => {
     assert.equal(toastText(), 'Popup blocked — allow popups to print');
   });
 
+  it('B43: leaves printer, print time and filament off until the box in Defaults is ticked', async () => {
+    setPrinters([{ id: 1, name: 'Prusa' }]);
+    putProducts([{ id: 2, name: 'Alpha', sellPrice: '10', printerId: '1', hours: 1, filaments: [{ grams: '12.5' }], bom: [{}] }]);
+    const cells = (h, tag) => h.split(`<${tag}`).length - 1;
+    await run();
+    const plain = popup.html;
+    assert.doesNotMatch(plain, /Prusa|Printer|Print time|Filament|12\.5|1h 0m/);
+    assert.match(plain, /<strong>Alpha<\/strong>/);
+    assert.match(plain, /colspan="2"[^>]*>Catalog total/);
+    assert.equal(cells(plain, 'th>') + cells(plain, 'th '), 3); // Product, BOM, Target
+    saveJobDetails(true);
+    await run();
+    const full = popup.html;
+    assert.match(full, /<td>Prusa<\/td>/);
+    assert.match(full, />1h 0m</);
+    assert.match(full, />12\.5 g</);
+    assert.match(full, /colspan="5"[^>]*>Catalog total/);
+    assert.equal(cells(full, 'th>') + cells(full, 'th '), 6);
+  });
+
   it('lists products by price descending then name, with totals and business header', async () => {
+    saveJobDetails(true);
     Object.assign(settings, { businessName: 'Acme <Co>', businessEmail: 'a@b.c', businessNotes: 'Hi & bye' });
     setPrinters([{ id: 1, name: 'Prusa' }]);
     putProducts([
@@ -825,6 +847,7 @@ describe('quantity and rush on the outputs (B36)', () => {
   });
 
   it('the catalog names the quantity beside the name and the target', async () => {
+    saveJobDetails(true);
     putProducts([five({ sellPrice: '40' }), five({ id: 31, name: 'Single', quantity: 1, sellPrice: '9' })]);
     await fire('print-products-catalog', 'click');
     const [hook, single] = popup.html.split('<tr>').filter(r => /<strong>(Hook|Single)</.test(r));

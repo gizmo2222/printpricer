@@ -1,21 +1,21 @@
 // Entry point: wire everything up after the DOM is ready.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=70';
-import { saveSettings, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=70';
-import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=70';
-import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=70';
-import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=70';
-import { renderSpools, initSpoolsUI } from './spools.js?v=70';
-import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=70';
-import { renderHistory, initArchive } from './archive.js?v=70';
-import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=70';
-import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=70';
-import { startAuthListener, logActivity } from './firebase.js?v=70';
-import { parseGcode, parse3mf, parseStl, parseWarnings } from './parser.js?v=70';
-import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol, num } from './utils.js?v=70';
-import { initOnboarding } from './onboarding.js?v=70';
-import { initHelp } from './help.js?v=70';
-import { initSharedQuote } from './share.js?v=70';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=71';
+import { saveSettings, saveJobDetails, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=71';
+import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=71';
+import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=71';
+import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=71';
+import { renderSpools, initSpoolsUI } from './spools.js?v=71';
+import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=71';
+import { renderHistory, initArchive } from './archive.js?v=71';
+import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=71';
+import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=71';
+import { startAuthListener, logActivity } from './firebase.js?v=71';
+import { parseGcode, parse3mf, parseStl, parseWarnings } from './parser.js?v=71';
+import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol, num } from './utils.js?v=71';
+import { initOnboarding } from './onboarding.js?v=71';
+import { initHelp } from './help.js?v=71';
+import { initSharedQuote } from './share.js?v=71';
 
 // ---- title-block date ----
 (function setDate() {
@@ -187,6 +187,7 @@ document.getElementById('save-settings').addEventListener('click', () => {
     monthlyPrintHours: document.getElementById('s-overhead-hours').value,
     roundTo:        document.getElementById('s-round').value,
   });
+  saveJobDetails(document.getElementById('s-job-details').checked);
   loadSettingsToForm();
   saveSettings();
   recalc();
@@ -195,6 +196,7 @@ document.getElementById('save-settings').addEventListener('click', () => {
 document.getElementById('reset-settings').addEventListener('click', () => {
   if (!confirm('Reset all defaults to blank?')) return;
   Object.keys(settings).forEach(k => settings[k] = '');
+  saveJobDetails(false);
   saveSettings();
   loadSettingsToForm();
   recalc();
