@@ -34,12 +34,15 @@ describe('state defaults', () => {
       none: [0, 0, 0, 0],
       etsy: [0.20, 6.5, 3, 0.25],
       etsyOffsite: [0.20, 21.5, 3, 0.25],
-      ebay: [0, 13.25, 0, 0.30],
+      ebay: [0, 13.6, 0, 0.40],
       amazon: [0, 15, 0, 0],
       shopify: [0, 0, 2.9, 0.30],
       custom: [0, 0, 0, 0],
     });
     for (const p of Object.values(MARKETPLACE_PRESETS)) assert.equal(typeof p.label, 'string');
+    // B37: only eBay takes a smaller flat fee on a small order
+    const low = Object.entries(MARKETPLACE_PRESETS).filter(([, p]) => p.lowFlat !== undefined);
+    assert.deepEqual(low.map(([k, p]) => [k, p.lowFlat, p.lowUpTo]), [['ebay', 0.30, 10]]);
   });
 
   it('has materials, printer presets and the low-stock threshold', () => {

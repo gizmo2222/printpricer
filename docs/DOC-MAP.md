@@ -13,7 +13,7 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 3-18 | imports | all `?v=66` |
+| 3-18 | imports | all `?v=67` |
 | 20-28 | title-block date | sets `#title-date` |
 | 29-37 | tabs | `initTabs`, `onPaneShow`, `hideStickyTotal` 31 |
 | 39-44 | `initPickerOverlay`, `migrateLegacySinglePrinter` | before printer UI |
@@ -40,19 +40,19 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 | 591-593 | `initAuthUI`, `updateAccountUI`, `renderGroupSection` | pill reads "Connecting…" until the SDK settles |
 | 641-657 | initial render, deferred `startAuthListener` 657 | `initStickyTotal` 650; B23: SDK loads after first paint (rAF, then timeout 0) |
 
-**state.js** (158 lines) — keys, constants, defaults, presets, shared mutable state.
+**state.js** (186 lines) — keys, constants, defaults, presets, shared mutable state.
 
 | Lines | Symbol | Note |
 |---|---|---|
 | 3-9 | storage key constants | `printpricer:*`, `LOW_STOCK_THRESHOLD = 50` |
-| 13-20 | `MARKETPLACE_PRESETS` | listingFee, txnPct, paymentPct, paymentFlat |
-| 22-30 | `FIREBASE_CONFIG`, `CLOUD_ENABLED` | public config |
-| 32-52 | `defaultSettings` | |
-| 55-58 | `MATERIALS` | |
-| 61-99 | `PRINTER_PRESETS` | grouped, with watts |
-| 105-114 | `settings`, `loadSettings` | merge localStorage over defaults |
-| 117-134 | `state`, `isInCloudMode` | user, groupId, syncGen, pending, syncError, isApplyingRemote |
-| 137-158 | `filaments`, `addons` | per-estimate rows and add-ons |
+| 16-24 | `MARKETPLACE_PRESETS` | listingFee (per unit), txnPct, paymentPct, paymentFlat; eBay also lowFlat up to lowUpTo; US rates, dated in `index.html` |
+| 26-34 | `FIREBASE_CONFIG`, `CLOUD_ENABLED` | public config |
+| 36-71 | `defaultSettings` | |
+| 74-77 | `MATERIALS` | |
+| 80-118 | `PRINTER_PRESETS` | grouped, with watts |
+| 124-133 | `settings`, `loadSettings` | merge localStorage over defaults |
+| 136-153 | `state`, `isInCloudMode` | user, groupId, syncGen, pending, syncError, isApplyingRemote |
+| 156-186 | `filaments`, `addons` | per-estimate rows and add-ons |
 
 **storage.js** (240 lines) — localStorage per collection plus diff push to Firestore, JSON backup (172-240:
 `BACKUP_PARTS` 174, `buildBackup` 184, `parseBackup` 192, `describeBackup` 225, `restoreBackup` 232).
@@ -95,17 +95,17 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 | 108-138 | `toCsv`, `downloadFile` 129 | formula-escaped cells |
 | 148-199 | `resizeImageToDataUrl` | JPEG, 800 px default |
 
-**calc.js** (275 lines) — cost pipeline and breakdown.
+**calc.js** (457 lines) — cost pipeline and breakdown.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 12-29 | `lastValues`, `setValue` | flashes changed `bd-*` cells |
-| 33-50 | `computeFees` | exported; marketplace fee |
-| 53-107 | `pos` 53, `computeCost` 60 | pure cost chain from plain inputs and `settings`; shared with products |
-| 109-181 | `recalc` | reads DOM, filaments, addons, active printer; calls `computeCost` |
-| 184-230 | `updateBlockCallouts` | block header callouts |
-| 234-254 | `updateStickyTotal` 235, `initStickyTotal` 243 | IntersectionObserver on `.total-stamp` |
-| 256-275 | `loadSettingsToForm` | fills `s-*` inputs |
+| 15-32 | `lastValues`, `setValue` | flashes changed `bd-*` cells |
+| 44-61 | `computeFees` | exported; marketplace fee for a price and a quantity; `flatFee` picks eBay's small-order fee, for `breakEvenPrice` too |
+| 85-120 | `pos` 85, `computeCost` 116 | pure cost chain from plain inputs and `settings`; shared with products |
+| 227-322 | `recalc` | reads DOM, filaments, addons, active printer; calls `computeCost` |
+| 325-371 | `updateBlockCallouts` | block header callouts |
+| 387-403 | `updateStickyTotal` 387, `initStickyTotal` 395 | IntersectionObserver on `.total-stamp` |
+| 416-457 | `loadSettingsToForm` | fills `s-*` inputs |
 
 **filaments.js** (223 lines) — filament rows on the Estimate sheet.
 
@@ -266,7 +266,7 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `archive.render.test.js` | 786 | 55 | history list, filters, print quote, archive-double-tap |
 | `archive.dashboard.test.js` | 154 | 11 | `summarizeArchive` months, kWh, net, printers; `renderDashboard` |
 | `auth-ui.test.js` | 682 | 57 | account modal, group section, busy states |
-| `calc.test.js` | 386 | 41 | `computeCost`, `recalc`, fees, target price, callouts |
+| `calc.test.js` | 600 | 64 | `computeCost`, `recalc`, fees, target price, callouts |
 | `filaments.test.js` | 102 | 3 | rows |
 | `filaments.more.test.js` | 369 | 26 | render, picker, undo, spool shortfalls |
 | `firebase.test.js` | 71 | 3 | cloud off |
@@ -295,7 +295,7 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `spools.test.js` | 148 | 15 | `forecastSpoolDays`, normalise |
 | `spools.render.test.js` | 454 | 33 | list and form |
 | `spools.import.test.js` | 165 | 16 | CSV parse, header aliases, import, undo, cloud push |
-| `state.test.js` | 104 | 9 | defaults, `loadSettings`, `isInCloudMode` |
+| `state.test.js` | 111 | 9 | defaults, `loadSettings`, `isInCloudMode` |
 | `storage.test.js` | 52 | 2 | savers |
 | `storage.more.test.js` | 358 | 30 | `pushDiff`, failures, quota |
 | `maintenance.test.js` | 110 | 11 | B21 printer hours from the archive, service status, Mark serviced |
@@ -313,7 +313,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
 | Lines | Section | Key ids |
 |---|---|---|
-| 3-16 | head | fonts 10, `styles.css?v=66` (14), JSZip 3.10.2 with SRI, deferred (15) |
+| 3-16 | head | fonts 10, `styles.css?v=67` (14), JSZip 3.10.2 with SRI, deferred (15) |
 | 24-48 | title block, tab bar | `title-date` 31, `account-pill` 32; `.layers` tablist 40, `button.layer[data-pane]` |
 | 51-246 | `pane-calc` (01 Estimate) | `editing-banner` 52, `onboard-card` 57, dropzone 80, Print 89, Filaments 140, Add-ons 150, BOM 181, Breakdown 200, `reset-quote` 237 |
 | 248-335 | `pane-spools` 248, `pane-printers` 277, `pane-products` 306 | `*-count`, `*-form-container`, `*-grid` |
@@ -322,7 +322,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 628 | footer | |
 | 635-710 | account modal, sticky total | `auth-signin` 649, `auth-signedin` 688, `sticky-total` 707 |
 | 712-804 | help modal | static text, formula 759 |
-| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=66` 841 | |
+| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=67` 841 | |
 
 **styles.css** (2556 lines; B20 shared-quote block 2527-2556 at the end; `.backup-note` 669, rows below 668 sit 10 lower; B9 `.spool-short-tag` 449-461, B10 `.spool-toolbar-actions` 971, rows below 448 sit 13 lower)
 

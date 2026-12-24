@@ -482,7 +482,7 @@ describe('spec sheet (printProduct / printEstimate)', () => {
     assert.match(h, /Target \$40\.00/);
     assert.match(h, /\+\$4\.87 over/);
     assert.match(h, /class="target-cmp over"/);
-    assert.match(h, /Etsy fees<\/td><td class="rust">−\$3\.79/);
+    assert.match(h, /Etsy US fees<\/td><td class="rust">−\$3\.79/);
     assert.match(h, /Net to you<\/td><td>\$31\.34/);
     assert.match(h, /Prusa MK4/);
     assert.match(h, /Acme · Printed/);

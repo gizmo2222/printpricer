@@ -4,10 +4,10 @@
 //   - sticky total bar visibility
 //   - earned block-detail callouts on Estimate sheet headers
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=66';
-import { getActivePrinter } from './storage.js?v=66';
-import { num, fmt, formatHours, escapeHtml, setCurrencySymbol, getCurrencySymbol } from './utils.js?v=66';
-import { activePane } from './ui.js?v=66';
+import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=67';
+import { getActivePrinter } from './storage.js?v=67';
+import { num, fmt, formatHours, escapeHtml, setCurrencySymbol, getCurrencySymbol } from './utils.js?v=67';
+import { activePane } from './ui.js?v=67';
 
 // Set the symbol before any module renders money.
 setCurrencySymbol(settings.currencySymbol);
@@ -31,9 +31,17 @@ function setValue(id, str) {
   }
 }
 
+// The flat part of the fee for an order of `price`. eBay takes less on a small
+// order. Compared in cents, as the price is shown, so $10.00 is $10.00 whatever
+// the float says.
+const flatFee = (preset, price) =>
+  preset.lowFlat !== undefined && Math.round(price * 100) <= preset.lowUpTo * 100
+    ? preset.lowFlat : preset.paymentFlat;
+
 // Resolve marketplace fees from settings into a flat shape. Returns the
-// computed fee for a given gross price.
-export function computeFees(price) {
+// computed fee for a given gross price of an order of `qty` units: the listing
+// fee is charged for every unit, the rest once per order.
+export function computeFees(price, qty = 1) {
   const presetKey = settings.marketplacePreset || 'none';
   let preset = MARKETPLACE_PRESETS[presetKey] || MARKETPLACE_PRESETS.none;
   if (presetKey === 'custom') {
@@ -45,10 +53,10 @@ export function computeFees(price) {
       paymentFlat: num(settings.marketplaceCustomPaymentFlat),
     };
   }
-  const fee = preset.listingFee
+  const fee = preset.listingFee * clampQuantity(qty)
             + price * (preset.txnPct / 100)
             + price * (preset.paymentPct / 100)
-            + preset.paymentFlat;
+            + flatFee(preset, price);
   return { fee, preset, presetKey };
 }
 
@@ -61,12 +69,16 @@ export function vatRate() {
 // Fees are charged on the gross price, P * (1 + vat), so
 // P - fixed - rate * P * (1 + vat) = cost solves directly.
 // Infinity when the percentage fees eat the whole price (no price breaks even).
-export function breakEvenPrice(cost) {
-  const { fee: fixed, preset } = computeFees(0);
+// `fixed` holds the flat fee of a small order; when the answer is too big for
+// that one, the difference to the full flat fee goes on top.
+export function breakEvenPrice(cost, qty = 1) {
+  const { fee: fixed, preset } = computeFees(0, qty);
   const rate = (preset.txnPct + preset.paymentPct) / 100;
-  const k = 1 - rate * (1 + vatRate());
+  const vatK = 1 + vatRate();
+  const k = 1 - rate * vatK;
   if (k <= 0) return Infinity;
-  return (cost + fixed) / k;
+  const price = (cost + fixed) / k;
+  return price + (flatFee(preset, price * vatK) - flatFee(preset, 0)) / k;
 }
 
 // User-entered magnitudes can never be negative.
@@ -162,7 +174,7 @@ export function computeCost({
 
   // Marketplace fees are charged on what the buyer pays and subtract from
   // net (what you actually keep)
-  const { fee: feeAmt, preset, presetKey } = computeFees(gross);
+  const { fee: feeAmt, preset, presetKey } = computeFees(gross, qty);
   const net = gross - vatAmt - feeAmt;
 
   // Profit is what is left after every cost: the failure provision counts as
@@ -172,7 +184,7 @@ export function computeCost({
   const profit = net - cost;
   const orderHours = h * qty;
   const profitPerHour = orderHours > 0 ? profit / orderHours : null;
-  const breakEven = breakEvenPrice(cost);
+  const breakEven = breakEvenPrice(cost, qty);
 
   return {
     hours: h, watts, kwh, hourlyRate,

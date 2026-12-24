@@ -1,8 +1,9 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { el } from './helpers/env.js';
 import { resetApp, setPrinters } from './helpers/reset.js';
-import { settings, filaments, addons } from '../printpricer/js/state.js';
+import { settings, filaments, addons, MARKETPLACE_PRESETS } from '../printpricer/js/state.js';
 import { recalc, computeCost, computeFees, breakEvenPrice, displayedTotal, quantityBreaks, clampQuantity } from '../printpricer/js/calc.js';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -136,7 +137,7 @@ describe('recalc: marketplace fees', () => {
     assert.equal(el('net-after-fees').style.display, 'none');
   });
 
-  for (const [key, fee] of [['etsy', 0.20 + 6.5 + 3 + 0.25], ['etsyOffsite', 0.20 + 21.5 + 3 + 0.25], ['ebay', 13.25 + 0.30], ['amazon', 15], ['shopify', 2.9 + 0.30]]) {
+  for (const [key, fee] of [['etsy', 0.20 + 6.5 + 3 + 0.25], ['etsyOffsite', 0.20 + 21.5 + 3 + 0.25], ['ebay', 13.6 + 0.40], ['amazon', 15], ['shopify', 2.9 + 0.30]]) {
     it(`${key}: listing + transaction % + payment % + flat`, () => {
       settings.marketplacePreset = key;
       const r = recalc();
@@ -385,6 +386,76 @@ describe('computeFees', () => {
     assert.equal(computeFees(100).fee, 0);
   });
 });
+describe('marketplace fees per unit and per order size (B37)', () => {
+  // Ten keychains that cost $2.00 each, sold at $2.60
+  const keychains = { filaments: [{ grams: '20', costPerKg: '100' }], quantity: 10 };
+
+  it('Etsy charges the listing fee for every unit sold', () => {
+    Object.assign(settings, { marketplacePreset: 'etsy', marginPct: '30' });
+    const c = computeCost(keychains);
+    close(c.total, 26);
+    close(c.feeAmt, 10 * 0.20 + 26 * 0.095 + 0.25);
+    assert.equal(c.profit.toFixed(2), '1.28');
+    // one unit pays one listing fee, as before
+    close(computeCost({ ...keychains, quantity: 1 }).feeAmt, 0.20 + 2.6 * 0.095 + 0.25);
+  });
+
+  it('the custom listing fee is per item, as its label says', () => {
+    Object.assign(settings, { marketplacePreset: 'custom', marketplaceCustomListing: '0.5', marketplaceCustomPaymentFlat: '1' });
+    close(computeFees(100, 4).fee, 4 * 0.5 + 1);
+    close(computeFees(100).fee, 0.5 + 1);
+  });
+
+  it('eBay takes $0.30 up to $10.00 and $0.40 above it', () => {
+    settings.marketplacePreset = 'ebay';
+    close(computeFees(25).fee, 25 * 0.136 + 0.40);
+    close(computeFees(10).fee, 10 * 0.136 + 0.30);
+    close(computeFees(10.01).fee, 10.01 * 0.136 + 0.40);
+    // shown as $10.00, so charged as $10.00
+    close(computeFees(10.000000001).fee, 1.36 + 0.30, 1e-6);
+  });
+
+  it('eBay counts the whole order, not each unit', () => {
+    Object.assign(settings, { marketplacePreset: 'ebay', marginPct: '30' });
+    close(computeCost(keychains).feeAmt, 26 * 0.136 + 0.40);
+  });
+
+  for (const vat of ['', '20']) {
+    it(`break-even leaves nothing after the fees, on both sides of eBay's $10${vat ? ', with VAT' : ''}`, () => {
+      Object.assign(settings, { marketplacePreset: 'ebay', vatPct: vat });
+      const k = vat ? 1.2 : 1;
+      const flats = new Set();
+      for (let cost = 1; cost <= 20; cost += 0.01) {
+        const be = breakEvenPrice(cost);
+        const fee = computeFees(be * k).fee;
+        close(be - fee, cost, 1e-9);
+        flats.add((fee - be * k * 0.136).toFixed(2));
+      }
+      assert.deepEqual([...flats], ['0.30', '0.40']);
+    });
+  }
+
+  it('break-even carries one listing fee for every unit', () => {
+    settings.marketplacePreset = 'etsy';
+    const c = computeCost(keychains);
+    close(c.cost, 20);
+    close(c.breakEven, (20 + 10 * 0.20 + 0.25) / (1 - 0.095));
+    close(c.breakEven - computeFees(c.breakEven, 10).fee, 20, 1e-9);
+  });
+
+  it('the options and the note on the page carry the same rates as the presets', () => {
+    const html = readFileSync(new URL('../printpricer/index.html', import.meta.url), 'utf8');
+    const option = k => html.match(new RegExp(`<option value="${k}">([^<]*)</option>`))[1];
+    const p = MARKETPLACE_PRESETS;
+    assert.ok(option('etsy').includes(`$${p.etsy.listingFee.toFixed(2)} list per unit + ${p.etsy.txnPct}% txn + ${p.etsy.paymentPct}% + $${p.etsy.paymentFlat.toFixed(2)}`));
+    assert.ok(option('etsyOffsite').includes(`${p.etsyOffsite.txnPct - p.etsy.txnPct}% on top`));
+    assert.ok(option('ebay').includes(`${p.ebay.txnPct}% + $${p.ebay.paymentFlat.toFixed(2)}, or $${p.ebay.lowFlat.toFixed(2)} up to $${p.ebay.lowUpTo}`));
+    assert.ok(option('amazon').includes(`${p.amazon.txnPct}%`));
+    assert.ok(option('shopify').includes(`${p.shopify.paymentPct}% + $${p.shopify.paymentFlat.toFixed(2)}`));
+    assert.match(html, /US rates, checked December 2026\./);
+  });
+});
+
 describe('recalc: profit per print hour and break-even (B11)', () => {
   it('hides the block when there is no price', () => {
     recalc();

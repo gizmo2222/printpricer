@@ -8,13 +8,16 @@ export const PRODUCTS_KEY        = 'printpricer:products';
 export const ACTIVE_PRINTER_KEY  = 'printpricer:activePrinterId';
 export const LOW_STOCK_THRESHOLD = 50;
 
-// Marketplace fee presets — listing fee + transaction % + payment processing.
-// Numbers are typical published rates; user can override via the 'custom' preset.
+// Marketplace fee presets — listing fee per unit + transaction % + payment
+// processing. US rates from the marketplaces' own pages, checked December 2026
+// (index.html says so under the select: change both together). An order of
+// `lowUpTo` or less pays `lowFlat` instead of `paymentFlat`.
+// Everything else, other countries included, goes through the 'custom' preset.
 export const MARKETPLACE_PRESETS = {
   none:    { label: 'None / direct sale',     listingFee: 0,    txnPct: 0,     paymentPct: 0,    paymentFlat: 0 },
-  etsy:    { label: 'Etsy',                   listingFee: 0.20, txnPct: 6.5,   paymentPct: 3,    paymentFlat: 0.25 },
-  etsyOffsite: { label: 'Etsy + offsite ads',  listingFee: 0.20, txnPct: 21.5,  paymentPct: 3,    paymentFlat: 0.25 },
-  ebay:    { label: 'eBay (managed payments)', listingFee: 0,   txnPct: 13.25, paymentPct: 0,    paymentFlat: 0.30 },
+  etsy:    { label: 'Etsy US',                listingFee: 0.20, txnPct: 6.5,   paymentPct: 3,    paymentFlat: 0.25 },
+  etsyOffsite: { label: 'Etsy US + offsite ads', listingFee: 0.20, txnPct: 21.5,  paymentPct: 3,    paymentFlat: 0.25 },
+  ebay:    { label: 'eBay US (no store)',     listingFee: 0,    txnPct: 13.6,  paymentPct: 0,    paymentFlat: 0.40, lowFlat: 0.30, lowUpTo: 10 },
   amazon:  { label: 'Amazon',                 listingFee: 0,    txnPct: 15,    paymentPct: 0,    paymentFlat: 0    },
   shopify: { label: 'Shopify (payment only)', listingFee: 0,    txnPct: 0,     paymentPct: 2.9,  paymentFlat: 0.30 },
   custom:  { label: 'Custom',                 listingFee: 0,    txnPct: 0,     paymentPct: 0,    paymentFlat: 0    },
