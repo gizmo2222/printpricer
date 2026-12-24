@@ -127,6 +127,8 @@ describe('renderDashboard', () => {
     assert.match(html, /<svg[^>]*role="img"[^>]*aria-label="Monthly revenue[^"]*\$20\.00/);
     assert.match(html, /Revenue<\/span><span class="dash-v">\$20\.00/);
     assert.match(html, /Net<\/span><span class="dash-v">\$18\.00/);
+    assert.match(html, /<span[^>]*>Markup<\/span><span class="dash-v">/);
+    assert.doesNotMatch(html, />Margin</);
     assert.match(html, /kWh<\/span><span class="dash-v">2\.0/);
   });
 

@@ -11,27 +11,27 @@
   <!-- Cache-buster query string is bumped on each meaningful release so
        browsers fetch the new module set instead of stale ES-module copies.
        Bump this when you ship CSS or JS changes. -->
-  <link rel="stylesheet" href="css/styles.css?v=67">
+  <link rel="stylesheet" href="css/styles.css?v=68">
   <!-- B26: fetch the whole module graph in parallel instead of import by import.
        Each href must carry the same ?v= as the imports or the module loads twice.
        The Firebase SDK is left out on purpose: it loads lazily after first paint. -->
-  <link rel="modulepreload" href="js/state.js?v=67">
-  <link rel="modulepreload" href="js/utils.js?v=67">
-  <link rel="modulepreload" href="js/ui.js?v=67">
-  <link rel="modulepreload" href="js/storage.js?v=67">
-  <link rel="modulepreload" href="js/calc.js?v=67">
-  <link rel="modulepreload" href="js/filaments.js?v=67">
-  <link rel="modulepreload" href="js/firebase.js?v=67">
-  <link rel="modulepreload" href="js/auth-ui.js?v=67">
-  <link rel="modulepreload" href="js/activity.js?v=67">
-  <link rel="modulepreload" href="js/spools.js?v=67">
-  <link rel="modulepreload" href="js/printers.js?v=67">
-  <link rel="modulepreload" href="js/products.js?v=67">
-  <link rel="modulepreload" href="js/archive.js?v=67">
-  <link rel="modulepreload" href="js/share.js?v=67">
-  <link rel="modulepreload" href="js/parser.js?v=67">
-  <link rel="modulepreload" href="js/onboarding.js?v=67">
-  <link rel="modulepreload" href="js/help.js?v=67">
+  <link rel="modulepreload" href="js/state.js?v=68">
+  <link rel="modulepreload" href="js/utils.js?v=68">
+  <link rel="modulepreload" href="js/ui.js?v=68">
+  <link rel="modulepreload" href="js/storage.js?v=68">
+  <link rel="modulepreload" href="js/calc.js?v=68">
+  <link rel="modulepreload" href="js/filaments.js?v=68">
+  <link rel="modulepreload" href="js/firebase.js?v=68">
+  <link rel="modulepreload" href="js/auth-ui.js?v=68">
+  <link rel="modulepreload" href="js/activity.js?v=68">
+  <link rel="modulepreload" href="js/spools.js?v=68">
+  <link rel="modulepreload" href="js/printers.js?v=68">
+  <link rel="modulepreload" href="js/products.js?v=68">
+  <link rel="modulepreload" href="js/archive.js?v=68">
+  <link rel="modulepreload" href="js/share.js?v=68">
+  <link rel="modulepreload" href="js/parser.js?v=68">
+  <link rel="modulepreload" href="js/onboarding.js?v=68">
+  <link rel="modulepreload" href="js/help.js?v=68">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js" defer integrity="sha512-/ICos1xr6gGjsbC2d7Z6D0hmKAnNbkCv5Pp803Q75xgHowbEcgI4CVOHMHUux/ZorCuod6dzuJOjfNoCKV0tRw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
@@ -44,7 +44,7 @@
     <div class="title-block">
       <div class="title-main">
         <h1>Print Pricer</h1>
-        <div class="subtitle">Filament · Time · Power · Margin</div>
+        <div class="subtitle">Filament · Time · Power · Markup</div>
       </div>
       <div class="title-meta">
         <div class="cell"><span class="key">Drawing</span><span class="val accent">PP-001</span></div>
@@ -140,7 +140,7 @@
             <div class="field">
               <label for="print-target-price">Target sell price <span class="label-muted">(optional)</span></label>
               <div class="suffix-wrap">
-                <input type="number" id="print-target-price" min="0" step="0.01" placeholder="0.00" data-hint="What you want to charge. Compared against the calculated price below — handy when you're trying to hit a marketplace price point and need to figure out where to cut cost.">
+                <input type="number" id="print-target-price" min="0" step="0.01" placeholder="0.00" data-hint="What you want to charge for the whole order, VAT included. The line under the estimated price shows what it earns: profit, profit per print hour and marketplace fees. The quote keeps the estimated price.">
                 <span class="suffix cur">$</span>
               </div>
             </div>
@@ -170,7 +170,7 @@
             <input type="number" id="quantity" min="1" step="1" value="1" inputmode="numeric">
           </div>
           <div class="field">
-            <label for="rush-job" data-hint="A rush job adds the rush surcharge from Defaults to the price after margin. Shipping is not marked up.">Turnaround</label>
+            <label for="rush-job" data-hint="A rush job adds the rush surcharge from Defaults to the price after the markup. Shipping is not marked up.">Turnaround</label>
             <select id="rush-job">
               <option value="">Standard</option>
               <option value="rush" id="rush-opt">Rush (set % in Defaults)</option>
@@ -206,7 +206,7 @@
           <div class="field">
             <label for="addon-packaging">Packaging <span class="label-muted">(per unit)</span></label>
             <div class="suffix-wrap">
-              <input type="number" id="addon-packaging" min="0" step="0.01" placeholder="0.00" data-hint="Box, mailer, labels, padding — anything that goes with the print. Folded into COGS so failure markup and margin apply.">
+              <input type="number" id="addon-packaging" min="0" step="0.01" placeholder="0.00" data-hint="Box, mailer, labels, padding — anything that goes with the print. Folded into COGS so the failure markup and your markup apply.">
               <span class="suffix cur">$</span>
             </div>
           </div>
@@ -226,13 +226,13 @@
           <h2 class="block-title">Bill of Materials</h2>
           <div class="block-detail" id="block-detail-bom">Hardware · consumables<span class="id">D</span></div>
         </header>
-        <button type="button" class="bom-expand" id="bom-expand-btn" data-hint="Adds a bill of materials line to this estimate. Useful when the listing includes hardware, magnets, mailers — anything that isn't filament. BOM total adds to subtotal, so failure markup and margin apply.">
+        <button type="button" class="bom-expand" id="bom-expand-btn" data-hint="Adds a bill of materials line to this estimate. Useful when the listing includes hardware, magnets, mailers — anything that isn't filament. BOM total adds to subtotal, so the failure markup and your markup apply.">
           <span class="bom-expand-cta">+ Add hardware</span>
           <span class="bom-expand-sub">bill of materials · magnets, screws, mailers</span>
         </button>
         <div class="bom-expanded">
           <p class="note-xs">
-            Hardware, magnets, screws, mailers — anything the listing includes that isn't filament. Adds to subtotal so failure markup and margin apply.
+            Hardware, magnets, screws, mailers — anything the listing includes that isn't filament. Adds to subtotal so the failure markup and your markup apply.
           </p>
           <div id="bom-rows"></div>
           <button class="btn btn-add mt-14" id="add-bom-row">+ Add item</button>
@@ -255,7 +255,7 @@
           <div class="breakdown-row" id="bd-bom-row" hidden><span class="label">Hardware / BOM</span><span class="leader"></span><span class="value" id="bd-bom">$0.00</span></div>
           <div class="breakdown-row subtotal"><span class="label">Subtotal</span><span class="leader"></span><span class="value" id="bd-subtotal">$0.00</span></div>
           <div class="breakdown-row"><span class="label" id="bd-failure-label">Failure markup (0%)</span><span class="leader"></span><span class="value" id="bd-failure">$0.00</span></div>
-          <div class="breakdown-row"><span class="label" id="bd-margin-label">Profit margin (0%)</span><span class="leader"></span><span class="value" id="bd-margin">$0.00</span></div>
+          <div class="breakdown-row"><span class="label" id="bd-margin-label">Markup on cost (0%)</span><span class="leader"></span><span class="value" id="bd-margin">$0.00</span></div>
           <div class="breakdown-row" id="bd-rush-row" hidden><span class="label" id="bd-rush-label">Rush surcharge (0%)</span><span class="leader"></span><span class="value" id="bd-rush">$0.00</span></div>
           <div class="breakdown-row" id="bd-shipping-row" hidden><span class="label">+ Shipping (passthrough)</span><span class="leader"></span><span class="value" id="bd-shipping">$0.00</span></div>
           <div class="breakdown-row" id="bd-round-row" hidden><span class="label">Rounding</span><span class="leader"></span><span class="value" id="bd-round">$0.00</span></div>
@@ -272,7 +272,7 @@
           <div class="breakdown-row"><span class="label" id="bd-unit-label">Per unit (×1)</span><span class="leader"></span><span class="value" id="bd-unit">$0.00</span></div>
         </div>
         <div class="target-compare" id="target-compare" style="display:none">
-          <span class="t-label">vs target</span>
+          <span class="t-label">Target price</span>
           <span class="t-value" id="target-delta">—</span>
         </div>
         <div class="breakdown mt-s3" id="net-after-fees" style="display:none">
@@ -280,6 +280,7 @@
           <div class="breakdown-row subtotal subtotal-net"><span class="label c-moss">Net to you</span><span class="leader"></span><span class="value c-moss fs-md" id="bd-net">$0.00</span></div>
         </div>
         <div class="breakdown profit-lines" id="bd-profit" hidden>
+          <div class="breakdown-row" data-hint="What is left of the price after every cost, the failure markup, shipping and marketplace fees."><span class="label" id="bd-profit-label">Profit</span><span class="leader"></span><span class="value" id="bd-profit-amt">$0.00</span></div>
           <div class="breakdown-row" id="bd-profit-hour-row" data-hint="Profit after every cost, the failure markup and marketplace fees, divided by print hours."><span class="label">Profit per print hour</span><span class="leader"></span><span class="value" id="bd-profit-hour">—</span></div>
           <div class="breakdown-row" data-hint="The lowest price that covers every cost, the failure markup and marketplace fees, with no profit."><span class="label">Break-even price</span><span class="leader"></span><span class="value" id="bd-breakeven">—</span></div>
         </div>
@@ -517,9 +518,9 @@
             </div>
           </div>
           <div class="field">
-            <label for="s-margin">Profit margin</label>
+            <label for="s-margin">Markup on cost</label>
             <div class="suffix-wrap">
-              <input type="number" id="s-margin" min="0" max="500" step="1" placeholder="e.g. 30">
+              <input type="number" id="s-margin" min="0" max="500" step="1" placeholder="e.g. 30" data-hint="Added on top of what the job costs you. It is not the share of the price you keep: 30% on cost is 23% of the price, before fees.">
               <span class="suffix">%</span>
             </div>
           </div>
@@ -529,7 +530,7 @@
           <div class="field">
             <label for="s-overhead">Monthly fixed costs</label>
             <div class="suffix-wrap">
-              <input type="number" id="s-overhead" min="0" step="0.01" placeholder="e.g. 120" data-hint="Rent, software, insurance and other costs you pay every month whatever you print. Spread over the print hours below as an overhead line; failure markup and margin apply to it.">
+              <input type="number" id="s-overhead" min="0" step="0.01" placeholder="e.g. 120" data-hint="Rent, software, insurance and other costs you pay every month whatever you print. Spread over the print hours below as an overhead line; the failure markup and your markup apply to it.">
               <span class="suffix cur">$</span>
             </div>
           </div>
@@ -547,7 +548,7 @@
           <div class="field">
             <label for="s-rush">Rush surcharge</label>
             <div class="suffix-wrap">
-              <input type="number" id="s-rush" min="0" max="500" step="1" placeholder="e.g. 25" data-hint="Added to the price after margin when an estimate is marked Rush. Shipping is not marked up.">
+              <input type="number" id="s-rush" min="0" max="500" step="1" placeholder="e.g. 25" data-hint="Added to the price after the markup when an estimate is marked Rush. Shipping is not marked up.">
               <span class="suffix">%</span>
             </div>
           </div>
@@ -730,8 +731,8 @@
 <span class="kw">bom</span>          <span class="op">=</span>  Σ ( qty × unit $ )<br>
 <span class="kw">subtotal</span>     <span class="op">=</span>  filament <span class="op">+</span> electricity <span class="op">+</span> machine <span class="op">+</span> labor <span class="op">+</span> packaging <span class="op">+</span> bom<br>
 <span class="kw">failure</span>      <span class="op">=</span>  subtotal × failure %<br>
-<span class="kw">margin</span>       <span class="op">=</span>  ( subtotal <span class="op">+</span> failure ) × margin %<br>
-<span class="kw">price</span>        <span class="op">=</span>  subtotal <span class="op">+</span> failure <span class="op">+</span> margin <span class="op">+</span> shipping<br>
+<span class="kw">markup</span>       <span class="op">=</span>  ( subtotal <span class="op">+</span> failure ) × markup %<br>
+<span class="kw">price</span>        <span class="op">=</span>  subtotal <span class="op">+</span> failure <span class="op">+</span> markup <span class="op">+</span> shipping<br>
 <br>
 <span class="kw">fees</span>         <span class="op">=</span>  listing <span class="op">+</span> price × txn % <span class="op">+</span> price × payment % <span class="op">+</span> payment flat<br>
 <span class="kw">net</span>          <span class="op">=</span>  price <span class="op">−</span> fees
@@ -907,7 +908,7 @@
           <dt>04 Products</dt>
           <dd>Saved Estimate snapshots — description, notes, target price, time, filaments, add-ons, BOM. The Estimate sheet is the editor: click <em>Edit</em> on a catalog entry to load it, then <em>Update product</em> to save changes back, or <em>Save as Product</em> to create a variation. Useful for Etsy listings, repeat commissions, anything you print more than once.</dd>
           <dt>05 Defaults</dt>
-          <dd>Workspace-wide values: filament $/kg default, electricity $/kWh, failure markup, profit margin, labor rate, marketplace fees, business info, density and fill fraction for geometry estimates. Account &amp; Group sign-in lives here too.</dd>
+          <dd>Workspace-wide values: filament $/kg default, electricity $/kWh, failure markup, markup on cost, labor rate, marketplace fees, business info, density and fill fraction for geometry estimates. Account &amp; Group sign-in lives here too.</dd>
           <dt>06 Archive</dt>
           <dd>Saved estimates. Load to revisit, clone to start a similar print, print as a customer-ready quote, or export the whole list as CSV. Filter bar appears once you have 10+ entries.</dd>
         </dl>
@@ -934,8 +935,8 @@
 <span class="kw">bom</span>          <span class="op">=</span>  Σ ( qty × unit $ )<br>
 <span class="kw">subtotal</span>     <span class="op">=</span>  filament <span class="op">+</span> electricity <span class="op">+</span> machine <span class="op">+</span> labor <span class="op">+</span> packaging <span class="op">+</span> bom<br>
 <span class="kw">failure</span>      <span class="op">=</span>  subtotal × failure %<br>
-<span class="kw">margin</span>       <span class="op">=</span>  ( subtotal <span class="op">+</span> failure ) × margin %<br>
-<span class="kw">price</span>        <span class="op">=</span>  subtotal <span class="op">+</span> failure <span class="op">+</span> margin <span class="op">+</span> shipping<br>
+<span class="kw">markup</span>       <span class="op">=</span>  ( subtotal <span class="op">+</span> failure ) × markup %<br>
+<span class="kw">price</span>        <span class="op">=</span>  subtotal <span class="op">+</span> failure <span class="op">+</span> markup <span class="op">+</span> shipping<br>
 <span class="kw">net</span>          <span class="op">=</span>  price <span class="op">−</span> marketplace fees
         </div>
       </div>
@@ -987,6 +988,6 @@
 
   <datalist id="spool-list"></datalist>
 
-  <script type="module" src="js/main.js?v=67"></script>
+  <script type="module" src="js/main.js?v=68"></script>
 </body>
 </html>

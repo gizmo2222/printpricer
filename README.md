@@ -44,8 +44,8 @@ Takes the inputs that determine the real cost of a 3D print and gives you a quot
 - **Labour** — minutes of hands-on work × your labour rate.
 - **Packaging and bill of materials** — packaging cost plus Σ (qty × unit cost) for hardware, inserts and the like.
 - **Failure markup** — % of the subtotal added to cover failed prints.
-- **Profit margin** — % added on top of subtotal plus failure.
-- **Shipping** — added to the price after margin.
+- **Markup on cost** — % added on top of subtotal plus failure. It is not the share of the price: 30% on cost is 23% of the price, before fees. The sheet shows the profit in money and as a share of the price, and what a typed target price would earn.
+- **Shipping** — added to the price after the markup.
 - **Marketplace fees** — listing fee for every unit + transaction % + payment % + flat payment fee, taken off the price to show what you net. The presets are US rates, checked in December 2026 (eBay without a store: 13.6% + $0.40, or $0.30 on an order of $10 or less). For another country, type its rates under Custom.
 - **Quantity** — units in the order. Filament, electricity, machine time, packaging and hardware count per unit; labour and shipping are setup costs counted once. The breakdown shows the per-unit price, and saved quotes carry a 1 / 5 / 10 / 25 price-break table. The printed estimate, spec sheet, quote, product card, product catalog, archive list and product CSV name the quantity and show the print time and filament of the whole order.
 
@@ -117,8 +117,8 @@ electricity = (watts ÷ 1000) × hours × $/kWh
 time cost   = hours × $/hr
 subtotal    = filament + electricity + time cost
 failure     = subtotal × failure %
-margin      = (subtotal + failure) × margin %
-total       = subtotal + failure + margin
+markup      = (subtotal + failure) × markup %
+total       = subtotal + failure + markup
 ```
 
 ---
@@ -167,7 +167,7 @@ The app has five numbered layers (tabs):
 - **01 — Estimate** — drop file, edit values, see live breakdown, stamp & archive the quote
 - **02 — Spools** — filament inventory: track what you have, what's low, what each cost
 - **03 — Printers** — workshop fleet: per-machine wattage, hourly rate, throughput, multi-color overhead
-- **04 — Defaults** — workspace-wide values: filament cost, electricity rate, failure %, margin %, geometry density / fill fraction
+- **04 — Defaults** — workspace-wide values: filament cost, electricity rate, failure %, markup %, geometry density / fill fraction
 - **05 — Archive** — saved estimates; click Load to bring one back into the calculator
 
 ---

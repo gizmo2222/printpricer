@@ -582,6 +582,7 @@ body.first-load .pane.active .block:nth-child(4) { animation-delay: 0.22s; }
 /* Profit per print hour and break-even (B11): quiet reference lines under the total */
 .profit-lines { margin-top: var(--space-3); border-top: 1px dotted var(--ink-mid); }
 .profit-lines .breakdown-row .value { color: var(--ink-mid); }
+.profit-lines .breakdown-row .value.loss { color: var(--rust); }
 
 .total-stamp {
   margin-top: var(--space-4); /* a deliberate beat after the breakdown rows */
@@ -1646,8 +1647,10 @@ select.input {
 /* ---------- target sell price comparison (under total stamp) ---------- */
 .target-compare {
   display: flex;
+  flex-wrap: wrap; /* the sentence drops under its label and starts at the left */
   justify-content: space-between;
   align-items: baseline;
+  gap: 2px var(--space-3);
   margin-top: var(--space-3);
   padding: 8px var(--space-3);
   background: var(--paper-dim);

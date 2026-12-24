@@ -14,14 +14,14 @@
 // This module owns the editingProductId state and the catalog list. The
 // Estimate sheet's input wiring + smart save buttons live in main.js.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=67';
-import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=67';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=67';
-import { toast, switchToPane, openPrintSheet } from './ui.js?v=67';
-import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=67';
-import { recalc, computeCost, clampQuantity } from './calc.js?v=67';
-import { updateActivePrinterDisplay } from './printers.js?v=67';
-import { logActivity } from './firebase.js?v=67';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=68';
+import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId } from './storage.js?v=68';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=68';
+import { toast, switchToPane, openPrintSheet } from './ui.js?v=68';
+import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=68';
+import { recalc, computeCost, clampQuantity } from './calc.js?v=68';
+import { updateActivePrinterDisplay } from './printers.js?v=68';
+import { logActivity } from './firebase.js?v=68';
 
 // ---------- edit-mode state (module-private) ----------
 
@@ -505,7 +505,7 @@ function printSpecSheet(p) {
     r.bomCost       > 0 ? `<tr><td>Hardware / BOM</td><td>${fmt(r.bomCost)}</td></tr>` : '',
     `<tr class="sub"><td>Subtotal</td><td>${fmt(r.subtotal)}</td></tr>`,
     `<tr><td>Failure markup (${r.failurePct}%)</td><td>${fmt(r.failureAmt)}</td></tr>`,
-    `<tr><td>Profit margin (${r.marginPct}%)</td><td>${fmt(r.marginAmt)}</td></tr>`,
+    `<tr><td>Markup on cost (${r.marginPct}%)</td><td>${fmt(r.marginAmt)}</td></tr>`,
     r.rushAmt       > 0 ? `<tr><td>Rush surcharge (${r.rushPct}%)</td><td>${fmt(r.rushAmt)}</td></tr>` : '',
     r.shippingCost  > 0 ? `<tr><td>+ Shipping (passthrough)</td><td>${fmt(r.shippingCost)}</td></tr>` : '',
     r.roundAmt > 0.000001 ? `<tr><td>Rounding</td><td>${fmt(r.roundAmt)}</td></tr>` : '',

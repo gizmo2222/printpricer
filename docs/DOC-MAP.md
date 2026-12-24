@@ -13,7 +13,7 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 3-18 | imports | all `?v=67` |
+| 3-18 | imports | all `?v=68` |
 | 20-28 | title-block date | sets `#title-date` |
 | 29-37 | tabs | `initTabs`, `onPaneShow`, `hideStickyTotal` 31 |
 | 39-44 | `initPickerOverlay`, `migrateLegacySinglePrinter` | before printer UI |
@@ -95,17 +95,18 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 | 108-138 | `toCsv`, `downloadFile` 129 | formula-escaped cells |
 | 148-199 | `resizeImageToDataUrl` | JPEG, 800 px default |
 
-**calc.js** (457 lines) — cost pipeline and breakdown.
+**calc.js** (484 lines) — cost pipeline and breakdown.
 
 | Lines | Symbol | Note |
 |---|---|---|
 | 15-32 | `lastValues`, `setValue` | flashes changed `bd-*` cells |
 | 44-61 | `computeFees` | exported; marketplace fee for a price and a quantity; `flatFee` picks eBay's small-order fee, for `breakEvenPrice` too |
-| 85-120 | `pos` 85, `computeCost` 116 | pure cost chain from plain inputs and `settings`; shared with products |
-| 227-322 | `recalc` | reads DOM, filaments, addons, active printer; calls `computeCost` |
-| 325-371 | `updateBlockCallouts` | block header callouts |
-| 387-403 | `updateStickyTotal` 387, `initStickyTotal` 395 | IntersectionObserver on `.total-stamp` |
-| 416-457 | `loadSettingsToForm` | fills `s-*` inputs |
+| 88-98 | `priceEarns` | exported; what an order earns at a price: fees, net, profit, share of the price, profit per hour; used by `computeCost` and the target row |
+| 101-136 | `pos` 101, `computeCost` 132 | pure cost chain from plain inputs and `settings`; shared with products |
+| 245-349 | `recalc` | reads DOM, filaments, addons, active printer; calls `computeCost` |
+| 352-398 | `updateBlockCallouts` | block header callouts |
+| 414-430 | `updateStickyTotal` 414, `initStickyTotal` 422 | IntersectionObserver on `.total-stamp` |
+| 443-484 | `loadSettingsToForm` | fills `s-*` inputs |
 
 **filaments.js** (223 lines) — filament rows on the Estimate sheet.
 
@@ -264,9 +265,9 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 |---|---|---|---|
 | `archive.test.js` | 252 | 15 | stamp, CSV, apply entry, short-stock toast |
 | `archive.render.test.js` | 786 | 55 | history list, filters, print quote, archive-double-tap |
-| `archive.dashboard.test.js` | 154 | 11 | `summarizeArchive` months, kWh, net, printers; `renderDashboard` |
+| `archive.dashboard.test.js` | 156 | 11 | `summarizeArchive` months, kWh, net, printers; `renderDashboard` |
 | `auth-ui.test.js` | 682 | 57 | account modal, group section, busy states |
-| `calc.test.js` | 600 | 64 | `computeCost`, `recalc`, fees, target price, callouts |
+| `calc.test.js` | 690 | 73 | `computeCost`, `recalc`, fees, target price, callouts |
 | `filaments.test.js` | 102 | 3 | rows |
 | `filaments.more.test.js` | 369 | 26 | render, picker, undo, spool shortfalls |
 | `firebase.test.js` | 71 | 3 | cloud off |
@@ -313,7 +314,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
 | Lines | Section | Key ids |
 |---|---|---|
-| 3-16 | head | fonts 10, `styles.css?v=67` (14), JSZip 3.10.2 with SRI, deferred (15) |
+| 3-16 | head | fonts 10, `styles.css?v=68` (14), JSZip 3.10.2 with SRI, deferred (15) |
 | 24-48 | title block, tab bar | `title-date` 31, `account-pill` 32; `.layers` tablist 40, `button.layer[data-pane]` |
 | 51-246 | `pane-calc` (01 Estimate) | `editing-banner` 52, `onboard-card` 57, dropzone 80, Print 89, Filaments 140, Add-ons 150, BOM 181, Breakdown 200, `reset-quote` 237 |
 | 248-335 | `pane-spools` 248, `pane-printers` 277, `pane-products` 306 | `*-count`, `*-form-container`, `*-grid` |
@@ -322,7 +323,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 628 | footer | |
 | 635-710 | account modal, sticky total | `auth-signin` 649, `auth-signedin` 688, `sticky-total` 707 |
 | 712-804 | help modal | static text, formula 759 |
-| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=67` 841 | |
+| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=68` 841 | |
 
 **styles.css** (2556 lines; B20 shared-quote block 2527-2556 at the end; `.backup-note` 669, rows below 668 sit 10 lower; B9 `.spool-short-tag` 449-461, B10 `.spool-toolbar-actions` 971, rows below 448 sit 13 lower)
 

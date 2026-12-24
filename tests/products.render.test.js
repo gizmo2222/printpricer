@@ -476,7 +476,7 @@ describe('spec sheet (printProduct / printEstimate)', () => {
     assert.match(h, /<td>Hardware \/ BOM<\/td><td>\$3\.00<\/td>/);
     assert.match(h, /Subtotal<\/td><td>\$23\.58<\/td>/);
     assert.match(h, /Failure markup \(10%\)<\/td><td>\$2\.36<\/td>/);
-    assert.match(h, /Profit margin \(20%\)<\/td><td>\$5\.19<\/td>/);
+    assert.match(h, /Markup on cost \(20%\)<\/td><td>\$5\.19<\/td>/);
     assert.match(h, /\+ Shipping \(passthrough\)<\/td><td>\$4\.00<\/td>/);
     assert.match(h, /<span class="value">\$35\.13<\/span>/);
     assert.match(h, /Target \$40\.00/);
