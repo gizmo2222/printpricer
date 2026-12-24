@@ -429,6 +429,32 @@ describe('B41: deleting an entry offers its grams back', () => {
     assert.deepEqual(left(), [1000, 530]);
   });
 
+  it('B50: a weighing or a typed count stops the offer, a later print or put-back does not', () => {
+    const line = (op, more = {}) => ({ date: new Date('2026-01-11T09:00:00').getTime(), grams: -5, afterGrams: 700, op, ...more });
+    seedSpools(
+      { id: 's1', name: 'Printed since', remainingGrams: 700, refillHistory: [line('print', { entry: 9 }), line('return')] },
+      { id: 's2', name: 'Weighed since', remainingGrams: 700, refillHistory: [line('weigh', { tare: 190 })] },
+      { id: 's3', name: 'Typed since', remainingGrams: 700, refillHistory: [line('print'), line('edit')] },
+      { id: 's4', name: 'Line without a kind', remainingGrams: 700, refillHistory: [line(undefined)] },
+    );
+    del(job(['s1', 's2', 's3', 's4'].map(id => row(id, '10', 10))));
+    assert.equal(said(), 'Deleted. 10 g was taken from Printed since');
+    putBack();
+    assert.deepEqual(left(), [710, 700, 700, 700]);
+  });
+
+  it('B50: what goes back is logged on the spool', () => {
+    seedSpools({ id: 's1', name: 'Black', remainingGrams: 700 }, { id: 's2', name: 'Red', remainingGrams: 50, refillHistory: [] });
+    del(job([row('s1', '100', 200)], { name: 'V'.repeat(100) }));
+    putBack();
+    const [black, red] = spools();
+    const { date, ...line } = black.refillHistory[0];
+    assert.equal(typeof date, 'number');
+    assert.deepEqual(line, { op: 'return', grams: 200, afterGrams: 900, note: 'V'.repeat(80) });
+    assert.equal(black.refillHistory.length, 1);
+    assert.deepEqual(red.refillHistory, []);
+  });
+
   it('offers nothing when no grams can go back', () => {
     seedSpools({ id: 's1', name: 'Black', remainingGrams: 700 });
     for (const rows of [[row(null, '100')], [row('gone', '100', 0)], [row('s1', '100', 0)], [row('s1', '0')], []]) {
@@ -681,6 +707,43 @@ describe('stampAndArchive', () => {
     assert.deepEqual(history().map(h => h.id), [1]);
     assert.equal(spools()[0].remainingGrams, 500);
     assert.equal(toastEl().textContent, 'Stamp undone');
+  });
+
+  it('B50: a stamp logs on each spool what it really took', async () => {
+    const refill = { date: 5, grams: 100, afterGrams: 500, op: 'refill' };
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([
+      { id: 's1', name: 'Red', remainingGrams: 500, refillHistory: [refill] },
+      { id: 's2', name: 'Blue', remainingGrams: 30 },
+      { id: 's3', name: 'Empty', remainingGrams: 0 },
+      { id: 's4', name: 'Not used', remainingGrams: 10, refillHistory: [] },
+    ]));
+    wire();
+    seedSheet({ grams: '100', spoolId: 's1' });
+    for (const [grams, spoolId] of [['20.5', 's1'], ['80', 's2'], ['5', 's3']]) filaments.push({ name: 'PLA', grams, costPerKg: '25', spoolId });
+    await fire('save-quote', 'click');
+    const [h] = history();
+    const [red, blue, empty, unused] = spools();
+    const bare = ({ date, ...line }) => line;
+    assert.deepEqual(red.refillHistory[0], refill);
+    assert.deepEqual(red.refillHistory.slice(1).map(bare), [{ op: 'print', grams: -120.5, afterGrams: 379.5, note: 'Widget', entry: h.id }]);
+    assert.deepEqual(blue.refillHistory.map(bare), [{ op: 'print', grams: -30, afterGrams: 0, note: 'Widget', entry: h.id }]);
+    assert.equal(empty.refillHistory, undefined);
+    assert.deepEqual(unused.refillHistory, []);
+  });
+
+  it('B50: undo takes only its own line off the log', async () => {
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 's1', name: 'PLA', remainingGrams: 500 }]));
+    wire();
+    seedSheet({ grams: '100', spoolId: 's1' });
+    await fire('save-quote', 'click');
+    const first = history()[0].id;
+    wire(); // a second stamp right after the first is taken for a double tap
+    seedSheet({ grams: '50', spoolId: 's1' });
+    await fire('save-quote', 'click');
+    assert.deepEqual(spools()[0].refillHistory.map(l => l.grams), [-100, -50]);
+    buttonHandlers.at(-1)({ stopPropagation() {} });
+    assert.equal(spools()[0].remainingGrams, 400);
+    assert.deepEqual(spools()[0].refillHistory.map(l => [l.op, l.grams, l.entry]), [['print', -100, first]]);
   });
 
   it('archive-double-tap: ignores a second tap while a stamp is in flight', async () => {

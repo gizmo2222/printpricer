@@ -101,6 +101,17 @@ export function splitHours(h) {
   return { hrs: Math.floor(total / 60), mins: total % 60 };
 }
 
+// B50: a spool logs every change of its count in `refillHistory`, newest last.
+// The rules stop at 1000 lines; 200 keep a spool under some 30 kB, in
+// localStorage and in its synced document.
+export const SPOOL_LOG_MAX = 200;
+
+/** Add a line { op, grams, afterGrams, ... } to a spool's log, dated now. */
+export function logSpoolChange(spool, line) {
+  const log = Array.isArray(spool.refillHistory) ? spool.refillHistory : [];
+  spool.refillHistory = [...log, { date: Date.now(), ...line }].slice(-SPOOL_LOG_MAX);
+}
+
 // 8 characters from a 31-letter alphabet (no I, L, O, 0, 1), formatted
 // ABCD-EFGH: about 8.5e11 codes. Uses crypto.getRandomValues with rejection
 // sampling so every letter is equally likely.

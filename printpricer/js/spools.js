@@ -1,14 +1,16 @@
-// Spools layer: filament inventory CRUD with refill history.
+// Spools layer: filament inventory CRUD with a log of every change of a count.
 //
-// Each spool keeps a refillHistory array of { date, grams, afterGrams, op }
-// (optional note) entries, one per refill, so consumption can be audited.
+// The log is the spool's `refillHistory` array (the name the rules know), written
+// by logSpoolChange in utils.js: { date, op, grams, afterGrams } and an optional
+// note. `op` is refill, weigh (with the empty weight as `tare`), edit (typed),
+// print (a stamp, with the archive entry's id as `entry`) or return (put back).
 
-import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=77';
-import { loadSpools, saveSpools, loadHistory } from './storage.js?v=77';
-import { escapeHtml, num, safeColor, fmt } from './utils.js?v=77';
-import { toast, toastWithUndo, friendlyError } from './ui.js?v=77';
-import { renderFilaments } from './filaments.js?v=77';
-import { logActivity } from './firebase.js?v=77';
+import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=78';
+import { loadSpools, saveSpools, loadHistory } from './storage.js?v=78';
+import { escapeHtml, num, safeColor, fmt, logSpoolChange } from './utils.js?v=78';
+import { toast, toastWithUndo, friendlyError } from './ui.js?v=78';
+import { renderFilaments } from './filaments.js?v=78';
+import { logActivity } from './firebase.js?v=78';
 
 /** Clamp raw spool form strings to non-negative numbers. */
 export function normalizeSpoolInput(f) {
@@ -17,6 +19,44 @@ export function normalizeSpoolInput(f) {
     spoolGrams: Math.max(0, num(f.spoolGrams)) || 1000,
     remainingGrams: Math.max(0, num(f.remainingGrams)),
   };
+}
+
+// ---- B50 weighing a spool, and the log of its count ----
+const WEIGH_HELP = 'Optional. Type what the scale shows and what the empty spool weighs, and Remaining is filled in.';
+
+/**
+ * What a scale reading leaves on the spool. `scale` and `tare` are the two fields
+ * as typed, `full` is the filament of a full spool, `counted` the count so far
+ * (null for a new spool). `left` is null while there is no usable reading, `error`
+ * means it must not be saved, `over` that it is more than a full spool holds.
+ */
+export function weighSpool({ scale, tare, full = 0, counted = null }) {
+  const read = v => (String(v ?? '').trim() === '' ? null : Number(v));
+  const g = n => `${+n.toFixed(1)} g`;
+  const refuse = text => ({ left: null, error: true, text });
+  const gross = read(scale);
+  const empty = read(tare);
+  if (gross === null) return { left: null, text: WEIGH_HELP };
+  if (Number.isNaN(gross) || Number.isNaN(empty)) return refuse('Type both weights as plain numbers, like 612.5.');
+  if (empty === null || empty < 0) return refuse('Type what the empty spool weighs too.');
+  if (gross < empty) return refuse('The scale shows less than the empty spool weighs. Check both numbers.');
+  const left = +(gross - empty).toFixed(2);
+  const note = `scale ${g(gross)}, empty ${g(empty)}`;
+  if (full > 0 && left > full) {
+    return { left, tare: empty, note, over: true, text: `${g(left)} left is more than a full spool holds (${g(full)}). Check the numbers.` };
+  }
+  const change = counted === null ? null : +(left - counted).toFixed(1);
+  const versus = change === null ? '' : change === 0 ? ', the same as the count' : `, ${g(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than the count`;
+  return { left, tare: empty, note, text: `${g(left)} left${versus}.` };
+}
+
+const SPOOL_LOG_WORDS = { refill: 'Refill', weigh: 'Weighed', edit: 'Typed', print: 'Print', return: 'Put back' };
+
+// One line of the log as HTML. The lines are group data, so nothing in them is trusted.
+function spoolLogLine(h) {
+  const word = Object.hasOwn(SPOOL_LOG_WORDS, h?.op) ? SPOOL_LOG_WORDS[h.op] : 'Change';
+  const grams = +num(h?.grams).toFixed(1);
+  return `<div>${new Date(h?.date).toLocaleDateString()} · ${word} · ${grams > 0 ? '+' : ''}${grams.toFixed(1)}g · → ${num(h?.afterGrams).toFixed(1)}g${h?.note ? ' · ' + escapeHtml(h.note) : ''}</div>`;
 }
 
 // ---- B22 spool details: location, vendor, purchase and dried dates ----
@@ -382,7 +422,10 @@ function buildSpoolForm(editing) {
   const wrap = document.createElement('div');
   wrap.className = 'spool-form' + (editing ? '' : ' adding');
   const s = editing || { name: '', material: 'PLA', color: '#222222', costPerKg: settings.filamentCost || '25', spoolGrams: 1000, remainingGrams: 1000, notes: '' };
-  const refillCount = (editing?.refillHistory || []).length;
+  // The form stays open while a stamp or a group member changes the spool.
+  const spoolNow = () => loadSpools().find(x => x.id === editing.id) || editing;
+  const log = editing?.refillHistory || [];
+  const lastTare = log.filter(h => h?.op === 'weigh' && h.tare != null).pop()?.tare;
   wrap.innerHTML = `
     <div class="spool-form-row" style="grid-template-columns: 2fr 1fr 60px;">
       <div class="field">
@@ -411,7 +454,7 @@ function buildSpoolForm(editing) {
         </div>
       </div>
       <div class="field">
-        <label for="sf-spool-grams">Spool weight</label>
+        <label for="sf-spool-grams">Filament when full</label>
         <div class="suffix-wrap">
           <input type="number" id="sf-spool-grams" min="0" step="1" value="${escapeHtml(s.spoolGrams)}">
           <span class="suffix">g</span>
@@ -425,6 +468,23 @@ function buildSpoolForm(editing) {
         </div>
       </div>
     </div>
+    <div class="spool-form-row two">
+      <div class="field">
+        <label for="sf-scale">On the scale</label>
+        <div class="suffix-wrap">
+          <input type="number" id="sf-scale" min="0" step="0.1" aria-describedby="sf-weigh-note">
+          <span class="suffix">g</span>
+        </div>
+      </div>
+      <div class="field">
+        <label for="sf-tare">Empty spool</label>
+        <div class="suffix-wrap">
+          <input type="number" id="sf-tare" min="0" step="0.1" value="${lastTare == null ? '' : Math.max(0, num(lastTare))}" aria-describedby="sf-weigh-note">
+          <span class="suffix">g</span>
+        </div>
+      </div>
+    </div>
+    <div class="spool-weigh-note" id="sf-weigh-note" role="status"></div>
     <div class="spool-form-row two">
       <div class="field">
         <label for="sf-vendor">Vendor</label>
@@ -453,19 +513,56 @@ function buildSpoolForm(editing) {
       <button class="btn" id="sf-save">${editing ? 'Save changes' : 'Add spool'}</button>
       <button class="btn btn-ghost" id="sf-cancel">Cancel</button>
       ${editing ? `<button class="btn btn-add" id="sf-refill" type="button" style="margin-left:auto">Refill to ${escapeHtml(s.spoolGrams)}g</button>` : ''}
-      ${editing && refillCount ? `<button class="link-btn" id="sf-history" type="button">${refillCount} refill${refillCount !== 1 ? 's' : ''}</button>` : ''}
+      ${log.length ? `<button class="link-btn" id="sf-history" type="button" aria-expanded="false" aria-controls="sf-history-panel">History</button>` : ''}
     </div>
-    <div id="sf-history-panel" style="display:none; margin-top: 10px; padding-top: 10px; border-top: 1px dotted var(--ink-faint);">
-      <div style="font-family: var(--condensed); font-size: 10px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; color: var(--ink-faint); margin-bottom: 4px;">Refill history</div>
-      <div id="sf-history-list"></div>
+    <div id="sf-history-panel" class="spool-log-panel" style="display:none">
+      <div class="spool-log-title">History</div>
+      <div id="sf-history-list" class="spool-log" tabindex="0" role="region" aria-label="History of this spool"></div>
     </div>
   `;
 
   const spoolGramsInput = wrap.querySelector('#sf-spool-grams');
   const remainingInput  = wrap.querySelector('#sf-remaining');
-  if (!editing) {
-    spoolGramsInput.addEventListener('input', e => { remainingInput.value = e.target.value; });
+  const scaleInput = wrap.querySelector('#sf-scale');
+  const tareInput  = wrap.querySelector('#sf-tare');
+  const weighNote  = wrap.querySelector('#sf-weigh-note');
+  const openedWith = remainingInput.value;
+  let typedLeft = openedWith; // Remaining without the scale, for when the reading is cleared
+  let countSet = false;       // Remaining was typed or refilled in this form
+  // Firefox hands over '' for text that is not a number, which is not the same as blank.
+  const typed = field => (field.validity?.badInput ? 'not a number' : field.value);
+  const weigh = () => weighSpool({
+    scale: typed(scaleInput),
+    tare: typed(tareInput),
+    full: normalizeSpoolInput({ spoolGrams: spoolGramsInput.value }).spoolGrams,
+    counted: editing ? num(spoolNow().remainingGrams) : null,
+  });
+  // An error waits for the end of the entry: "6" is on its way to "612".
+  const showWeighed = done => {
+    const w = weigh();
+    const early = w.error && !done;
+    weighNote.textContent = early ? WEIGH_HELP : w.text;
+    weighNote.className = `spool-weigh-note${(w.error && done) || w.over ? ' warn' : ''}`;
+    return w;
+  };
+  // The last thing typed wins: a reading fills Remaining, a count typed there clears the reading.
+  const onWeigh = done => { remainingInput.value = showWeighed(done).left ?? typedLeft; };
+  const onCount = () => {
+    typedLeft = remainingInput.value;
+    countSet = true;
+    scaleInput.value = '';
+    showWeighed(true);
+  };
+  for (const field of [scaleInput, tareInput]) {
+    field.addEventListener('input', () => onWeigh(false));
+    field.addEventListener('change', () => onWeigh(true));
   }
+  remainingInput.addEventListener('input', onCount);
+  spoolGramsInput.addEventListener('input', () => {
+    if (!editing) typedLeft = spoolGramsInput.value; // a new spool starts full
+    onWeigh(true);
+  });
+  showWeighed(true);
   wrap.querySelector('#sf-cancel').addEventListener('click', () => {
     editingSpoolId = null;
     isAddingSpool = false;
@@ -474,42 +571,35 @@ function buildSpoolForm(editing) {
   if (editing) {
     wrap.querySelector('#sf-refill').addEventListener('click', () => {
       remainingInput.value = spoolGramsInput.value;
+      onCount();
     });
-    if (refillCount) {
-      wrap.querySelector('#sf-history').addEventListener('click', () => {
-        const panel = wrap.querySelector('#sf-history-panel');
-        const list = wrap.querySelector('#sf-history-list');
-        if (panel.style.display === 'none') {
-          panel.style.display = '';
-          list.innerHTML = (editing.refillHistory || []).slice().reverse().map(h => {
-            const d = new Date(h.date);
-            return `<div style="font-family: var(--mono); font-size: 11px; color: var(--ink-mid); padding: 2px 0;">
-              ${d.toLocaleDateString()} · ${h.op === 'refill' ? '+' : ''}${(+h.grams).toFixed(1)}g · → ${(+h.afterGrams).toFixed(1)}g${h.note ? ' · ' + escapeHtml(h.note) : ''}
-            </div>`;
-          }).join('') || '<em>No refills logged.</em>';
-        } else {
-          panel.style.display = 'none';
-        }
-      });
-    }
+    const historyBtn = wrap.querySelector('#sf-history');
+    historyBtn?.addEventListener('click', () => {
+      const panel = wrap.querySelector('#sf-history-panel');
+      const open = panel.style.display === 'none';
+      if (open) wrap.querySelector('#sf-history-list').innerHTML = (spoolNow().refillHistory || []).map(spoolLogLine).reverse().join('');
+      panel.style.display = open ? '' : 'none';
+      historyBtn.setAttribute('aria-expanded', String(open));
+    });
   }
 
   wrap.querySelector('#sf-save').addEventListener('click', () => {
     const name = wrap.querySelector('#sf-name').value.trim();
     if (!name) { toast('Spool name required', true); return; }
+    const weighed = weigh();
+    if (weighed.error) { toast(weighed.text, true); return; }
     const norm = normalizeSpoolInput({
       costPerKg: wrap.querySelector('#sf-cost').value,
       spoolGrams: wrap.querySelector('#sf-spool-grams').value,
-      remainingGrams: wrap.querySelector('#sf-remaining').value,
+      remainingGrams: weighed.left ?? remainingInput.value,
     });
-    const newRemaining = norm.remainingGrams;
     const data = {
       name,
       material:  wrap.querySelector('#sf-material').value,
       color:     wrap.querySelector('#sf-color').value,
       costPerKg: norm.costPerKg,
       spoolGrams:    norm.spoolGrams,
-      remainingGrams: newRemaining,
+      remainingGrams: norm.remainingGrams,
       notes:     wrap.querySelector('#sf-notes').value.trim(),
     };
     const det = normalizeSpoolDetails({
@@ -522,27 +612,26 @@ function buildSpoolForm(editing) {
     for (const k of SPOOL_DETAIL_KEYS) {
       if (det[k] !== '' || (editing && k in editing)) data[k] = det[k];
     }
+    const weighLine = weighed.left === null ? null : { op: 'weigh', tare: weighed.tare, note: weighed.note };
     const all = loadSpools();
     if (editing) {
       const idx = all.findIndex(x => x.id === editing.id);
       if (idx !== -1) {
-        // If remaining went UP, log a refill entry.
-        const prevRemaining = +editing.remainingGrams || 0;
-        const delta = newRemaining - prevRemaining;
-        const refillHistory = (editing.refillHistory || []).slice();
-        if (delta > 1) {
-          refillHistory.push({
-            date: Date.now(),
-            grams: delta,
-            afterGrams: newRemaining,
-            op: 'refill',
-          });
-        }
-        all[idx] = { ...all[idx], ...data, refillHistory };
+        // The count may have changed since the form opened. A Remaining nobody
+        // touched keeps it as it is now, and the log takes the change from there.
+        const before = Math.max(0, num(all[idx].remainingGrams));
+        if (!weighLine && !countSet && remainingInput.value === openedWith) data.remainingGrams = before;
+        const afterGrams = data.remainingGrams;
+        const grams = +(afterGrams - before).toFixed(2);
+        const spool = { ...all[idx], ...data, refillHistory: all[idx].refillHistory || [] };
+        if (weighLine) logSpoolChange(spool, { ...weighLine, grams, afterGrams });
+        else if (grams) logSpoolChange(spool, { op: grams > 1 ? 'refill' : 'edit', grams, afterGrams });
+        all[idx] = spool;
       }
       toast('Spool updated');
     } else {
       const newSpool = { id: Date.now(), ...data, refillHistory: [] };
+      if (weighLine) logSpoolChange(newSpool, { ...weighLine, grams: 0, afterGrams: data.remainingGrams });
       all.push(newSpool);
       toast('Spool added');
     }

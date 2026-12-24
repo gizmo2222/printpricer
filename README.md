@@ -21,7 +21,7 @@ printpricer/
     ├── firebase.js    — auth, group ops, Firestore listeners
     ├── auth-ui.js     — sign-in modal, account pill
     ├── parser.js      — gcode + .3mf + geometry estimator
-    ├── spools.js      — Spools layer + refill history
+    ├── spools.js      — Spools layer, weighing, history of changes
     ├── printers.js    — Printers layer + active picker
     ├── filaments.js   — filament rows + undo
     ├── calc.js        — recalc + cost breakdown
@@ -132,9 +132,11 @@ The **Spools** layer is a filament library you maintain — each spool tracks:
 - Material (PLA / PLA+ / PLA-CF / Silk / Wood / PETG / PETG-CF / ABS / ASA / TPU / PC / Nylon / Other)
 - Color (color picker → swatch)
 - Cost per kg
-- Spool weight (defaults to 1000 g)
+- Filament when full (defaults to 1000 g, without the empty spool)
 - Remaining grams (with low-stock flag below 50 g)
 - Optional notes, vendor, storage location, purchase date and last-dried date
+
+To correct the count, put the spool on a scale and fill in **On the scale** and **Empty spool**. Remaining is worked out from them, and the empty weight is remembered for the next time. A reading below the empty weight is refused; more than a full spool holds brings a warning. **History** in the spool's edit form lists the last 200 changes of its count: refills, weighings, typed corrections, stamped prints and grams put back.
 
 It links into the **Estimate** sheet: type a spool name in the type/color field (or click **Pick from spools**) and the cost auto-fills. When you **Stamp & Archive** the estimate, grams used are deducted from each linked spool's remaining stock; spools that drop below 50 g get a low-stock toast. When you delete the archived estimate, the app says what it took and offers **Put it back**; it never does so on its own, because a printed job really used the filament.
 

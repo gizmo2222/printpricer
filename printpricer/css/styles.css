@@ -1297,6 +1297,18 @@ select.input {
 .spool-form-row.three { grid-template-columns: 1fr 1fr 1fr; }
 .spool-form-row.two { grid-template-columns: 1fr 1fr; }
 .spool-form-row .field { margin-bottom: 0; }
+/* Weighing a spool, and the log of its count (B50) */
+.spool-weigh-note { margin: calc(-1 * var(--space-1)) 0 var(--space-3); font-size: var(--text-xs); line-height: 1.5; color: var(--ink-mid); }
+.spool-weigh-note.warn { color: var(--rust); }
+.spool-log-panel { margin-top: 10px; padding-top: 10px; border-top: 1px dotted var(--ink-faint); }
+.spool-log-title {
+  margin-bottom: 4px;
+  font-family: var(--condensed); font-size: 10px; font-weight: 700;
+  letter-spacing: 1.6px; text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.spool-log { max-height: 190px; overflow-y: auto; font-family: var(--mono); font-size: 11px; color: var(--ink-mid); }
+.spool-log div { padding: 2px 0; overflow-wrap: anywhere; }
 /* Depreciation helper on the printer form (B12) */
 .rate-helper { margin: 0 0 var(--space-3); border: 1px dashed var(--ink-mid); padding: var(--space-2) var(--space-3); }
 .rate-helper summary {

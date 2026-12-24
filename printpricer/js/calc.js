@@ -4,10 +4,10 @@
 //   - sticky total bar visibility
 //   - earned block-detail callouts on Estimate sheet headers
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=77';
-import { getActivePrinter, loadJobDetails } from './storage.js?v=77';
-import { num, fmt, formatHours, escapeHtml, setCurrencySymbol, getCurrencySymbol } from './utils.js?v=77';
-import { activePane } from './ui.js?v=77';
+import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=78';
+import { getActivePrinter, loadJobDetails } from './storage.js?v=78';
+import { num, fmt, formatHours, escapeHtml, setCurrencySymbol, getCurrencySymbol } from './utils.js?v=78';
+import { activePane } from './ui.js?v=78';
 
 // Set the symbol before any module renders money.
 setCurrencySymbol(settings.currencySymbol);

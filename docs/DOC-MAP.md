@@ -13,7 +13,7 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 3-18 | imports | all `?v=77` |
+| 3-18 | imports | all `?v=78` |
 | 20-28 | title-block date | sets `#title-date` |
 | 31 | tabs | `initTabs`, `onPaneShow`, `hideStickyTotal` 31 |
 | 39-46 | `initPickerOverlay` 40, `initCommaNote` 43, `migrateLegacySinglePrinter` 46 | before printer UI |
@@ -85,17 +85,18 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 | 291-328 | `onPaneShow` 291, `initTabs` 293, `activePane` 322, `switchToPane` 326 | arrow-key tablist |
 | 335-368 | `updateSyncIndicator` | Synced flash, error state |
 
-**utils.js** (199 lines) — pure helpers. Imports nothing.
+**utils.js** (276 lines) — pure helpers. Imports nothing.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 3-22 | `num`, `fmt` | |
-| 24-44 | `escapeHtml` 24, `safeColor` 35, `safeImageSrc` 41 | output sanitising |
-| 46-63 | `formatHours`, `parseTimeStr` | |
-| 69-88 | `rafDebounce`, `splitHours` 85 | |
-| 93-104 | `generateJoinCode` | |
-| 108-138 | `toCsv`, `downloadFile` 129 | formula-escaped cells |
-| 148-199 | `resizeImageToDataUrl` | JPEG, 800 px default |
+| 3-36 | `num`, `fmt` | |
+| 38-58 | `escapeHtml` 38, `safeColor` 49, `safeImageSrc` 55 | output sanitising |
+| 60-77 | `formatHours`, `parseTimeStr` | |
+| 83-102 | `rafDebounce`, `splitHours` 99 | |
+| 107-113 | `SPOOL_LOG_MAX`, `logSpoolChange` | adds a dated line to a spool's `refillHistory`, last 200 kept (B50) |
+| 118-129 | `generateJoinCode` | |
+| 133-163 | `toCsv`, `downloadFile` 154 | formula-escaped cells |
+| 216-258 | `resizeImageToDataUrl` | JPEG, 800 px default |
 
 **calc.js** (486 lines) — cost pipeline and breakdown.
 
@@ -123,17 +124,18 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 
 ### Layers (tabs): `printpricer/js/`
 
-**spools.js** (574 lines) — spool inventory, refills, forecast, CSV import.
+**spools.js** (663 lines) — spool inventory, weighing, log of changes (B50), forecast, CSV import.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 14-20 | `normalizeSpoolInput` | |
-| 70-229 | CSV import: `MAX_CSV_BYTES` 70, `MAX_CSV_ROWS` 71, `parseCsv` 74, `CSV_ALIASES` 94, `SPOOL_EXPORTS` 109, `exportFigures` 134, `spoolManagerRows` 145 (Spoolman and SpoolManager files, B42), `parseSpoolCsv` 156, `importSpoolsFromFile` 208 | names cut to 200 for the rules |
-| 235 | edit state, `getEditingSpoolId` 235 | |
-| 237-349 | `renderSpools` | |
-| 353-379 | `DAY_MS`, `forecastSpoolDays` 354 | 30-day burn rate from archive |
-| 381-558 | `buildSpoolForm` | add/edit form |
-| 560-574 | `initSpoolsUI` | import button and hidden file input |
+| 16-22 | `normalizeSpoolInput` | |
+| 33-60 | `weighSpool` 33, `SPOOL_LOG_WORDS` 53, `spoolLogLine` 56 | scale reading to grams left; one log line as HTML (B50) |
+| 110-269 | CSV import: `MAX_CSV_BYTES` 110, `MAX_CSV_ROWS` 111, `parseCsv` 114, `CSV_ALIASES` 134, `SPOOL_EXPORTS` 149, `exportFigures` 174, `spoolManagerRows` 185 (Spoolman and SpoolManager files, B42), `parseSpoolCsv` 196, `importSpoolsFromFile` 248 | names cut to 200 for the rules |
+| 275 | edit state, `getEditingSpoolId` 275 | |
+| 277-389 | `renderSpools` | |
+| 393-419 | `DAY_MS`, `forecastSpoolDays` 394 | 30-day burn rate from archive |
+| 421-647 | `buildSpoolForm` | add/edit form; the last thing typed wins between Remaining and the scale; an untouched Remaining keeps the count as it is at save |
+| 649-663 | `initSpoolsUI` | import button and hidden file input |
 
 **printers.js** (500 lines) — printer CRUD, legacy migration, active printer.
 
@@ -165,7 +167,7 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 | 803-843 | `localYmd` 803, `exportProductsCsv` 807 | figures cover the units in the last column, `quantity`; labour and shipping once |
 | 845-855 | `initProductsUI` | |
 
-**archive.js** (785 lines) — quote history, B18 dashboard, stamp and archive, CSV, print.
+**archive.js** (797 lines) — quote history, B18 dashboard, stamp and archive, CSV, print.
 
 | Lines | Symbol | Note |
 |---|---|---|
@@ -173,12 +175,12 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 | 96-227 | dashboard: `entryKwh` 96, `entryNet` 102, `summarizeArchive` 115, `monthLabel` 167, `dashboardChart` 173, `renderDashboard` 195 | last 12 local months, kWh = electricity / snapshot $/kWh; once one of them is won (`isWon`), only won ones count and `open` holds the rest (B41) |
 | 229-336 | `renderHistory` | calls `renderDashboard` before its early returns; per-row Share link button `data-share` calls `copyShareLink` |
 | 338-408 | `applyEntryToSheet` 338, `loadFromHistory` 383, `cloneFromHistory` 392, `deleteFromHistory` 401 | |
-| 417-460 | `gramsToPutBack` 417, `gramsPhrase` 439, `offerGramsBack` 446 | after a delete: "Put it back" toast; `taken` per row, older entries grams × quantity up to a full spool; skips a spool refilled since |
-| 462-528 | `initArchive` | save-quote, reset, filters, CSV |
-| 530-696 | `stampAndArchive` | deducts spools and keeps what it took in `filaments[i].taken`, undo toast, low-stock and short-stock warning |
-| 698-704 | `localYm`, `localYmd` | local-time month and day keys |
-| 706-756 | `exportArchiveCsv` | |
-| 758-785 | `printQuote` | popup CSS only; body comes from `quoteBodyHtml(quotePayload(e))` in share.js |
+| 418-464 | `gramsToPutBack` 418, `gramsPhrase` 440, `offerGramsBack` 447 | after a delete: "Put it back" toast; `taken` per row, older entries grams × quantity up to a full spool; skips a spool refilled, weighed or typed since |
+| 466-532 | `initArchive` | save-quote, reset, filters, CSV |
+| 534-708 | `stampAndArchive` | deducts spools, logs it on each (B50) and keeps what it took in `filaments[i].taken`, undo toast, low-stock and short-stock warning |
+| 710-716 | `localYm`, `localYmd` | local-time month and day keys |
+| 718-768 | `exportArchiveCsv` | |
+| 770-797 | `printQuote` | popup CSS only; body comes from `quoteBodyHtml(quotePayload(e))` in share.js |
 
 **share.js** (292 lines) — B20 shareable read-only quote link in the URL fragment (`#quote=` plus base64url JSON,
 never sent to a server, no customer name). `quotePayload` (customer-facing keys only; no printer, hours or grams unless `loadJobDetails()`, B43), `encodeQuote`,
@@ -268,7 +270,7 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | Test file | Lines | Tests | Covers |
 |---|---|---|---|
 | `archive.test.js` | 352 | 22 | stamp, CSV, apply entry, short-stock toast |
-| `archive.render.test.js` | 925 | 64 | history list, filters, print quote, archive-double-tap |
+| `archive.render.test.js` | 988 | 68 | history list, filters, print quote, archive-double-tap |
 | `archive.dashboard.test.js` | 207 | 14 | `summarizeArchive` months, kWh, net, printers, quotes not won yet; `renderDashboard` |
 | `auth-ui.test.js` | 682 | 57 | account modal, group section, busy states |
 | `calc.test.js` | 690 | 73 | `computeCost`, `recalc`, fees, target price, callouts |
@@ -298,8 +300,8 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `security.sheet.test.js` | 145 | 13 | print popups, CSV injection, share-quote XSS |
 | `quote.test.js` | 200 | 15 | B5 printed quote: `validDays`, customer only on print, terms, stamp/load/reset, CSV columns |
 | `share.test.js` | 391 | 32 | payload keys, encode/decode validation, `quoteBodyHtml` escaping, copy + prompt fallback, `initSharedQuote`, canonical link and head texts (B48) |
-| `spools.test.js` | 148 | 15 | `forecastSpoolDays`, normalise |
-| `spools.render.test.js` | 526 | 39 | list and form |
+| `spools.test.js` | 209 | 20 | `forecastSpoolDays`, normalise |
+| `spools.render.test.js` | 759 | 55 | list and form |
 | `spools.import.test.js` | 295 | 30 | CSV parse, header aliases, import, undo, cloud push |
 | `state.test.js` | 111 | 9 | defaults, `loadSettings`, `isInCloudMode` |
 | `storage.test.js` | 52 | 2 | savers |
@@ -309,7 +311,7 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `crosscheck.test.js` | 95 | 11 | B33 slicer cost/length/volume lines, `parseWarnings`, red toast |
 | `ui.test.js` | 17 | 1 | toast |
 | `ui.more.test.js` | 688 | 51 | picker, tabs, focus trap, sync indicator |
-| `utils.test.js` | 285 | 43 | one describe per helper |
+| `utils.test.js` | 439 | 56 | one describe per helper |
 
 Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
@@ -319,7 +321,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
 | Lines | Section | Key ids |
 |---|---|---|
-| 3-43 | head | title, description and `og:` tags 7-14 (B48, no `og:url` on purpose), fonts 17, `styles.css?v=77` (21), modulepreload links (B26) 25-41, JSZip 3.10.2 with SRI, deferred (42) |
+| 3-43 | head | title, description and `og:` tags 7-14 (B48, no `og:url` on purpose), fonts 17, `styles.css?v=78` (21), modulepreload links (B26) 25-41, JSZip 3.10.2 with SRI, deferred (42) |
 | 24-48 | title block, tab bar | `title-date` 31, `account-pill` 32; `.layers` tablist 40, `button.layer[data-pane]` |
 | 51-246 | `pane-calc` (01 Estimate) | `editing-banner` 52, `onboard-card` 57, dropzone 80, Print 89, Filaments 140, Add-ons 150, BOM 181, Breakdown 200, `reset-quote` 237 |
 | 248-335 | `pane-spools` 248, `pane-printers` 277, `pane-products` 306 | `*-count`, `*-form-container`, `*-grid` |
@@ -328,7 +330,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 628 | footer | |
 | 635-710 | account modal, sticky total | `auth-signin` 649, `auth-signedin` 688, `sticky-total` 707 |
 | 712-804 | help modal | static text, formula 759 |
-| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=77` 841 | |
+| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=78` 841 | |
 
 **styles.css** (2556 lines; B20 shared-quote block 2527-2556 at the end; `.backup-note` 669, rows below 668 sit 10 lower; B9 `.spool-short-tag` 449-461, B10 `.spool-toolbar-actions` 971, rows below 448 sit 13 lower)
 

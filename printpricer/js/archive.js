@@ -1,15 +1,15 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
-import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=77';
-import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=77';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol } from './utils.js?v=77';
-import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=77';
-import { markOnboardingComplete } from './onboarding.js?v=77';
-import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=77';
-import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=77';
-import { logActivity } from './firebase.js?v=77';
-import { clearEditingMode } from './products.js?v=77';
-import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=77';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=78';
+import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=78';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol, logSpoolChange } from './utils.js?v=78';
+import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=78';
+import { markOnboardingComplete } from './onboarding.js?v=78';
+import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=78';
+import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=78';
+import { logActivity } from './firebase.js?v=78';
+import { clearEditingMode } from './products.js?v=78';
+import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=78';
 
 let lastStampAt = 0; // double-tap guard: taps within STAMP_DEBOUNCE_MS of the last stamp are ignored
 let lastEntryId = 0; // keeps archive ids unique even within one millisecond
@@ -412,7 +412,8 @@ function deleteFromHistory(id) {
  * from the list passed in. The rows say what the stamp really took (`taken`, for
  * the whole order). Entries from before B41 do not: for them it is grams ×
  * quantity, up to a full spool. A spool whose count was set by hand after the
- * stamp (its refill log says so) is left out, because that count is right.
+ * stamp (refilled, weighed or typed, its log says so) is left out, because that
+ * count is right. Later prints and grams put back do not make it so.
  */
 function gramsToPutBack(entry, spools) {
   const stampedAt = new Date(entry?.date).getTime();
@@ -421,7 +422,7 @@ function gramsToPutBack(entry, spools) {
   for (const f of entry?.filaments || []) {
     const spool = f?.spoolId ? spools.find(s => s.id === f.spoolId) : null;
     if (!spool) continue;
-    if ((spool.refillHistory || []).some(r => new Date(r?.date).getTime() > stampedAt)) continue;
+    if ((spool.refillHistory || []).some(r => r?.op !== 'print' && r?.op !== 'return' && new Date(r?.date).getTime() > stampedAt)) continue;
     let part = parts.find(p => p.spool === spool);
     if (!part) parts.push(part = { spool, grams: 0 });
     if (f.taken != null) {
@@ -450,7 +451,10 @@ function offerGramsBack(entry) {
     const spools = loadSpools();
     const back = gramsToPutBack(entry, spools);
     if (!back.length) return;
-    back.forEach(p => { p.spool.remainingGrams = +(num(p.spool.remainingGrams) + p.grams).toFixed(2); });
+    back.forEach(({ spool, grams }) => {
+      spool.remainingGrams = +(num(spool.remainingGrams) + grams).toFixed(2);
+      logSpoolChange(spool, { op: 'return', grams, afterGrams: spool.remainingGrams, note: String(entry.name ?? '').slice(0, 80) });
+    });
     saveSpools(spools);
     renderFilaments();
     recalc();
@@ -582,6 +586,12 @@ async function stampAndArchive() {
       if (had >= LOW_STOCK_THRESHOLD && spool.remainingGrams < LOW_STOCK_THRESHOLD) newlyLow.push(spool.name);
       return { ...row, taken: +Math.max(0, num(had) - num(spool.remainingGrams)).toFixed(2) };
     });
+    // B50: one line per spool in its log, with what the count really lost.
+    for (const t of touched) {
+      const spool = spools.find(s => s.id === t.id);
+      const lost = +(num(t.before) - num(spool.remainingGrams)).toFixed(2);
+      if (lost > 0) logSpoolChange(spool, { op: 'print', grams: -lost, afterGrams: spool.remainingGrams, note: name.slice(0, 80), entry: id });
+    }
 
     const entry = {
       id,
@@ -663,13 +673,15 @@ async function stampAndArchive() {
       renderFilaments();
     }
 
-    // Undo: removes the new archive entry and restores the spool snapshot.
+    // Undo: removes the new archive entry and its log lines, and restores the counts.
     const undo = () => {
       saveHistory(loadHistory().filter(x => x.id !== entry.id));
       const cur = loadSpools();
       touched.forEach(t => {
         const s = cur.find(x => x.id === t.id);
-        if (s) s.remainingGrams = t.before;
+        if (!s) return;
+        s.remainingGrams = t.before;
+        s.refillHistory = (s.refillHistory || []).filter(r => !(r?.op === 'print' && r.entry === entry.id));
       });
       saveSpools(cur);
       renderFilaments();
