@@ -10,6 +10,7 @@ import {
 import { saveJobDetails } from '../printpricer/js/storage.js';
 import { fb, loadFirebase } from '../printpricer/js/firebase.js';
 import { recalc } from '../printpricer/js/calc.js';
+import { setCurrencySymbol } from '../printpricer/js/utils.js';
 
 // firebase.js loads the SDK lazily (B23); load it so `fb` is set.
 await loadFirebase();
@@ -494,6 +495,21 @@ describe('spec sheet (printProduct / printEstimate)', () => {
     assert.match(h, /100\.0 g/);
   });
 
+  it('names the chosen currency in the table heads', async t => {
+    ready();
+    await print();
+    assert.match(popup.html, /<th[^>]*>\$ \/ kg<\/th>/);
+    assert.match(popup.html, /<th[^>]*>Unit \$<\/th>/);
+
+    settings.currencySymbol = '€';
+    setCurrencySymbol('€');
+    t.after(() => setCurrencySymbol(''));
+    await print();
+    assert.match(popup.html, /<th[^>]*>€ \/ kg<\/th>/);
+    assert.match(popup.html, /<th[^>]*>Unit €<\/th>/);
+    assert.doesNotMatch(popup.html, /\$/);
+  });
+
   it('shows a target price that loses money as a loss', async () => {
     ready({ sellPrice: '30' });
     await print();
@@ -763,6 +779,13 @@ describe('quantity and rush on the outputs (B36)', () => {
     const h = card(five());
     assert.match(h, /<span>5 units<\/span>\s*<span>· 150\.0 g<\/span>\s*<span>· 5h 0m<\/span>/);
     assert.match(h, /\$25\.50<span class="unit">est\. for 5<\/span>/);
+    assert.match(card(five({ sellPrice: '40' })), /\$40\.00<span class="unit">target for 5<\/span>/);
+  });
+
+  it('the card says that an estimate is before VAT; a target price is what the buyer pays', () => {
+    settings.vatPct = '20';
+    assert.match(card(five()), /\$25\.50<span class="unit">est\. before VAT for 5<\/span>/);
+    assert.match(card(five({ quantity: 1 })), /<span class="unit">est\. before VAT<\/span>/);
     assert.match(card(five({ sellPrice: '40' })), /\$40\.00<span class="unit">target for 5<\/span>/);
   });
 

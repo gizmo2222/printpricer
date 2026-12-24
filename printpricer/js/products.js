@@ -16,7 +16,7 @@
 
 import { settings, filaments, addons, isInCloudMode } from './state.js?v=80';
 import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId, loadJobDetails } from './storage.js?v=80';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=80';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol } from './utils.js?v=80';
 import { toast, switchToPane, openPrintSheet } from './ui.js?v=80';
 import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=80';
 import { recalc, computeCost, clampQuantity, targetLine } from './calc.js?v=80';
@@ -78,14 +78,14 @@ function updateSaveButtonsUI() {
 
 // Card/header price: the target price when set, else the computed estimate.
 // B36: both are for every unit of a product saved with a quantity, so the
-// label names it.
+// label names it. A target price is what the buyer pays, an estimate is before VAT.
 function productDisplayPrice(p) {
   const qty = clampQuantity(p.quantity);
   const forAll = qty > 1 ? ` for ${qty}` : '';
   if (num(p.sellPrice) > 0) return { value: +p.sellPrice, label: 'target' + forAll };
   let est = 0;
   try { est = computeProductBreakdown(p).total || 0; } catch (e) { est = 0; }
-  return { value: est, label: 'est.' + forAll };
+  return { value: est, label: (num(settings.vatPct) > 0 ? 'est. before VAT' : 'est.') + forAll };
 }
 
 export function renderProducts() {
@@ -679,7 +679,7 @@ ${many ? `  <div class="meta-cell"><div class="k">Quantity</div><div class="v">$
 
 ${filRows ? `<h2>Filaments to load${forAll}</h2>
 <table>
-  <thead><tr><th>Color / type</th><th style="text-align:right">Grams</th><th style="text-align:right">$ / kg</th><th style="text-align:right">Cost</th></tr></thead>
+  <thead><tr><th>Color / type</th><th style="text-align:right">Grams</th><th style="text-align:right">${getCurrencySymbol()} / kg</th><th style="text-align:right">Cost</th></tr></thead>
   <tbody>${filRows}</tbody>
   <tfoot><tr><td colspan="3" style="text-align:right">Filament total</td><td style="text-align:right">${fmt(r.filCost)}</td></tr></tfoot>
 </table>` : ''}
@@ -691,7 +691,7 @@ ${addonsRows ? `<h2>Add-ons${forAll}</h2>
 
 ${bomRows ? `<h2>Bill of materials · kitting checklist${forAll}</h2>
 <table>
-  <thead><tr><th></th><th>Item</th><th style="text-align:right">Qty</th><th style="text-align:right">Unit $</th><th style="text-align:right">Total</th></tr></thead>
+  <thead><tr><th></th><th>Item</th><th style="text-align:right">Qty</th><th style="text-align:right">Unit ${getCurrencySymbol()}</th><th style="text-align:right">Total</th></tr></thead>
   <tbody>${bomRows}</tbody>
   <tfoot><tr><td colspan="4" style="text-align:right">BOM total</td><td style="text-align:right">${fmt(r.bomCost)}</td></tr></tfoot>
 </table>` : ''}
