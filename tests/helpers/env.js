@@ -110,6 +110,7 @@ globalThis.document = {
   querySelector: () => null,
   querySelectorAll: () => [],
   createElement: tag => makeElement(tag),
+  head: makeElement('head'),
   body: makeElement('body'),
   addEventListener(type, fn) {
     if (!docListeners.has(type)) docListeners.set(type, []);

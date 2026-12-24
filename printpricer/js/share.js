@@ -4,10 +4,10 @@
 // margin, spool ids or customer fields. Anything decoded from a link is
 // untrusted and validated before it reaches the page.
 
-import { settings } from './state.js?v=75';
-import { loadHistory, loadJobDetails } from './storage.js?v=75';
-import { num, fmt, escapeHtml, formatHours, printBizHeader, cleanSymbol } from './utils.js?v=75';
-import { toast } from './ui.js?v=75';
+import { settings } from './state.js?v=76';
+import { loadHistory, loadJobDetails } from './storage.js?v=76';
+import { num, fmt, escapeHtml, formatHours, printBizHeader, cleanSymbol } from './utils.js?v=76';
+import { toast } from './ui.js?v=76';
 
 const MAX_ENCODED = 16384;
 const MAX_FILAMENTS = 20;
@@ -233,9 +233,30 @@ export async function copyShareLink(id) {
   }
 }
 
+// B48: the address search engines should list. Safari on iPhone is reported to
+// share and bookmark this address instead of the one in the address bar (WebKit
+// bug 250317), so the link is only there when that does no harm: not while a
+// quote is open, because the quote sits after the #, and not on another host,
+// because saved data stays with the host it was saved on.
+const PAGE_URL = 'https://www.metacrystal.com/printpricer/';
+let canonical = null;
+function nameAddress(on) {
+  const wanted = on && PAGE_URL.startsWith(globalThis.location?.origin + '/');
+  if (wanted && !canonical) {
+    canonical = document.createElement('link');
+    canonical.rel = 'canonical';
+    canonical.href = PAGE_URL;
+    document.head.appendChild(canonical);
+  } else if (!wanted && canonical) {
+    canonical.remove();
+    canonical = null;
+  }
+}
+
 function hideShared() {
   document.getElementById('shared-quote').hidden = true;
   document.body.classList.remove('is-shared-quote');
+  nameAddress(true);
 }
 
 function showShared() {
@@ -252,6 +273,7 @@ function showShared() {
   document.getElementById('shared-quote-body').innerHTML = quoteBodyHtml(p);
   document.getElementById('shared-quote').hidden = false;
   document.body.classList.add('is-shared-quote');
+  nameAddress(false);
 }
 
 let wired = false;

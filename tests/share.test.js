@@ -1,5 +1,6 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { el, fire } from './helpers/env.js';
 
 const { settings, defaultSettings, HISTORY_KEY } = await import('../printpricer/js/state.js');
@@ -317,5 +318,74 @@ describe('quantity and price breaks (B7)', () => {
     assert.match(html, /Print time: 2h 30m · Total filament: 40\.3 g</);
     assert.match(html, />Used<\/th>/);
     assert.match(html, /class="totals">[\s\S]*?<\/table>\n\n/);
+  });
+});
+
+describe('the address and card of the page (B48)', () => {
+  const WWW = 'https://www.metacrystal.com';
+  const make = document.createElement;
+  const append = document.head.appendChild;
+  let head;
+
+  beforeEach(() => {
+    head = [];
+    document.createElement = tag => {
+      const node = make(tag);
+      node.tag = tag;
+      node.remove = () => { head = head.filter(x => x !== node); };
+      return node;
+    };
+    document.head.appendChild = node => { head.push(node); };
+    location.origin = WWW;
+  });
+  afterEach(() => {
+    openQuote(); // leaves the module without a link for the next test
+    document.createElement = make;
+    document.head.appendChild = append;
+  });
+  const canonicals = () => head.map(n => [n.tag, n.rel, n.href]);
+  function openQuote() {
+    location.hash = '#quote=' + encodeQuote(quotePayload(entry()));
+    initSharedQuote();
+  }
+
+  it('names the www address while the app is open, once', () => {
+    initSharedQuote();
+    initSharedQuote();
+    assert.deepEqual(canonicals(), [['link', 'canonical', WWW + '/printpricer/']]);
+  });
+
+  it('names no address while a quote is open, so sharing the page keeps the quote', async () => {
+    initSharedQuote();
+    openQuote();
+    assert.deepEqual(canonicals(), []);
+    await fire('shared-quote-open', 'click');
+    assert.equal(canonicals().length, 1);
+  });
+
+  it('names no address on another host, where the saved data is a different set', () => {
+    for (const origin of ['https://metacrystal.com', 'http://localhost:8000', 'https://www.metacrystal.com.evil.test']) {
+      location.origin = origin;
+      initSharedQuote();
+      assert.deepEqual(canonicals(), [], origin);
+    }
+  });
+
+  it('says what the page is in the title, the description and the card', () => {
+    const html = fs.readFileSync(new URL('../printpricer/index.html', import.meta.url), 'utf8');
+    const metas = new Map([...html.matchAll(/<meta (?:name|property)="([^"]+)" content="([^"]*)">/g)].map(m => [m[1], m[2]]));
+    const title = html.match(/<title>(.*?)<\/title>/)[1];
+    assert.match(title, /3D print price calculator/);
+    assert.match(title, /Print Pricer/);
+    assert.equal(metas.get('og:title'), title);
+    assert.ok(metas.get('description').length > 50 && metas.get('description').length <= 160);
+    assert.equal(metas.get('og:description'), metas.get('description'));
+    assert.equal(metas.get('og:type'), 'website');
+  });
+
+  it('puts no address into the HTML itself, where a crawler would take it for every quote link', () => {
+    const html = fs.readFileSync(new URL('../printpricer/index.html', import.meta.url), 'utf8');
+    assert.doesNotMatch(html, /property="og:url"/);
+    assert.doesNotMatch(html, /rel="canonical"/);
   });
 });

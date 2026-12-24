@@ -4,34 +4,41 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Cache-Control" content="no-cache">
-  <title>Print Pricer · DWG-001</title>
+  <title>3D print price calculator · Print Pricer</title>
+  <!-- B48: no og:url here. A quote link is this page plus "#quote=…", which a
+       crawler never sees, so an address on the card could only lead away from
+       the quote. The canonical link is set in share.js for the same reason. -->
+  <meta name="description" content="Works out the price of a 3D print from a sliced .gcode or .3mf file, with filament, electricity, wear, labor, fees and shipping.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="3D print price calculator · Print Pricer">
+  <meta property="og:description" content="Works out the price of a 3D print from a sliced .gcode or .3mf file, with filament, electricity, wear, labor, fees and shipping.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <!-- Cache-buster query string is bumped on each meaningful release so
        browsers fetch the new module set instead of stale ES-module copies.
        Bump this when you ship CSS or JS changes. -->
-  <link rel="stylesheet" href="css/styles.css?v=75">
+  <link rel="stylesheet" href="css/styles.css?v=76">
   <!-- B26: fetch the whole module graph in parallel instead of import by import.
        Each href must carry the same ?v= as the imports or the module loads twice.
        The Firebase SDK is left out on purpose: it loads lazily after first paint. -->
-  <link rel="modulepreload" href="js/state.js?v=75">
-  <link rel="modulepreload" href="js/utils.js?v=75">
-  <link rel="modulepreload" href="js/ui.js?v=75">
-  <link rel="modulepreload" href="js/storage.js?v=75">
-  <link rel="modulepreload" href="js/calc.js?v=75">
-  <link rel="modulepreload" href="js/filaments.js?v=75">
-  <link rel="modulepreload" href="js/firebase.js?v=75">
-  <link rel="modulepreload" href="js/auth-ui.js?v=75">
-  <link rel="modulepreload" href="js/activity.js?v=75">
-  <link rel="modulepreload" href="js/spools.js?v=75">
-  <link rel="modulepreload" href="js/printers.js?v=75">
-  <link rel="modulepreload" href="js/products.js?v=75">
-  <link rel="modulepreload" href="js/archive.js?v=75">
-  <link rel="modulepreload" href="js/share.js?v=75">
-  <link rel="modulepreload" href="js/parser.js?v=75">
-  <link rel="modulepreload" href="js/onboarding.js?v=75">
-  <link rel="modulepreload" href="js/help.js?v=75">
+  <link rel="modulepreload" href="js/state.js?v=76">
+  <link rel="modulepreload" href="js/utils.js?v=76">
+  <link rel="modulepreload" href="js/ui.js?v=76">
+  <link rel="modulepreload" href="js/storage.js?v=76">
+  <link rel="modulepreload" href="js/calc.js?v=76">
+  <link rel="modulepreload" href="js/filaments.js?v=76">
+  <link rel="modulepreload" href="js/firebase.js?v=76">
+  <link rel="modulepreload" href="js/auth-ui.js?v=76">
+  <link rel="modulepreload" href="js/activity.js?v=76">
+  <link rel="modulepreload" href="js/spools.js?v=76">
+  <link rel="modulepreload" href="js/printers.js?v=76">
+  <link rel="modulepreload" href="js/products.js?v=76">
+  <link rel="modulepreload" href="js/archive.js?v=76">
+  <link rel="modulepreload" href="js/share.js?v=76">
+  <link rel="modulepreload" href="js/parser.js?v=76">
+  <link rel="modulepreload" href="js/onboarding.js?v=76">
+  <link rel="modulepreload" href="js/help.js?v=76">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js" defer integrity="sha512-/ICos1xr6gGjsbC2d7Z6D0hmKAnNbkCv5Pp803Q75xgHowbEcgI4CVOHMHUux/ZorCuod6dzuJOjfNoCKV0tRw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
@@ -997,6 +1004,6 @@
 
   <datalist id="spool-list"></datalist>
 
-  <script type="module" src="js/main.js?v=75"></script>
+  <script type="module" src="js/main.js?v=76"></script>
 </body>
 </html>
