@@ -654,7 +654,16 @@ body.first-load .pane.active .block:nth-child(4) { animation-delay: 0.22s; }
   border-color: var(--blueprint-bright);
   border-style: solid;
 }
-.dropsheet input { display: none; }
+/* Out of sight, but not display: none: Tab passes over a field that is not displayed (B47). */
+.dropsheet input {
+  position: absolute; top: 0; left: 0;
+  width: 1px; height: 1px;
+  opacity: 0;
+}
+.dropsheet:has(input:focus-visible) {
+  outline: 2px solid var(--blueprint);
+  outline-offset: 2px;
+}
 .dropsheet .icon {
   display: inline-block; vertical-align: middle;
   margin-right: 14px;

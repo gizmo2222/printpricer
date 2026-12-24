@@ -487,6 +487,13 @@ describe('keyboard shortcuts', () => {
     key({ key: '0' }); key({ key: '7' });
     assert.deepEqual(clicks, []);
   });
+  it('digits still switch tabs while the drop zone\'s file field has the focus (B47)', () => {
+    const clicks = [];
+    document.querySelectorAll = () => [1, 2, 3, 4, 5, 6].map(n => ({ click: () => clicks.push(n) }));
+    key({ key: '2', target: { tagName: 'INPUT', type: 'file' } });
+    key({ key: '3', target: { tagName: 'INPUT', type: 'number' } });
+    assert.deepEqual(clicks, [2]);
+  });
   it('a digit with no matching tab does not throw', () => {
     document.querySelectorAll = () => [];
     assert.doesNotThrow(() => key({ key: '3' }));

@@ -3,12 +3,12 @@
 // Each spool keeps a refillHistory array of { date, grams, afterGrams, op }
 // (optional note) entries, one per refill, so consumption can be audited.
 
-import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=74';
-import { loadSpools, saveSpools, loadHistory } from './storage.js?v=74';
-import { escapeHtml, num, safeColor, fmt } from './utils.js?v=74';
-import { toast, toastWithUndo, friendlyError } from './ui.js?v=74';
-import { renderFilaments } from './filaments.js?v=74';
-import { logActivity } from './firebase.js?v=74';
+import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=75';
+import { loadSpools, saveSpools, loadHistory } from './storage.js?v=75';
+import { escapeHtml, num, safeColor, fmt } from './utils.js?v=75';
+import { toast, toastWithUndo, friendlyError } from './ui.js?v=75';
+import { renderFilaments } from './filaments.js?v=75';
+import { logActivity } from './firebase.js?v=75';
 
 /** Clamp raw spool form strings to non-negative numbers. */
 export function normalizeSpoolInput(f) {
@@ -386,17 +386,17 @@ function buildSpoolForm(editing) {
   wrap.innerHTML = `
     <div class="spool-form-row" style="grid-template-columns: 2fr 1fr 60px;">
       <div class="field">
-        <label>Spool name</label>
+        <label for="sf-name">Spool name</label>
         <input type="text" id="sf-name" placeholder="Polymaker PLA Pro Black" value="${escapeHtml(s.name)}">
       </div>
       <div class="field">
-        <label>Material</label>
+        <label for="sf-material">Material</label>
         <select class="input" id="sf-material">
           ${MATERIALS.map(m => `<option ${m === s.material ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
         </select>
       </div>
       <div class="field">
-        <label>Color</label>
+        <label for="sf-color">Color</label>
         <div class="color-input-wrap">
           <input type="color" id="sf-color" value="${safeColor(s.color, '#222222')}">
         </div>
@@ -404,21 +404,21 @@ function buildSpoolForm(editing) {
     </div>
     <div class="spool-form-row three">
       <div class="field">
-        <label>Cost</label>
+        <label for="sf-cost">Cost</label>
         <div class="suffix-wrap">
           <input type="number" id="sf-cost" min="0" step="0.01" value="${escapeHtml(s.costPerKg)}">
           <span class="suffix">$ / kg</span>
         </div>
       </div>
       <div class="field">
-        <label>Spool weight</label>
+        <label for="sf-spool-grams">Spool weight</label>
         <div class="suffix-wrap">
           <input type="number" id="sf-spool-grams" min="0" step="1" value="${escapeHtml(s.spoolGrams)}">
           <span class="suffix">g</span>
         </div>
       </div>
       <div class="field">
-        <label>Remaining</label>
+        <label for="sf-remaining">Remaining</label>
         <div class="suffix-wrap">
           <input type="number" id="sf-remaining" min="0" step="0.1" value="${escapeHtml(s.remainingGrams)}">
           <span class="suffix">g</span>
@@ -446,7 +446,7 @@ function buildSpoolForm(editing) {
       </div>
     </div>
     <div class="field">
-      <label>Notes</label>
+      <label for="sf-notes">Notes</label>
       <input type="text" id="sf-notes" placeholder="optional — e.g. opened 2026-04, dry box A3" value="${escapeHtml(s.notes || '')}">
     </div>
     <div class="btn-row" style="margin-top: 12px;">

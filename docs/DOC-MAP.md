@@ -9,11 +9,11 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 
 ### Core: `printpricer/js/`
 
-**main.js** (664 lines) — entry point; imports every module, wires the Estimate sheet, initial render.
+**main.js** (665 lines) — entry point; imports every module, wires the Estimate sheet, initial render.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 3-18 | imports | all `?v=74` |
+| 3-18 | imports | all `?v=75` |
 | 20-28 | title-block date | sets `#title-date` |
 | 31 | tabs | `initTabs`, `onPaneShow`, `hideStickyTotal` 31 |
 | 39-46 | `initPickerOverlay` 40, `initCommaNote` 43, `migrateLegacySinglePrinter` 46 | before printer UI |
@@ -134,17 +134,17 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 | 381-558 | `buildSpoolForm` | add/edit form |
 | 560-574 | `initSpoolsUI` | import button and hidden file input |
 
-**printers.js** (348 lines) — printer CRUD, legacy migration, active printer.
+**printers.js** (500 lines) — printer CRUD, legacy migration, active printer.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 15-20 | edit state, `getEditingPrinterId` 19 | |
+| 19 | edit state, `getEditingPrinterId` 19 | |
 | 21-42 | `migrateLegacySinglePrinter` | one-time |
-| 44-70 | `nonNeg`, `optNonNeg`, `normalizePrinterInput` 48, `activateIfNoneActive` 59, `printerRateBits` 64 | |
-| 72-90 | `updateActivePrinterDisplay` | |
-| 92-211 | `renderPrinters` | |
-| 213-313 | `buildPrinterForm` | uses `PRINTER_PRESETS` |
-| 315-348 | `initPrintersUI` | |
+| 44-120 | `nonNeg`, `optNonNeg`, `normalizePrinterInput` 48, `activateIfNoneActive` 109, `printerRateBits` 114 | |
+| 122-144 | `updateActivePrinterDisplay` | |
+| 146-277 | `renderPrinters` | |
+| 292-466 | `buildPrinterForm` | uses `PRINTER_PRESETS` |
+| 468-500 | `initPrintersUI` | |
 
 **products.js** (855 lines) — product catalog, edit mode, print sheets, CSV.
 
@@ -276,7 +276,7 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `firebase.test.js` | 71 | 3 | cloud off |
 | `firebase.load.test.js` | 70 | 6 | B23 lazy load: loading state, memoized, sign-in waits, UI refresh |
 | `firebase.loadfail.test.js` | 46 | 4 | B23 blocked SDK: `cloudLoadFailed`, pill, sign-in error |
-| `dropzone.test.js` | 21 | 2 | B24 privacy line inside the dropzone label |
+| `dropzone.test.js` | 41 | 5 | B24 privacy line inside the dropzone label; B47 the file field is reachable by Tab and rings the zone |
 | `jszip.cdn.test.js` | 21 | 2 | B25 JSZip 3.10.2 tag and SRI hash |
 | `firebase.sdk.test.js` | 45 | 3 | B23 step 2: SDK pinned to 13.x, multi-tab offline cache, memory-cache fallback |
 | `firebase.sync.test.js` | 708 | 46 | fake `onSnapshot` registry, groups, join, rotate, leave |
@@ -284,10 +284,10 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `bambu-raw.test.js` | 188 | 15 | B35 raw Bambu and QIDI Studio headers, what a file without time or weight clears |
 | `bgcode.test.js` | 198 | 15 | B45 binary G-code built from the published layout, cut and damaged files |
 | `backup.test.js` | 133 | 12 | build, parse, restore, cloud push |
-| `main.ui.test.js` | 609 | 57 | photos, BOM, shortcuts, defaults form, backup buttons |
+| `main.ui.test.js` | 616 | 58 | photos, BOM, shortcuts, defaults form, backup buttons |
 | `parser.test.js` | 284 | 41 | gcode, sliced 3mf, geometry, bad input |
 | `printers.test.js` | 157 | 13 | migration, normalise, active display |
-| `printers.render.test.js` | 411 | 29 | list and form |
+| `printers.render.test.js` | 533 | 38 | list and form |
 | `products.test.js` | 298 | 27 | totals, breakdown, parity with `recalc`, size check |
 | `products.render.test.js` | 911 | 64 | catalog, edit mode, print sheets, CSV |
 | `security.cloud.test.js` | 101 | 7 | listener errors, activity limit |
@@ -298,7 +298,7 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `quote.test.js` | 200 | 15 | B5 printed quote: `validDays`, customer only on print, terms, stamp/load/reset, CSV columns |
 | `share.test.js` | 321 | 27 | payload keys, encode/decode validation, `quoteBodyHtml` escaping, copy + prompt fallback, `initSharedQuote` |
 | `spools.test.js` | 148 | 15 | `forecastSpoolDays`, normalise |
-| `spools.render.test.js` | 454 | 33 | list and form |
+| `spools.render.test.js` | 526 | 39 | list and form |
 | `spools.import.test.js` | 295 | 30 | CSV parse, header aliases, import, undo, cloud push |
 | `state.test.js` | 111 | 9 | defaults, `loadSettings`, `isInCloudMode` |
 | `storage.test.js` | 52 | 2 | savers |
@@ -318,7 +318,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
 | Lines | Section | Key ids |
 |---|---|---|
-| 3-16 | head | fonts 10, `styles.css?v=74` (14), JSZip 3.10.2 with SRI, deferred (15) |
+| 3-16 | head | fonts 10, `styles.css?v=75` (14), JSZip 3.10.2 with SRI, deferred (15) |
 | 24-48 | title block, tab bar | `title-date` 31, `account-pill` 32; `.layers` tablist 40, `button.layer[data-pane]` |
 | 51-246 | `pane-calc` (01 Estimate) | `editing-banner` 52, `onboard-card` 57, dropzone 80, Print 89, Filaments 140, Add-ons 150, BOM 181, Breakdown 200, `reset-quote` 237 |
 | 248-335 | `pane-spools` 248, `pane-printers` 277, `pane-products` 306 | `*-count`, `*-form-container`, `*-grid` |
@@ -327,7 +327,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 628 | footer | |
 | 635-710 | account modal, sticky total | `auth-signin` 649, `auth-signedin` 688, `sticky-total` 707 |
 | 712-804 | help modal | static text, formula 759 |
-| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=74` 841 | |
+| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=75` 841 | |
 
 **styles.css** (2556 lines; B20 shared-quote block 2527-2556 at the end; `.backup-note` 669, rows below 668 sit 10 lower; B9 `.spool-short-tag` 449-461, B10 `.spool-toolbar-actions` 971, rows below 448 sit 13 lower)
 

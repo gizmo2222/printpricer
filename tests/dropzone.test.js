@@ -19,3 +19,23 @@ describe('dropzone privacy line (B24)', () => {
     assert.match(css, /\.dropsheet \.privacy \{/);
   });
 });
+
+describe('dropzone from the keyboard (B47)', () => {
+  const rule = sel => { const at = css.indexOf(`\n${sel} {`); return at < 0 ? '' : css.slice(at, css.indexOf('}', at)); };
+
+  it('has its file field inside the label, with nothing that takes it out of the tab order', () => {
+    const start = html.indexOf('id="dropzone"');
+    const field = /<input type="file" id="file-input"[^>]*>/.exec(html.slice(start, html.indexOf('</label>', start)))?.[0];
+    assert.ok(field);
+    assert.doesNotMatch(field, /hidden|tabindex|disabled/);
+  });
+
+  it('hides the field from sight only: Tab passes over a field that is not displayed', () => {
+    assert.match(rule('.dropsheet input'), /opacity: 0;/);
+    assert.doesNotMatch(css, /\.dropsheet input[^{]*\{[^}]*(display: none|visibility: hidden)/);
+  });
+
+  it('shows a ring around the zone while the field has the keyboard focus', () => {
+    assert.match(rule('.dropsheet:has(input:focus-visible)'), /outline: 2px solid/);
+  });
+});

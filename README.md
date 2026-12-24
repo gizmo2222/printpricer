@@ -57,7 +57,7 @@ Everything updates live as you type. Decimals take a point (1.5). If you type a 
 
 ## Auto-fill from a project file
 
-Drop a `.gcode`, `.gco`, `.bgcode`, `.3mf`, or `.stl` file onto the upload zone and it pulls out the print time and per-filament weights so you don't have to type them.
+Drop a `.gcode`, `.gco`, `.bgcode`, `.3mf`, or `.stl` file onto the upload zone, or click the zone to choose one, and it pulls out the print time and per-filament weights so you don't have to type them. From the keyboard, Tab to the zone and press Enter or Space.
 
 | Slicer | Format | Notes |
 |---|---|---|

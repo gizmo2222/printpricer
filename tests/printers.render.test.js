@@ -215,6 +215,10 @@ describe('set active / delete handlers', () => {
   });
 });
 
+// Ids of the fields in a form that no <label for> names.
+const unnamed = html => [...html.matchAll(/<(?:input|select|textarea)\b[^>]*\bid="([^"]+)"/g)]
+  .map(m => m[1]).filter(id => !new RegExp(`<label\\b[^>]*\\bfor="${id}"`).test(html));
+
 describe('edit form', () => {
   it('opens prefilled with the preset selected', async () => {
     setPrinters([P({ name: 'Q "x"' })]);
@@ -313,6 +317,17 @@ describe('edit form', () => {
 });
 
 describe('add form and initPrintersUI', () => {
+  it('names every field, adding and editing (B47)', async () => {
+    setPrinters([P({})]);
+    renderPrinters();
+    await btn('edit-printer', 1).fire('click');
+    assert.ok(form().innerHTML.includes('id="pf-name"'));
+    assert.deepEqual(unnamed(form().innerHTML), []);
+    await form().byId['pf-cancel'].fire('click');
+    await fire('printer-add-btn', 'click');
+    assert.ok(form().innerHTML.includes('id="pf-name"'));
+    assert.deepEqual(unnamed(form().innerHTML), []);
+  });
   it('add button opens a blank form', async () => {
     await fire('printer-add-btn', 'click');
     const f = form();

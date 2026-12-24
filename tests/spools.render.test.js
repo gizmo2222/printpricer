@@ -230,6 +230,10 @@ describe('delete handler', () => {
   });
 });
 
+// Ids of the fields in a form that no <label for> names.
+const unnamed = html => [...html.matchAll(/<(?:input|select|textarea)\b[^>]*\bid="([^"]+)"/g)]
+  .map(m => m[1]).filter(id => !new RegExp(`<label\\b[^>]*\\bfor="${id}"`).test(html));
+
 describe('edit form', () => {
   it('opens prefilled for the clicked spool', async () => {
     put([S({ id: 3, name: 'Quote "q"', material: 'PETG', color: '#ff0000', costPerKg: 31.5, spoolGrams: 750, remainingGrams: 200, notes: 'n' })]);
@@ -368,6 +372,17 @@ describe('edit form', () => {
 });
 
 describe('add form and initSpoolsUI', () => {
+  it('names every field, adding and editing (B47)', async () => {
+    put([S({ id: 1 })]);
+    renderSpools();
+    await btn('edit', 1).fire('click');
+    assert.ok(form().innerHTML.includes('id="sf-name"'));
+    assert.deepEqual(unnamed(form().innerHTML), []);
+    await form().byId['sf-cancel'].fire('click');
+    await fire('spool-add-btn', 'click');
+    assert.ok(form().innerHTML.includes('id="sf-name"'));
+    assert.deepEqual(unnamed(form().innerHTML), []);
+  });
   it('add button opens a blank form with defaults', async () => {
     await fire('spool-add-btn', 'click');
     const f = form();
