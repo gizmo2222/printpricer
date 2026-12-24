@@ -570,7 +570,7 @@ body.first-load .pane.active .block:nth-child(4) { animation-delay: 0.22s; }
   font-feature-settings: 'tnum' on, 'kern' on;
 }
 .breakdown-row .label {
-  flex: 0 0 auto;
+  flex: 0 1 auto; /* a long label wraps on a narrow phone, so the amount stays on the sheet */
   font-family: var(--condensed);
   font-size: var(--text-xs);
   font-weight: var(--w-medium);

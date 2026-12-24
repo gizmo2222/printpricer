@@ -13,6 +13,11 @@ describe('layout (B28)', () => {
     assert.match(rule, /min-height: 100dvh;/);
   });
 
+  it('lets a long breakdown label wrap, so its amount stays on a narrow phone', () => {
+    const rule = css.match(/\n\.breakdown-row \.label \{([^}]*)\}/)[1];
+    assert.match(rule, /flex: 0 1 auto;/);
+  });
+
   it('leaves Stamp & Archive as the only filled button in the Estimate action row', () => {
     const start = html.indexOf('id="save-quote"');
     const row = html.slice(html.lastIndexOf('<div class="btn-row', start), html.indexOf('</div>', start));
