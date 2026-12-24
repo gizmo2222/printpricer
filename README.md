@@ -51,7 +51,7 @@ Takes the inputs that determine the real cost of a 3D print and gives you a quot
 
 The full formula is on the **05 Defaults** tab and in the help (?) panel.
 
-Everything updates live as you type.
+Everything updates live as you type. Decimals take a point (1.5). If you type a comma and your browser does not accept it, a note at the field says so; the number itself is never changed for you.
 
 ---
 

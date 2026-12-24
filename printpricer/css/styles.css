@@ -990,6 +990,25 @@ select.input {
 }
 .toast-undo-btn:hover { background: transparent; color: var(--paper); border-color: var(--paper); }
 
+/* ---------- decimal comma note ----------
+   Looks like a hint. ui.js places it at the field and empties it again; empty,
+   it draws nothing but stays in the page for screen readers. */
+.comma-note {
+  position: absolute; left: 0; top: 0;
+  width: max-content; max-width: 240px;
+  background: var(--ink); color: var(--paper);
+  padding: 6px 10px 5px;
+  font-size: var(--text-xs);
+  font-weight: var(--w-medium);
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  border: 1px solid var(--ink);
+  box-shadow: 2px 2px 0 var(--paper-shadow);
+  pointer-events: none;
+  z-index: 400;
+}
+.comma-note:empty { padding: 0; border: 0; box-shadow: none; }
+
 /* ---------- picker overlay ---------- */
 .picker-overlay {
   position: fixed; inset: 0;

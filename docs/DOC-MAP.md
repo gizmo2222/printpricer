@@ -9,30 +9,30 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 
 ### Core: `printpricer/js/`
 
-**main.js** (661 lines) — entry point; imports every module, wires the Estimate sheet, initial render.
+**main.js** (664 lines) — entry point; imports every module, wires the Estimate sheet, initial render.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 3-18 | imports | all `?v=73` |
+| 3-18 | imports | all `?v=74` |
 | 20-28 | title-block date | sets `#title-date` |
 | 31 | tabs | `initTabs`, `onPaneShow`, `hideStickyTotal` 31 |
-| 39-44 | `initPickerOverlay`, `migrateLegacySinglePrinter` | before printer UI |
-| 50-57 | file dropzone | `fileGen` 50, `MAX_FILE_BYTES` 51, `fileGrams` 56 and `fileTime` 57 (what the last file put on the sheet, B35) |
-| 59-137 | `handleFile` | exported; parses gcode/3mf/stl, fills filaments and time, says what the file did not hold |
+| 39-46 | `initPickerOverlay` 40, `initCommaNote` 43, `migrateLegacySinglePrinter` 46 | before printer UI |
+| 53-60 | file dropzone | `fileGen` 53, `MAX_FILE_BYTES` 54, `fileGrams` 59 and `fileTime` 60 (what the last file put on the sheet, B35) |
+| 62-140 | `handleFile` | exported; parses gcode/3mf/stl, fills filaments and time, says what the file did not hold |
 | 161-203 | defaults form | save-settings 164, reset-settings 195 |
-| 216-252 | backup and restore | `refreshAfterRestore` 216, `restoreFromFile` 230 |
+| 219-255 | backup and restore | `refreshAfterRestore` 219, `restoreFromFile` 233 |
 | 262-290 | time fields, rush, notes, target price | write `addons`, recalc |
 | 292-480 | photos | `addons.photos` is source of truth |
-| 305-332 | `renderPhotos` | thumbnails plus add cell; `photo:render` listeners 333 |
-| 348-363 | Add details disclosure | `expandDetails` 348, `collapseDetails` 352, `maybeExpandDetails` 356 |
-| 366-372 | `movePhoto` | reorder |
+| 308-335 | `renderPhotos` | thumbnails plus add cell; `photo:render` listeners 333 |
+| 351-366 | Add details disclosure | `expandDetails` 351, `collapseDetails` 355, `maybeExpandDetails` 359 |
+| 369-375 | `movePhoto` | reorder |
 | 371-480 | photo click 371, keys 402, drag 429 | delegated on `#photo-row` |
 | 481-491 | add-ons inputs | labour, packaging, shipping |
 | 492-572 | BOM rows | `addons.bom` is source of truth; `bom:render` 568 |
-| 506-511 | `updateBomCollapseState` | collapses when empty |
-| 513-529 | `renderBomRows` | |
-| 531-553 | `wireBomEvents` | delegated input/remove |
-| 555-564 | `addBomRowAndFocus` | |
+| 509-514 | `updateBomCollapseState` | collapses when empty |
+| 516-532 | `renderBomRows` | |
+| 534-556 | `wireBomEvents` | delegated input/remove |
+| 558-567 | `addBomRowAndFocus` | |
 | 573-582 | save-as-product, update-product, print-estimate buttons | |
 | 584-589 | marketplace dropdown | toggles `#marketplace-custom` |
 | 590-606 | auth UI, module inits, onboarding, help, `initSharedQuote` 605 | |
@@ -70,7 +70,7 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 | 151-158 | `makeCollectionSaver`, `saveSpools/History/Printers/Products` | archive saver is `saveHistory` |
 | 153-160 | `seedGroupCollection(name, data, gid)` | full write for a new group |
 
-**ui.js** (317 lines) — focus trap, errors, toasts, picker overlay, tabs, sync indicator. Imports nothing.
+**ui.js** (368 lines) — focus trap, errors, toasts, picker overlay, tabs, sync indicator. Imports nothing.
 
 | Lines | Symbol | Note |
 |---|---|---|
@@ -80,8 +80,9 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 | 97-157 | `toastWithUndo` | 5 s window and "Undo" unless told otherwise, Alt+Z; closes before it calls `undoFn`, so a toast from there stays |
 | 161-164 | `pickerSwatch` | local colour check |
 | 169-237 | `openPicker` 169, `closePicker` 213, `initPickerOverlay` 224 | |
-| 241-277 | `onPaneShow` 241, `initTabs` 243, `activePane` 271, `switchToPane` 275 | arrow-key tablist |
-| 284-317 | `updateSyncIndicator` | Synced flash, error state |
+| 269-287 | `initCommaNote` | note at a number field when a typed comma does not work (B46); the key after the comma decides, the value is never changed; `hideCommaNote` also runs on a tab switch |
+| 291-328 | `onPaneShow` 291, `initTabs` 293, `activePane` 322, `switchToPane` 326 | arrow-key tablist |
+| 335-368 | `updateSyncIndicator` | Synced flash, error state |
 
 **utils.js** (199 lines) — pure helpers. Imports nothing.
 
@@ -306,7 +307,7 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `spool-details.test.js` | 55 | 5 | B22 detail cleaning, stock value, dried age, CSV vendor/location |
 | `crosscheck.test.js` | 95 | 11 | B33 slicer cost/length/volume lines, `parseWarnings`, red toast |
 | `ui.test.js` | 17 | 1 | toast |
-| `ui.more.test.js` | 538 | 41 | picker, tabs, focus trap, sync indicator |
+| `ui.more.test.js` | 688 | 51 | picker, tabs, focus trap, sync indicator |
 | `utils.test.js` | 285 | 43 | one describe per helper |
 
 Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
@@ -317,7 +318,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
 | Lines | Section | Key ids |
 |---|---|---|
-| 3-16 | head | fonts 10, `styles.css?v=73` (14), JSZip 3.10.2 with SRI, deferred (15) |
+| 3-16 | head | fonts 10, `styles.css?v=74` (14), JSZip 3.10.2 with SRI, deferred (15) |
 | 24-48 | title block, tab bar | `title-date` 31, `account-pill` 32; `.layers` tablist 40, `button.layer[data-pane]` |
 | 51-246 | `pane-calc` (01 Estimate) | `editing-banner` 52, `onboard-card` 57, dropzone 80, Print 89, Filaments 140, Add-ons 150, BOM 181, Breakdown 200, `reset-quote` 237 |
 | 248-335 | `pane-spools` 248, `pane-printers` 277, `pane-products` 306 | `*-count`, `*-form-container`, `*-grid` |
@@ -326,7 +327,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 628 | footer | |
 | 635-710 | account modal, sticky total | `auth-signin` 649, `auth-signedin` 688, `sticky-total` 707 |
 | 712-804 | help modal | static text, formula 759 |
-| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=73` 841 | |
+| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=74` 841 | |
 
 **styles.css** (2556 lines; B20 shared-quote block 2527-2556 at the end; `.backup-note` 669, rows below 668 sit 10 lower; B9 `.spool-short-tag` 449-461, B10 `.spool-toolbar-actions` 971, rows below 448 sit 13 lower)
 

@@ -7,6 +7,7 @@ import { SPOOLS_KEY } from '../printpricer/js/state.js';
 import {
   toast, toastWithUndo, openPicker, closePicker, initPickerOverlay,
   initTabs, switchToPane, activePane, onPaneShow, updateSyncIndicator, openPrintSheet,
+  initCommaNote,
 } from '../printpricer/js/ui.js';
 import { renderActivity } from '../printpricer/js/activity.js';
 import {
@@ -317,6 +318,155 @@ describe('tabs', () => {
   test('activePane is null when no tab is active', () => {
     makeTabs(['calc']);
     assert.equal(activePane(), null);
+  });
+});
+
+describe('initCommaNote', () => {
+  const NOTE = 'A comma does not work here. Use a point for decimals, like 1.5.';
+  let beforeInput, input;
+  const page = {};
+
+  before(() => {
+    initCommaNote();
+    beforeInput = docHandlers('beforeinput').at(-1);
+    input = docHandlers('input').at(-1);
+  });
+  beforeEach(() => {
+    document.documentElement = { clientWidth: 800 };
+    page.scrollX = globalThis.scrollX;
+    page.scrollY = globalThis.scrollY;
+    globalThis.scrollX = 0;
+    globalThis.scrollY = 0;
+    Object.assign(el('comma-note'), { textContent: '', offsetWidth: 240, offsetHeight: 40 });
+  });
+  afterEach(() => {
+    delete document.documentElement;
+    Object.assign(globalThis, page);
+  });
+
+  const makeField = (box = {}) => ({
+    type: 'number', value: '', validity: { badInput: false },
+    getBoundingClientRect: () => ({ left: 100, top: 200, bottom: 230, ...box }),
+  });
+  /** One key or one paste. `after` is the field once the browser took it; without it the browser drops the key. */
+  function key(field, data, after) {
+    beforeInput({ target: field, data });
+    if (!after) return;
+    field.value = after.value;
+    field.validity.badInput = !!after.bad;
+    input({ target: field });
+  }
+  const note = () => el('comma-note').textContent;
+
+  // What each browser does with the comma was measured in Chrome 158 and Firefox 155.
+  test('Chrome in English drops the comma: the next key brings the note, the value stays', () => {
+    const f = makeField();
+    key(f, '1', { value: '1' });
+    key(f, ',');
+    assert.equal(note(), '', 'the comma alone changed nothing yet');
+    key(f, '5', { value: '15' });
+    assert.equal(note(), NOTE);
+    assert.equal(f.value, '15');
+  });
+
+  test('1,000 typed as a thousand is left at 1000', () => {
+    const f = makeField();
+    key(f, '1', { value: '1' });
+    key(f, ',');
+    for (const value of ['10', '100', '1000']) key(f, '0', { value });
+    assert.equal(f.value, '1000');
+    assert.equal(note(), NOTE);
+  });
+
+  test('Firefox in English keeps the comma and has no number: note at the next key', () => {
+    for (const start of ['1', '']) {
+      const f = makeField();
+      el('comma-note').textContent = '';
+      if (start) key(f, start, { value: start });
+      key(f, ',', { value: '', bad: true });
+      assert.equal(note(), '');
+      key(f, '5', { value: '', bad: true });
+      assert.equal(note(), NOTE, `"${start},5"`);
+    }
+  });
+
+  test('no note where the comma works, also with a comma first', () => {
+    const f = makeField();
+    key(f, '1', { value: '1' });
+    key(f, ',', { value: '1' });
+    key(f, '5', { value: '1.5' });
+    const g = makeField();
+    key(g, ',', { value: '', bad: true }); // no number yet, right after the comma
+    key(g, '5', { value: '.5' });
+    assert.equal(note(), '');
+  });
+
+  test('text pasted in one go: note when the comma got lost', () => {
+    key(makeField(), '12,5', { value: '12.5' });
+    key(makeField(), '1234', { value: '1234' });
+    assert.equal(note(), '');
+    const f = makeField();
+    key(f, '12,5', { value: '125' });
+    assert.equal(note(), NOTE);
+    assert.equal(f.value, '125');
+  });
+
+  test('text fields and keys without text are left alone', () => {
+    const name = { ...makeField(), type: 'text' };
+    key(name, 'PLA,', { value: 'PLA,' });
+    key(name, 'x', { value: 'PLA,x' });
+    const f = makeField();
+    key(f, null, { value: '1' });
+    key(f, undefined, { value: '' });
+    assert.equal(note(), '');
+  });
+
+  test('one note per comma, gone after 6 seconds', () => {
+    const f = makeField();
+    key(f, ',');
+    key(f, '5', { value: '5' });
+    mock.timers.tick(5999);
+    assert.equal(note(), NOTE);
+    mock.timers.tick(1);
+    assert.equal(note(), '');
+    key(f, '0', { value: '50' });
+    assert.equal(note(), '');
+  });
+
+  test('a comma in one field says nothing about the next field', () => {
+    key(makeField(), ',');
+    key(makeField(), '5', { value: '5' });
+    assert.equal(note(), '');
+  });
+
+  test('switching tabs takes the note away', () => {
+    const tab = realCreate('tab');
+    tab.dataset = { pane: 'spools' };
+    let click;
+    tab.addEventListener = (type, fn) => { if (type === 'click') click = fn; };
+    document.querySelectorAll = sel => (sel === '.layer' ? [tab] : []);
+    initTabs();
+    const f = makeField();
+    key(f, ',');
+    key(f, '5', { value: '5' });
+    assert.equal(note(), NOTE);
+    click();
+    assert.equal(note(), '');
+  });
+
+  test('sits above the field, below it at the top of the window, inside the right edge', () => {
+    const at = box => {
+      const f = makeField(box);
+      key(f, ',');
+      key(f, '5', { value: '5' });
+      const { left, top } = el('comma-note').style;
+      return [left, top];
+    };
+    assert.deepEqual(at({}), ['100px', '152px']);                       // 200 - 40 - 8
+    assert.deepEqual(at({ top: 30, bottom: 60 }), ['100px', '68px']);   // no room above
+    assert.deepEqual(at({ left: 700 }), ['552px', '152px']);            // 800 - 240 - 8
+    globalThis.scrollY = 500;
+    assert.deepEqual(at({}), ['100px', '652px']);
   });
 });
 

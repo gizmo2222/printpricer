@@ -236,6 +236,56 @@ export function initPickerOverlay() {
   });
 }
 
+// ---- decimal comma ----
+// Number fields only take a point. Chrome in English drops a typed comma, so
+// "1,5" reads 15; Firefox keeps it, and the field then holds no number at all.
+// In a browser language that writes 1,5 the comma works, which only shows at the
+// key after it. So that key decides. The field is never changed: "1,000" may
+// well be a thousand.
+const COMMA_NOTE = 'A comma does not work here. Use a point for decimals, like 1.5.';
+const COMMA_NOTE_MS = 6000;
+let commaTimer = null;
+
+function hideCommaNote() {
+  clearTimeout(commaTimer);
+  const note = document.getElementById('comma-note');
+  note.textContent = '';
+  note.style.left = note.style.top = '0';
+}
+
+function showCommaNote(field) {
+  hideCommaNote();
+  const note = document.getElementById('comma-note');
+  note.textContent = COMMA_NOTE;
+  // Above the field, like the hints, so it does not cover the next one.
+  const box = field.getBoundingClientRect();
+  const above = box.top - note.offsetHeight - 8;
+  const maxLeft = document.documentElement.clientWidth - note.offsetWidth - 8;
+  note.style.left = `${window.scrollX + Math.max(8, Math.min(box.left, maxLeft))}px`;
+  note.style.top = `${window.scrollY + (above < 0 ? box.bottom + 8 : above)}px`;
+  commaTimer = setTimeout(hideCommaNote, COMMA_NOTE_MS);
+}
+
+export function initCommaNote() {
+  let field = null;     // the number field the last comma was typed in
+  let entered = false;  // whether the browser let that comma in
+  let data = '';        // the text the next input event is about
+  document.addEventListener('beforeinput', e => {
+    if (e.target.type !== 'number') return;
+    data = e.data || '';
+    if (data.includes(',')) { field = e.target; entered = false; }
+  }, true);
+  document.addEventListener('input', e => {
+    if (e.target !== field) return;
+    if (data === ',') { entered = true; return; }
+    const works = data.includes(',')
+      ? field.value.includes('.')                  // pasted in one go
+      : entered && !field.validity.badInput;
+    if (!works) showCommaNote(field);
+    field = null;
+  }, true);
+}
+
 // Tab switcher with per-pane on-show callback.
 const tabHandlers = {};
 export function onPaneShow(pane, fn) { tabHandlers[pane] = fn; }
@@ -257,6 +307,7 @@ export function initTabs() {
       tabs[j].click();
     });
     tab.addEventListener('click', () => {
+      hideCommaNote();
       const pane = tab.dataset.pane;
       document.querySelectorAll('.layer').forEach(t => { t.classList.remove('active'); t.setAttribute('aria-selected', 'false'); });
       tab.setAttribute('aria-selected', 'true');
