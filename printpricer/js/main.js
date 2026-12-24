@@ -4,7 +4,7 @@ import { settings, filaments, addons, isInCloudMode } from './state.js?v=80';
 import { saveSettings, saveJobDetails, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=80';
 import { initTabs, onPaneShow, initPickerOverlay, initCommaNote, toast, toastWithUndo, closeUndo, friendlyError, activePane } from './ui.js?v=80';
 import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=80';
-import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=80';
+import { renderFilaments, resetFilaments, initFilamentsUI, applyDefaultCost } from './filaments.js?v=80';
 import { renderSpools, initSpoolsUI } from './spools.js?v=80';
 import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=80';
 import { renderHistory, initArchive } from './archive.js?v=80';
@@ -283,6 +283,7 @@ document.getElementById('save-settings').addEventListener('click', () => {
   });
   saveJobDetails(document.getElementById('s-job-details').checked);
   loadSettingsToForm();
+  applyDefaultCost();
   saveSettings();
   recalc();
   toast('Settings committed');
@@ -293,6 +294,7 @@ document.getElementById('reset-settings').addEventListener('click', () => {
   saveJobDetails(false);
   saveSettings();
   loadSettingsToForm();
+  applyDefaultCost();
   recalc();
   toast('Settings reset');
 });
@@ -309,6 +311,7 @@ function refreshAfterRestore() {
   const editing = getEditingProductId();
   if (editing != null && !loadProducts().some(p => String(p.id) === String(editing))) clearEditingMode();
   loadSettingsToForm();
+  applyDefaultCost();
   renderSpools();
   renderPrinters();
   renderProducts();

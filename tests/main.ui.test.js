@@ -7,7 +7,8 @@ import { el, fire, docHandlers } from './helpers/env.js';
 const { handleFile } = await import('../printpricer/js/main.js');
 const { settings, defaultSettings, filaments, addons, SETTINGS_KEY, JOB_DETAILS_KEY } = await import('../printpricer/js/state.js');
 const { loadJobDetails, buildBackup } = await import('../printpricer/js/storage.js');
-const { loadSettingsToForm } = await import('../printpricer/js/calc.js');
+const { loadSettingsToForm, recalc } = await import('../printpricer/js/calc.js');
+const { resetFilaments } = await import('../printpricer/js/filaments.js');
 const { toastWithUndo } = await import('../printpricer/js/ui.js');
 const { readFileSync } = await import('node:fs');
 const prusa = readFileSync(new URL('./fixtures/prusa.gcode', import.meta.url), 'utf8');
@@ -203,6 +204,49 @@ describe('settings buttons', () => {
     assert.equal(el('s-filament-cost').value, '');
     assert.equal(JSON.parse(localStorage.getItem(SETTINGS_KEY)).filamentCost, '');
     assert.equal(toastEl().textContent, 'Settings reset');
+  });
+  describe('a new default filament cost', () => {
+    // The rows as the app starts with them, under the default that is stored.
+    const start = cost => { settings.filamentCost = cost; loadSettingsToForm(); resetFilaments(); };
+    const save = async cost => { el('s-filament-cost').value = cost; await fire('save-settings', 'click'); };
+    const costs = () => filaments.map(f => f.costPerKg);
+    afterEach(() => { el('filaments').querySelectorAll = () => []; });
+
+    it('counts at once for the blank first row, and shows in its field', async () => {
+      start('');
+      const field = { dataset: { i: '0', k: 'costPerKg' }, value: '', placeholder: 'e.g. 25' };
+      el('filaments').querySelectorAll = sel => (sel.includes('costPerKg') ? [field] : []);
+      await save('30');
+      assert.deepEqual([field.value, field.placeholder], ['30', '30']);
+      filaments[0].grams = '100';
+      assert.equal(recalc().filamentCost, 3);
+    });
+
+    it('goes to rows without a cost and to a row nobody typed in, not to a cost that is in use', async () => {
+      start('25');
+      filaments.push(
+        { name: 'PLA', grams: '10', costPerKg: '25' },
+        { name: 'PETG', grams: '10', costPerKg: '' },
+        { name: '', grams: '', costPerKg: '40' },
+      );
+      await save('30');
+      assert.deepEqual(costs(), ['30', '25', '30', '40']);
+    });
+
+    it('leaves an emptied cost alone when the default is the same as before', async () => {
+      start('25');
+      filaments[0].costPerKg = '';
+      await save('25');
+      assert.deepEqual(costs(), ['']);
+    });
+
+    it('goes away with a reset', async () => {
+      start('25');
+      const real = globalThis.confirm;
+      globalThis.confirm = () => true;
+      try { await fire('reset-settings', 'click'); } finally { globalThis.confirm = real; }
+      assert.deepEqual(costs(), ['']);
+    });
   });
   it('reset-settings does nothing when declined', async () => {
     const realConfirm = globalThis.confirm;
@@ -749,6 +793,15 @@ describe('backup and restore (Defaults pane)', async () => {
     assert.equal(loadSpools()[0].name, 'Old');
     assert.equal(settings.kwh, defaultSettings.kwh);
     assert.match(toastEl().textContent, /Restore undone/);
+  });
+
+  it('gives the default filament cost of the backup to the blank first row, and undo takes it back', async () => {
+    loadSettingsToForm();
+    resetFilaments();
+    await restoreFromFile(backupFile({ settings: { filamentCost: '28' } }));
+    assert.equal(filaments[0].costPerKg, '28');
+    docHandlers('keydown').at(-1)({ altKey: true, key: 'z', preventDefault() {} });
+    assert.equal(filaments[0].costPerKg, '');
   });
 
   it('changes nothing when the confirm is declined', async () => {

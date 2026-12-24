@@ -8,18 +8,41 @@ import { escapeHtml, num, safeColor, fmt } from './utils.js?v=80';
 import { recalc, clampQuantity } from './calc.js?v=80';
 import { toastWithUndo, openPicker } from './ui.js?v=80';
 
+const defaultCost = () => settings.filamentCost || '';
+const costHint = () => settings.filamentCost || 'e.g. 25';
+let givenDefault = ''; // the default cost the rows know
+
 export function newFilament() {
   return {
     name: '',
     grams: '',
-    costPerKg: settings.filamentCost || '',
+    costPerKg: defaultCost(),
     spoolId: null,
   };
 }
 
 export function resetFilaments() {
+  givenDefault = defaultCost();
   filaments.length = 0;
   filaments.push(newFilament());
+}
+
+/**
+ * After the settings changed: a new default cost goes to the rows without a cost, and to a row
+ * nobody typed in, which still has the old default. In place, so a field in use keeps the focus.
+ */
+export function applyDefaultCost() {
+  const old = givenDefault;
+  givenDefault = defaultCost();
+  if (String(givenDefault) === String(old)) return;
+  filaments.forEach(f => {
+    const untouched = !f.name && !f.grams && String(f.costPerKg) === String(old);
+    if (untouched || (f.costPerKg ?? '') === '') f.costPerKg = givenDefault;
+  });
+  document.getElementById('filaments')?.querySelectorAll('[data-k="costPerKg"]').forEach(input => {
+    input.value = filaments[+input.dataset.i].costPerKg;
+    input.placeholder = costHint();
+  });
 }
 
 export function setFilaments(arr) {
@@ -144,7 +167,7 @@ export function renderFilaments() {
       </div>
       <div class="field">
         ${i === 0 ? '<label>$/kg</label>' : ''}
-        <input type="number" min="0" step="0.01" aria-label="Filament ${i + 1} dollars per kg" placeholder="${settings.filamentCost ? escapeHtml(settings.filamentCost) : 'e.g. 25'}" value="${escapeHtml(f.costPerKg)}" data-i="${i}" data-k="costPerKg">
+        <input type="number" min="0" step="0.01" aria-label="Filament ${i + 1} dollars per kg" placeholder="${escapeHtml(costHint())}" value="${escapeHtml(f.costPerKg)}" data-i="${i}" data-k="costPerKg">
       </div>
       <button class="icon-btn" data-remove="${i}" title="Remove" aria-label="${escapeHtml(removeLabel(f, i))}" ${filaments.length === 1 ? 'style="visibility:hidden"' : ''}><span aria-hidden="true">×</span></button>
     `;

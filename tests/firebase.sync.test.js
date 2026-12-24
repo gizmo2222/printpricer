@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { resetApp, enterCloudMode } from './helpers/reset.js';
 import { el } from './helpers/env.js';
 import {
-  state, settings, defaultSettings,
+  state, settings, defaultSettings, filaments,
   SPOOLS_KEY, HISTORY_KEY, PRINTERS_KEY, PRODUCTS_KEY, SETTINGS_KEY,
 } from '../printpricer/js/state.js';
 import {
   fb, subscribeToGroup, doSignIn, doSignUp, doSignOut, rotateJoinCode, leaveGroup,
   startAuthListener, createGroup, joinGroupByCode, logActivity, loadFirebase,
 } from '../printpricer/js/firebase.js';
+import { resetFilaments } from '../printpricer/js/filaments.js';
 
 // firebase.js loads the SDK lazily (B23); load it so `fb` is set.
 await loadFirebase();
@@ -237,6 +238,14 @@ describe('subscribeToGroup: settings and activity', () => {
     const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY));
     assert.equal(stored.kwh, 0.5);
     assert.equal(stored.marketplacePreset, defaultSettings.marketplacePreset);
+  });
+
+  it("the group's default filament cost goes to the blank first row", async () => {
+    resetFilaments();
+    await subscribeToGroup('g1');
+    last('groups/g1/settings/main')(docSnap({ filamentCost: '27' }, 'main'));
+    await tick();
+    assert.equal(filaments[0].costPerKg, '27');
   });
 
   it('settings isApplyingRemote is reset when the handler throws', async () => {
