@@ -5,12 +5,12 @@
 // note. `op` is refill, weigh (with the empty weight as `tare`), edit (typed),
 // print (a stamp, with the archive entry's id as `entry`) or return (put back).
 
-import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=80';
-import { loadSpools, saveSpools, loadHistory } from './storage.js?v=80';
-import { escapeHtml, num, safeColor, fmt, logSpoolChange } from './utils.js?v=80';
-import { toast, toastWithUndo, friendlyError } from './ui.js?v=80';
-import { renderFilaments } from './filaments.js?v=80';
-import { logActivity } from './firebase.js?v=80';
+import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=81';
+import { loadSpools, saveSpools, loadHistory } from './storage.js?v=81';
+import { escapeHtml, num, safeColor, fmt, logSpoolChange } from './utils.js?v=81';
+import { toast, toastWithUndo, friendlyError } from './ui.js?v=81';
+import { renderFilaments } from './filaments.js?v=81';
+import { logActivity } from './firebase.js?v=81';
 
 /** Clamp raw spool form strings to non-negative numbers. */
 export function normalizeSpoolInput(f) {
