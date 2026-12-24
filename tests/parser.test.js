@@ -23,6 +23,42 @@ describe('parseGcode', () => {
     ]);
   });
 
+  // The slicers write the names before these figures, or in a pattern that is tried first.
+  it('takes no figure out of an object\'s name (PrusaSlicer)', () => {
+    const r = parseGcode([
+      '; printing object Vase; estimated printing time (normal mode) = 99h id:0 copy 0',
+      '; printing object Vase; filament_type = TPU id:1 copy 0',
+      '; printing object Vase; filament used [g] = 999 id:2 copy 0',
+      '; printing object Vase; filament used [mm] = 999999 id:3 copy 0',
+      'M486 AVase; filament used [cm3] = 999',
+      'M486 AVase; total filament cost = 999',
+      '; filament used [mm] = 4000',
+      '; filament used [cm3] = 10',
+      '; filament used [g] = 12.4',
+      '; total filament cost = 0.31',
+      '; estimated printing time (normal mode) = 1h 30m 0s',
+      '; filament_type = PLA',
+    ].join('\n'));
+    assert.deepEqual(r, {
+      hours: 1.5,
+      filaments: [{ name: 'PLA', grams: '12.40', costPerKg: '' }],
+      slicer: { cost: 0.31, lengthMm: 4000, volumeCm3: 10 },
+    });
+  });
+
+  it('takes no figure out of an object\'s name (Cura)', () => {
+    const file = (...names) => parseGcode([
+      ';TIME:5400', ';Filament used: 2m', ';MATERIAL_TYPE:PLA',
+      ...names.map(n => `;MESH:${n}.stl`),
+      ';SETTING_3 {"global_quality": "[values]\\\\nmaterial_diameter = 2.85\\\\n"}',
+    ].join('\n'));
+    const plain = file('Vase');
+    assert.equal(plain.hours, 1.5);
+    assert.equal(plain.filaments[0].grams, '15.82'); // 2 m of 2.85 mm PLA
+    assert.deepEqual(file('Vase; print time: 99h', 'Vase; total estimated time: 99h', 'material_diameter = 9',
+      'Vase; filament used [g] = 999', 'Vase; filament weight = 999', 'Vase; total filament weight [g] : 999'), plain);
+  });
+
   it('fills costPerKg from settings, or leaves it blank', () => {
     assert.equal(parseGcode(gcode('prusa.gcode')).filaments[0].costPerKg, '');
     settings.filamentCost = '22';

@@ -14,15 +14,15 @@ import { parseTimeStr, fmt, formatHours } from './utils.js?v=80';
 
 // Attribute-bearing tags are matched as a whole tag first, then each attribute is
 // pulled from the captured string with its own simple regex (no overlapping runs).
-const RE_OBJECT       = /<object\b([^>]*)>([\s\S]*?)<\/object>/gi;
-const RE_VERTEX       = /<vertex\b([^>]*)>/gi;
-const RE_METADATA     = /<metadata\b([^>]*)>/gi;
-const RE_TRIANGLE_FULL = /<triangle\b([^>]*?)\/?>/gi;
-const RE_FILAMENT_TAG = /<filament\b[^>]*?>/gi;
-const RE_PLATE        = /<plate\b[^>]*>([\s\S]*?)<\/plate>/gi;
-const RE_PART         = /<part\b([^>]*)>([\s\S]*?)<\/part>/gi;
-const RE_COMPONENT    = /<component\b([^>]*?)\/?>/gi;
-const RE_ITEM         = /<item\b([^>]*?)\/?>/gi;
+// A tag stops at the next "<", which XML does not allow inside one, so a file full of
+// unclosed tags does not make each of them search to its end. `elements` does the same
+// for tags with a body.
+const RE_VERTEX       = /<vertex\b([^<>]*)>/gi;
+const RE_METADATA     = /<metadata\b([^<>]*)>/gi;
+const RE_TRIANGLE_FULL = /<triangle\b([^<>]*?)\/?>/gi;
+const RE_FILAMENT_TAG = /<filament\b[^<>]*?>/gi;
+const RE_COMPONENT    = /<component\b([^<>]*?)\/?>/gi;
+const RE_ITEM         = /<item\b([^<>]*?)\/?>/gi;
 
 // Limits against hostile 3MFs. Zip sizes are the declared uncompressed size;
 // an unknown size is allowed.
@@ -38,6 +38,24 @@ const attrOf = (attrs, name) => {
   if (!re) ATTR_RE.set(name, re = new RegExp('\\b' + name + '\\s*=\\s*"([^"]+)"', 'i'));
   return attrs.match(re)?.[1];
 };
+
+// Every <tag …>…</tag> in the text: its attributes, its body, where it starts and ends.
+// The first tag that is never closed ends the search, as no later one can be closed either.
+function* elements(xml, tag) {
+  const open = new RegExp(`<${tag}\\b`, 'gi');
+  const close = new RegExp(`</${tag}>`, 'gi');
+  let m;
+  while ((m = open.exec(xml))) {
+    const gt = xml.indexOf('>', open.lastIndex);
+    if (gt < 0) return;
+    close.lastIndex = gt + 1;
+    const last = close.exec(xml);
+    if (!last) return;
+    const end = close.lastIndex;
+    yield { attrs: xml.slice(open.lastIndex, gt), body: xml.slice(gt + 1, last.index), start: m.index, end };
+    open.lastIndex = end;
+  }
+}
 
 // Value of the first <metadata> tag whose key matches keyRe and that has a value.
 function metadataValue(body, keyRe) {
@@ -100,24 +118,26 @@ export function parseGcode(text) {
   }
   const result = { hours: 0, filaments: [] };
 
-  let m = search.match(/;\s*estimated printing time(?:\s*\(normal mode\))?\s*=\s*([^\r\n]+)/i)
-        || search.match(/;\s*total estimated time\s*[:=]\s*([^\r\n]+)/i)
-        || search.match(/;\s*Print time\s*[:=]\s*([^\r\n]+)/i);
+  // A figure counts only at the start of its comment line: further in, the same words
+  // can be part of an object's name. Bambu puts the total behind the model's own time.
+  let m = search.match(/^[ \t]*;\s*estimated printing time(?:\s*\(normal mode\))?\s*=\s*([^\r\n]+)/im)
+        || search.match(/^[ \t]*;(?:\s*model printing time\s*:[^;\r\n]*;)?\s*total estimated time\s*[:=]\s*([^\r\n]+)/im)
+        || search.match(/^[ \t]*;\s*Print time\s*[:=]\s*([^\r\n]+)/im);
   if (m) {
     result.hours = parseTimeStr(m[1].trim());
   } else {
-    const t = search.match(/;\s*TIME\s*[:=]\s*(\d+)/i);
+    const t = search.match(/^[ \t]*;\s*TIME\s*[:=]\s*(\d+)/im);
     if (t) result.hours = parseInt(t[1]) / 3600;
   }
 
   // One entry per extruder, zeros included, so names stay aligned.
   let weights = [];
   let types = [];
-  const tm = search.match(/;\s*filament_type\s*=\s*([^\r\n]+)/i);
+  const tm = search.match(/^[ \t]*;\s*filament_type\s*=\s*([^\r\n]+)/im);
   if (tm) types = tm[1].split(/[,;]/).map(s => s.trim()).filter(Boolean);
 
-  const fm = search.match(/;\s*(?:total\s+)?filament[\s_](?:used|weight)\s*\[g\]\s*=\s*([\d.,\s]+)/i)
-          || search.match(/;\s*filament[\s_]weight\s*[:=]\s*([\d.,\s]+)/i);
+  const fm = search.match(/^[ \t]*;\s*(?:total\s+)?filament[\s_](?:used|weight)\s*\[g\]\s*=\s*([\d.,\s]+)/im)
+          || search.match(/^[ \t]*;\s*filament[\s_]weight\s*[:=]\s*([\d.,\s]+)/im);
   const bambu = fm ? null : bambuWeights(search, text);
   if (fm) {
     weights = fm[1].split(',').map(s => parseFloat(s.trim()));
@@ -149,12 +169,12 @@ export function parseGcode(text) {
 const BAMBU_CONFIG = 1024 * 1024;
 
 function bambuWeights(search, text) {
-  const wm = search.match(/;\s*total\s+filament\s+weight\s*\[g\]\s*:\s*([\d., \t]+)/i);
+  const wm = search.match(/^[ \t]*;\s*total\s+filament\s+weight\s*\[g\]\s*:\s*([\d., \t]+)/im);
   if (!wm) return null;
   const weights = wm[1].split(',').map(s => parseFloat(s.trim()));
   // The settings follow the header and grow with every filament, so this line can
   // sit past the 16KB head.
-  const typeLine = /;\s*filament_type\s*=\s*([^\r\n]+)/i;
+  const typeLine = /^[ \t]*;\s*filament_type\s*=\s*([^\r\n]+)/im;
   const tm = search.match(typeLine) || lineWindow(text, 0, BAMBU_CONFIG).match(typeLine);
   const slotTypes = tm ? tm[1].split(/[,;]/).map(s => s.trim()) : [];
   const sm = search.match(/^;\s*filament\s*:\s*(\d[\d, \t]*)$/im);
@@ -208,11 +228,11 @@ export function parseBgcode(buf) {
 const sumList = s => s.split(',').map(x => parseFloat(x.trim())).filter(isFinite).reduce((a, b) => a + b, 0);
 function slicerFigures(search) {
   const out = {};
-  const cost = search.match(/;\s*total\s+filament\s+cost\s*[:=]\s*([\d.]+)/i)
-            || search.match(/;\s*filament\s+cost\s*[:=]\s*([\d.,\s]+)/i);
-  const mm = search.match(/;\s*total\s+filament\s+length\s*\[mm\]\s*[:=]\s*([\d., \t]+)/i)
-          || search.match(/;\s*filament[\s_]used\s*\[mm\]\s*[:=]\s*([\d.,\s]+)/i);
-  const cm3 = search.match(/;\s*(?:total\s+)?filament[\s_]used\s*\[cm3\]\s*[:=]\s*([\d.,\s]+)/i);
+  const cost = search.match(/^[ \t]*;\s*total\s+filament\s+cost\s*[:=]\s*([\d.]+)/im)
+            || search.match(/^[ \t]*;\s*filament\s+cost\s*[:=]\s*([\d.,\s]+)/im);
+  const mm = search.match(/^[ \t]*;\s*total\s+filament\s+length\s*\[mm\]\s*[:=]\s*([\d., \t]+)/im)
+          || search.match(/^[ \t]*;\s*filament[\s_]used\s*\[mm\]\s*[:=]\s*([\d.,\s]+)/im);
+  const cm3 = search.match(/^[ \t]*;\s*(?:total\s+)?filament[\s_]used\s*\[cm3\]\s*[:=]\s*([\d.,\s]+)/im);
   if (cost) out.cost = sumList(cost[1]);
   if (mm) out.lengthMm = sumList(mm[1]);
   if (cm3) out.volumeCm3 = sumList(cm3[1]);
@@ -269,17 +289,18 @@ const MATERIAL_DENSITY = [
 ];
 
 function curaWeights(search) {
-  const um = search.match(/;\s*Filament used\s*:\s*([^\r\n]+)/i);
+  const um = search.match(/^[ \t]*;\s*Filament used\s*:\s*([^\r\n]+)/im);
   if (!um) return { weights: [], types: [] };
   const metres = um[1].split(',').map(s => {
     const m = s.match(/^\s*([\d.]+)\s*m\b/i);
     return m ? parseFloat(m[1]) : NaN;
   });
-  const dm = search.match(/material_diameter\s*=\s*([\d.]+)/i)
-          || search.match(/;\s*filament[\s_]diameter\s*[:=]\s*([\d.]+)/i);
+  // Cura keeps its settings in the ";SETTING_3 {…}" lines at the end of the file.
+  const dm = search.match(/^[ \t]*;(?:SETTING_\d[^\r\n]*?|\s*)material_diameter\s*=\s*([\d.]+)/im)
+          || search.match(/^[ \t]*;\s*filament[\s_]diameter\s*[:=]\s*([\d.]+)/im);
   const diameter = dm && parseFloat(dm[1]) > 0 ? parseFloat(dm[1]) : 1.75;
   const area = Math.PI * (diameter / 2) ** 2; // mm²
-  const mt = search.match(/;\s*(?:(?:material|filament)[\s_]?(?:type|name)|material)\s*[:=]\s*([A-Za-z][^\r\n]*)/i);
+  const mt = search.match(/^[ \t]*;\s*(?:(?:material|filament)[\s_]?(?:type|name)|material)\s*[:=]\s*([A-Za-z][^\r\n]*)/im);
   const types = mt ? mt[1].split(/[,;]/).map(s => s.trim()).filter(Boolean) : [];
   const fallback = +settings.estDensity || 1.24;
   const weights = metres.map((len, i) => {
@@ -307,7 +328,7 @@ export async function parse3mf(file) {
   const xml = await readByRegex(/slice_info\.config$/i);
   if (xml !== null) {
     const plates = [];
-    for (const [, body] of xml.matchAll(RE_PLATE)) {
+    for (const { body } of elements(xml, 'plate')) {
       if (plates.length === MAX_PLATES) throw new Error('This 3MF has too many plates to read.');
       plates.push(parsePlateBody(body, plates.length + 1));
     }
@@ -502,19 +523,21 @@ async function readPartExtruderMap(zip) {
   // extruder never comes from its first part.
   const extruderOf = (body) =>
     metadataValue(body, /^(?:extruder|filament)$/i)?.trim();
-  let bm;
-  while ((bm = RE_PART.exec(xml))) {
-    const id = attrOf(bm[1], 'id');
-    const ex = id && extruderOf(bm[2]);
+  let objectsOnly = '';
+  let rest = 0;
+  for (const { attrs, body, start, end } of elements(xml, 'part')) {
+    const id = attrOf(attrs, 'id');
+    const ex = id && extruderOf(body);
     if (ex) map.set(id, ex);
+    objectsOnly += xml.slice(rest, start);
+    rest = end;
   }
-  const objectsOnly = xml.replace(RE_PART, '');
-  while ((bm = RE_OBJECT.exec(objectsOnly))) {
-    const id = attrOf(bm[1], 'id');
-    const ex = id && extruderOf(bm[2]);
+  objectsOnly += xml.slice(rest);
+  for (const { attrs, body } of elements(objectsOnly, 'object')) {
+    const id = attrOf(attrs, 'id');
+    const ex = id && extruderOf(body);
     if (ex && !map.has(id)) map.set(id, ex);
   }
-  RE_OBJECT.lastIndex = 0;
   return map;
 }
 
@@ -568,11 +591,9 @@ async function estimateFromGeometry(zip) {
   // and the components it places, each with its transform's volume scale.
   const objects = new Map();
   function readObjects(xml, path) {
-    let om;
-    while ((om = RE_OBJECT.exec(xml))) {
-      const objId = attrOf(om[1], 'id');
+    for (const { attrs: objAttrs, body } of elements(xml, 'object')) {
+      const objId = attrOf(objAttrs, 'id');
       if (!objId) continue;
-      const body = om[2];
       const verts = [];
       let vm;
       while ((vm = RE_VERTEX.exec(body))) {
@@ -608,7 +629,6 @@ async function estimateFromGeometry(zip) {
       RE_COMPONENT.lastIndex = 0;
       objects.set(`${path}#${objId}`, { verts, tris, comps });
     }
-    RE_OBJECT.lastIndex = 0;
   }
   // <item> and <component> share objectid / p:path / transform.
   function instanceRef(attrs, path) {
@@ -680,7 +700,7 @@ async function estimateFromGeometry(zip) {
     stack.delete(key);
   }
   if (rootXml) {
-    const body = rootXml.match(/<build\b[^>]*>([\s\S]*?)<\/build>/i)?.[1] || '';
+    const body = elements(rootXml, 'build').next().value?.body || '';
     let im;
     while ((im = RE_ITEM.exec(body))) {
       const ref = instanceRef(im[1], rootPath);
