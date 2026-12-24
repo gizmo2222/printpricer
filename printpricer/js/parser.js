@@ -6,29 +6,31 @@
 // using either per-triangle paint_color/extruder/pindex attributes, or
 // part-level extruder mappings from model_settings.config.
 
-import { settings } from './state.js?v=64';
-import { getActivePrinter } from './storage.js?v=64';
-import { parseTimeStr, fmt, formatHours } from './utils.js?v=64';
+import { settings } from './state.js?v=81';
+import { getActivePrinter } from './storage.js?v=81';
+import { parseTimeStr, fmt, formatHours } from './utils.js?v=81';
 
 // ---------- regex literals (module-scope so they aren't re-compiled) ----------
 
 // Attribute-bearing tags are matched as a whole tag first, then each attribute is
 // pulled from the captured string with its own simple regex (no overlapping runs).
-const RE_OBJECT       = /<object\b([^>]*)>([\s\S]*?)<\/object>/gi;
-const RE_VERTEX       = /<vertex\b([^>]*)>/gi;
-const RE_METADATA     = /<metadata\b([^>]*)>/gi;
-const RE_TRIANGLE_FULL = /<triangle\b([^>]*?)\/?>/gi;
-const RE_FILAMENT_TAG = /<filament\b[^>]*?>/gi;
-const RE_PLATE        = /<plate\b[^>]*>([\s\S]*?)<\/plate>/gi;
-const RE_PART         = /<part\b([^>]*)>([\s\S]*?)<\/part>/gi;
-const RE_COMPONENT    = /<component\b([^>]*?)\/?>/gi;
-const RE_ITEM         = /<item\b([^>]*?)\/?>/gi;
+// A tag stops at the next "<", which XML does not allow inside one, so a file full of
+// unclosed tags does not make each of them search to its end. `elements` does the same
+// for tags with a body.
+const RE_VERTEX       = /<vertex\b([^<>]*)>/gi;
+const RE_METADATA     = /<metadata\b([^<>]*)>/gi;
+const RE_TRIANGLE_FULL = /<triangle\b([^<>]*?)\/?>/gi;
+const RE_FILAMENT_TAG = /<filament\b[^<>]*?>/gi;
+const RE_COMPONENT    = /<component\b([^<>]*?)\/?>/gi;
+const RE_ITEM         = /<item\b([^<>]*?)\/?>/gi;
 
 // Limits against hostile 3MFs. Zip sizes are the declared uncompressed size;
 // an unknown size is allowed.
 const MAX_GCODE_BYTES = 256 * 1024 * 1024;
 const MAX_XML_BYTES   = 64 * 1024 * 1024;
 const MAX_PLACEMENTS  = 20000;
+const MAX_PLATES      = 1000; // each one becomes a tick box
+const MAX_BGCODE_TEXT = 4 * 1024 * 1024; // one block of settings; a slicer writes some 20 KB
 
 const ATTR_RE = new Map(); // one compiled regex per attribute name
 const attrOf = (attrs, name) => {
@@ -36,6 +38,24 @@ const attrOf = (attrs, name) => {
   if (!re) ATTR_RE.set(name, re = new RegExp('\\b' + name + '\\s*=\\s*"([^"]+)"', 'i'));
   return attrs.match(re)?.[1];
 };
+
+// Every <tag …>…</tag> in the text: its attributes, its body, where it starts and ends.
+// The first tag that is never closed ends the search, as no later one can be closed either.
+function* elements(xml, tag) {
+  const open = new RegExp(`<${tag}\\b`, 'gi');
+  const close = new RegExp(`</${tag}>`, 'gi');
+  let m;
+  while ((m = open.exec(xml))) {
+    const gt = xml.indexOf('>', open.lastIndex);
+    if (gt < 0) return;
+    close.lastIndex = gt + 1;
+    const last = close.exec(xml);
+    if (!last) return;
+    const end = close.lastIndex;
+    yield { attrs: xml.slice(open.lastIndex, gt), body: xml.slice(gt + 1, last.index), start: m.index, end };
+    open.lastIndex = end;
+  }
+}
 
 // Value of the first <metadata> tag whose key matches keyRe and that has a value.
 function metadataValue(body, keyRe) {
@@ -98,26 +118,32 @@ export function parseGcode(text) {
   }
   const result = { hours: 0, filaments: [] };
 
-  let m = search.match(/;\s*estimated printing time(?:\s*\(normal mode\))?\s*=\s*([^\r\n]+)/i)
-        || search.match(/;\s*total estimated time\s*[:=]\s*([^\r\n]+)/i)
-        || search.match(/;\s*Print time\s*[:=]\s*([^\r\n]+)/i);
+  // A figure counts only at the start of its comment line: further in, the same words
+  // can be part of an object's name. Bambu puts the total behind the model's own time.
+  let m = search.match(/^[ \t]*;\s*estimated printing time(?:\s*\(normal mode\))?\s*=\s*([^\r\n]+)/im)
+        || search.match(/^[ \t]*;(?:\s*model printing time\s*:[^;\r\n]*;)?\s*total estimated time\s*[:=]\s*([^\r\n]+)/im)
+        || search.match(/^[ \t]*;\s*Print time\s*[:=]\s*([^\r\n]+)/im);
   if (m) {
     result.hours = parseTimeStr(m[1].trim());
   } else {
-    const t = search.match(/;\s*TIME\s*[:=]\s*(\d+)/i);
+    const t = search.match(/^[ \t]*;\s*TIME\s*[:=]\s*(\d+)/im);
     if (t) result.hours = parseInt(t[1]) / 3600;
   }
 
   // One entry per extruder, zeros included, so names stay aligned.
   let weights = [];
   let types = [];
-  const tm = search.match(/;\s*filament_type\s*=\s*([^\r\n]+)/i);
+  const tm = search.match(/^[ \t]*;\s*filament_type\s*=\s*([^\r\n]+)/im);
   if (tm) types = tm[1].split(/[,;]/).map(s => s.trim()).filter(Boolean);
 
-  const fm = search.match(/;\s*(?:total\s+)?filament[\s_](?:used|weight)\s*\[g\]\s*=\s*([\d.,\s]+)/i)
-          || search.match(/;\s*filament[\s_]weight\s*[:=]\s*([\d.,\s]+)/i);
+  const fm = search.match(/^[ \t]*;\s*(?:total\s+)?filament[\s_](?:used|weight)\s*\[g\]\s*=\s*([\d.,\s]+)/im)
+          || search.match(/^[ \t]*;\s*filament[\s_]weight\s*[:=]\s*([\d.,\s]+)/im);
+  const bambu = fm ? null : bambuWeights(search, text);
   if (fm) {
     weights = fm[1].split(',').map(s => parseFloat(s.trim()));
+  } else if (bambu) {
+    weights = bambu.weights;
+    types = bambu.types;
   } else {
     const cura = curaWeights(search);
     weights = cura.weights;
@@ -125,7 +151,7 @@ export function parseGcode(text) {
   }
 
   result.filaments = weights
-    .map((w, i) => ({ w, name: types[i] || types[0] || '' }))
+    .map((w, i) => ({ w, name: types[i] ?? types[0] ?? '' }))
     .filter(({ w }) => isFinite(w) && w > 0)
     .map(({ w, name }) => filamentRow(name, w));
 
@@ -134,16 +160,79 @@ export function parseGcode(text) {
   return result;
 }
 
+// Bambu Studio's raw G-code (and QIDI Studio 1.x) heads the file with
+// "; total filament weight [g] : 16.27,12.07": the used slots only, in slot
+// order, with their 1-based numbers in "; filament: 1,4". filament_type lists
+// every slot, so a weight's place in its list is not its slot. A name stays blank
+// when the lists do not line up. "total filament volume [cm^3]" holds mm³ and is
+// not read.
+const BAMBU_CONFIG = 1024 * 1024;
+
+function bambuWeights(search, text) {
+  const wm = search.match(/^[ \t]*;\s*total\s+filament\s+weight\s*\[g\]\s*:\s*([\d., \t]+)/im);
+  if (!wm) return null;
+  const weights = wm[1].split(',').map(s => parseFloat(s.trim()));
+  // The settings follow the header and grow with every filament, so this line can
+  // sit past the 16KB head.
+  const typeLine = /^[ \t]*;\s*filament_type\s*=\s*([^\r\n]+)/im;
+  const tm = search.match(typeLine) || lineWindow(text, 0, BAMBU_CONFIG).match(typeLine);
+  const slotTypes = tm ? tm[1].split(/[,;]/).map(s => s.trim()) : [];
+  const sm = search.match(/^;\s*filament\s*:\s*(\d[\d, \t]*)$/im);
+  const slots = sm ? sm[1].split(',').map(s => parseInt(s, 10)) : slotTypes.map((_, i) => i + 1);
+  const aligned = slots.length === weights.length;
+  return { weights, types: weights.map((_, i) => (aligned && slotTypes[slots[i] - 1]) || '') };
+}
+
+// ---------- bgcode ----------
+
+// PrusaSlicer's binary G-code (layout: doc/specifications.md in prusa3d/libbgcode):
+// a 10-byte header, then blocks, all little-endian. The printer block (3) and the
+// print block (4) hold the slicer's figures as key=value lines. PrusaSlicer 2.9 writes
+// the printer block plain and deflates the print block, which repeats the same figures,
+// so a compressed block is passed over. Checksums are not checked: a size that runs
+// past the end of the file is refused, and a figure is only read under its own key.
+const BGCODE_ERROR = 'This .bgcode file could not be read. In PrusaSlicer, File > Convert > "Convert binary G-code to ASCII" makes a .gcode file to drop here instead.';
+
+export function parseBgcode(buf) {
+  const view = new DataView(buf);
+  const size = buf.byteLength;
+  if (size < 10 || view.getUint32(0, true) !== 0x45444347) throw new Error(BGCODE_ERROR); // "GCDE"
+  const checksum = view.getUint16(8, true) ? 4 : 0;
+  const text = {}; // block type → its lines; a file holds one block of each
+  let at = 10;
+  while (at + 8 <= size) {
+    const type = view.getUint16(at, true);
+    if (type === 1) break; // the toolpath; every figure stands before it
+    const packed = view.getUint16(at + 2, true) !== 0;
+    if (packed && at + 12 > size) throw new Error(BGCODE_ERROR);
+    const length = view.getUint32(at + (packed ? 8 : 4), true);
+    const start = at + (packed ? 12 : 8) + (type === 5 ? 6 : 2); // a thumbnail has three parameters
+    if (start + length + checksum > size) throw new Error(BGCODE_ERROR);
+    if (!packed && (type === 3 || type === 4)) {
+      if (length > MAX_BGCODE_TEXT) throw new Error(BGCODE_ERROR);
+      text[type] ??= new TextDecoder().decode(new Uint8Array(buf, start, length));
+    }
+    at = start + length + checksum;
+  }
+  // Only the lines with figures: the object list among them can be long, and holds
+  // whatever names the models have. As comment lines, parseGcode reads them.
+  const lines = `${text[3] ?? ''}\n${text[4] ?? ''}`.split('\n')
+    .filter(l => /^(?:total )?filament|^estimated printing time/.test(l));
+  const result = parseGcode(lines.map(l => `; ${l}`).join('\n'));
+  if (!result.hours && !result.filaments.length) throw new Error(BGCODE_ERROR);
+  return result;
+}
+
 // ---------- B33 cross-checks ----------
 // The slicer's own cost, length and volume lines, summed over extruders.
 const sumList = s => s.split(',').map(x => parseFloat(x.trim())).filter(isFinite).reduce((a, b) => a + b, 0);
 function slicerFigures(search) {
   const out = {};
-  const cost = search.match(/;\s*total\s+filament\s+cost\s*[:=]\s*([\d.]+)/i)
-            || search.match(/;\s*filament\s+cost\s*[:=]\s*([\d.,\s]+)/i);
-  const mm = search.match(/;\s*total\s+filament\s+length\s*\[mm\]\s*[:=]\s*([\d.]+)/i)
-          || search.match(/;\s*filament[\s_]used\s*\[mm\]\s*[:=]\s*([\d.,\s]+)/i);
-  const cm3 = search.match(/;\s*(?:total\s+)?filament[\s_]used\s*\[cm3\]\s*[:=]\s*([\d.,\s]+)/i);
+  const cost = search.match(/^[ \t]*;\s*total\s+filament\s+cost\s*[:=]\s*([\d.]+)/im)
+            || search.match(/^[ \t]*;\s*filament\s+cost\s*[:=]\s*([\d.,\s]+)/im);
+  const mm = search.match(/^[ \t]*;\s*total\s+filament\s+length\s*\[mm\]\s*[:=]\s*([\d., \t]+)/im)
+          || search.match(/^[ \t]*;\s*filament[\s_]used\s*\[mm\]\s*[:=]\s*([\d.,\s]+)/im);
+  const cm3 = search.match(/^[ \t]*;\s*(?:total\s+)?filament[\s_]used\s*\[cm3\]\s*[:=]\s*([\d.,\s]+)/im);
   if (cost) out.cost = sumList(cost[1]);
   if (mm) out.lengthMm = sumList(mm[1]);
   if (cm3) out.volumeCm3 = sumList(cm3[1]);
@@ -159,14 +248,21 @@ function slicerFigures(search) {
 export function parseWarnings(parsed, { appFilamentCost = 0 } = {}) {
   const out = [];
   if (!parsed || parsed.estimated) return out;
-  const hours = Math.max(0, +parsed.hours || 0);
-  const grams = (parsed.filaments || []).reduce((t, f) => t + Math.max(0, +f.grams || 0), 0);
+  const grams = plateMassG(parsed);
   const sl = parsed.slicer || {};
-  if (hours > 500) out.push(`print time of ${formatHours(hours)} is unusually long`);
-  if (grams > 10000) out.push(`${(grams / 1000).toFixed(1)} kg of filament is unusually heavy`);
-  if (hours >= 0.1 && grams > 0) {
-    const gph = grams / hours;
-    if (gph > 250 || gph < 0.3) out.push(`${gph < 10 ? gph.toFixed(1) : Math.round(gph)} g per hour is unusual`);
+  // Each plate is a print of its own, so several plates are checked one by one.
+  // A few warnings are enough for one message.
+  const prints = parsed.plates ? parsed.plates.map(p => [`plate ${p.name}: `, p]) : [['', parsed]];
+  for (const [where, p] of prints) {
+    if (out.length >= 3) break;
+    const hours = Math.max(0, +p.hours || 0);
+    const mass = plateMassG(p);
+    if (hours > 500) out.push(`${where}print time of ${formatHours(hours)} is unusually long`);
+    if (mass > 10000) out.push(`${where}${(mass / 1000).toFixed(1)} kg of filament is unusually heavy`);
+    if (hours >= 0.1 && mass > 0) {
+      const gph = mass / hours;
+      if (gph > 250 || gph < 0.3) out.push(`${where}${gph < 10 ? gph.toFixed(1) : Math.round(gph)} g per hour is unusual`);
+    }
   }
   if (grams > 0 && sl.volumeCm3 > 0) {
     const d = grams / sl.volumeCm3;
@@ -193,17 +289,18 @@ const MATERIAL_DENSITY = [
 ];
 
 function curaWeights(search) {
-  const um = search.match(/;\s*Filament used\s*:\s*([^\r\n]+)/i);
+  const um = search.match(/^[ \t]*;\s*Filament used\s*:\s*([^\r\n]+)/im);
   if (!um) return { weights: [], types: [] };
   const metres = um[1].split(',').map(s => {
     const m = s.match(/^\s*([\d.]+)\s*m\b/i);
     return m ? parseFloat(m[1]) : NaN;
   });
-  const dm = search.match(/material_diameter\s*=\s*([\d.]+)/i)
-          || search.match(/;\s*filament[\s_]diameter\s*[:=]\s*([\d.]+)/i);
+  // Cura keeps its settings in the ";SETTING_3 {…}" lines at the end of the file.
+  const dm = search.match(/^[ \t]*;(?:SETTING_\d[^\r\n]*?|\s*)material_diameter\s*=\s*([\d.]+)/im)
+          || search.match(/^[ \t]*;\s*filament[\s_]diameter\s*[:=]\s*([\d.]+)/im);
   const diameter = dm && parseFloat(dm[1]) > 0 ? parseFloat(dm[1]) : 1.75;
   const area = Math.PI * (diameter / 2) ** 2; // mm²
-  const mt = search.match(/;\s*(?:(?:material|filament)[\s_]?(?:type|name)|material)\s*[:=]\s*([A-Za-z][^\r\n]*)/i);
+  const mt = search.match(/^[ \t]*;\s*(?:(?:material|filament)[\s_]?(?:type|name)|material)\s*[:=]\s*([A-Za-z][^\r\n]*)/im);
   const types = mt ? mt[1].split(/[,;]/).map(s => s.trim()).filter(Boolean) : [];
   const fallback = +settings.estDensity || 1.24;
   const weights = metres.map((len, i) => {
@@ -231,23 +328,24 @@ export async function parse3mf(file) {
   const xml = await readByRegex(/slice_info\.config$/i);
   if (xml !== null) {
     const plates = [];
-    let pm;
-    while ((pm = RE_PLATE.exec(xml))) plates.push(parsePlateBody(pm[1]));
-    RE_PLATE.lastIndex = 0;
+    for (const { body } of elements(xml, 'plate')) {
+      if (plates.length === MAX_PLATES) throw new Error('This 3MF has too many plates to read.');
+      plates.push(parsePlateBody(body, plates.length + 1));
+    }
     if (plates.length === 0) {
       const flat = parsePlateBody(xml);
       if (flat.hours > 0 || flat.filaments.length > 0) plates.push(flat);
     }
-    let chosen = null;
-    for (let i = 0; i < plates.length; i++) {
-      if (plates[i].hours === 0 && plates[i].filaments.length === 0) continue;
-      if (!chosen || plateMassG(plates[i]) > plateMassG(chosen)) {
-        chosen = plates[i];
-      }
-    }
-    if (chosen) {
-      result.hours = chosen.hours;
-      result.filaments = chosen.filaments;
+    // Every sliced plate counts, added up here and not taken from a total in the
+    // file. Without a time or a weight on any plate the steps below fill the gap,
+    // and they read the first plate only, so then this step does the same.
+    const sliced = plates.filter(p => p.hours > 0 || p.filaments.length > 0);
+    const sum = sumPlates(sliced);
+    if (sliced.length > 1 && sum.hours > 0 && sum.filaments.length > 0) {
+      Object.assign(result, sum, { plates: sliced });
+    } else if (sliced.length > 0) {
+      result.hours = sliced[0].hours;
+      result.filaments = sliced[0].filaments;
     }
   }
 
@@ -331,12 +429,15 @@ export async function parse3mf(file) {
 
 // ---------- plate-body parsing helpers ----------
 
-function parsePlateBody(body) {
-  const plate = { hours: 0, filaments: [] };
+// `name` is the slicer's own number for the plate. A file can leave plates out,
+// so its first one may be plate 3.
+function parsePlateBody(body, position = 1) {
+  const index = metadataValue(body, /^index$/i)?.trim();
+  const plate = { name: /^\d{1,4}$/.test(index) ? index : String(position), hours: 0, filaments: [] };
   const pred = metadataValue(body, /^prediction$/i);
   if (pred !== undefined) {
     const v = parseFloat(pred);
-    if (isFinite(v)) plate.hours = v / 3600;
+    if (isFinite(v) && v > 0) plate.hours = v / 3600;
   }
   const filTags = body.match(RE_FILAMENT_TAG) || [];
   filTags.forEach((tag, idx) => {
@@ -346,14 +447,30 @@ function parsePlateBody(body) {
     if (g) {
       const grams = parseFloat(g);
       if (isFinite(grams) && grams > 0) {
-        plate.filaments.push(filamentRow(filamentLabel(t, c) || `Filament ${idx + 1}`, grams));
+        // A filament without type and colour goes by its slot, which is the same on every plate.
+        const id = attrOf(tag, 'id');
+        const slot = /^\d{1,4}$/.test(id) ? id : idx + 1;
+        plate.filaments.push(filamentRow(filamentLabel(t, c) || `Filament ${slot}`, grams));
       }
     }
   });
   return plate;
 }
-function plateMassG(p) {
-  return p.filaments.reduce((s, f) => s + (+f.grams || 0), 0);
+
+/** Grams of filament on one plate, or in a whole parsed file. */
+export function plateMassG(p) {
+  return (p.filaments || []).reduce((s, f) => s + Math.max(0, +f.grams || 0), 0);
+}
+
+/** Adds up plates: the hours, and one row per material and colour in the order they first appear. */
+export function sumPlates(plates) {
+  const grams = new Map();
+  let hours = 0;
+  for (const p of plates) {
+    hours += p.hours;
+    for (const f of p.filaments) grams.set(f.name, (grams.get(f.name) || 0) + +f.grams);
+  }
+  return { hours, filaments: [...grams].map(([name, g]) => filamentRow(name, g)) };
 }
 
 // ---------- geometry estimator ----------
@@ -406,19 +523,21 @@ async function readPartExtruderMap(zip) {
   // extruder never comes from its first part.
   const extruderOf = (body) =>
     metadataValue(body, /^(?:extruder|filament)$/i)?.trim();
-  let bm;
-  while ((bm = RE_PART.exec(xml))) {
-    const id = attrOf(bm[1], 'id');
-    const ex = id && extruderOf(bm[2]);
+  let objectsOnly = '';
+  let rest = 0;
+  for (const { attrs, body, start, end } of elements(xml, 'part')) {
+    const id = attrOf(attrs, 'id');
+    const ex = id && extruderOf(body);
     if (ex) map.set(id, ex);
+    objectsOnly += xml.slice(rest, start);
+    rest = end;
   }
-  const objectsOnly = xml.replace(RE_PART, '');
-  while ((bm = RE_OBJECT.exec(objectsOnly))) {
-    const id = attrOf(bm[1], 'id');
-    const ex = id && extruderOf(bm[2]);
+  objectsOnly += xml.slice(rest);
+  for (const { attrs, body } of elements(objectsOnly, 'object')) {
+    const id = attrOf(attrs, 'id');
+    const ex = id && extruderOf(body);
     if (ex && !map.has(id)) map.set(id, ex);
   }
-  RE_OBJECT.lastIndex = 0;
   return map;
 }
 
@@ -472,11 +591,9 @@ async function estimateFromGeometry(zip) {
   // and the components it places, each with its transform's volume scale.
   const objects = new Map();
   function readObjects(xml, path) {
-    let om;
-    while ((om = RE_OBJECT.exec(xml))) {
-      const objId = attrOf(om[1], 'id');
+    for (const { attrs: objAttrs, body } of elements(xml, 'object')) {
+      const objId = attrOf(objAttrs, 'id');
       if (!objId) continue;
-      const body = om[2];
       const verts = [];
       let vm;
       while ((vm = RE_VERTEX.exec(body))) {
@@ -512,7 +629,6 @@ async function estimateFromGeometry(zip) {
       RE_COMPONENT.lastIndex = 0;
       objects.set(`${path}#${objId}`, { verts, tris, comps });
     }
-    RE_OBJECT.lastIndex = 0;
   }
   // <item> and <component> share objectid / p:path / transform.
   function instanceRef(attrs, path) {
@@ -584,7 +700,7 @@ async function estimateFromGeometry(zip) {
     stack.delete(key);
   }
   if (rootXml) {
-    const body = rootXml.match(/<build\b[^>]*>([\s\S]*?)<\/build>/i)?.[1] || '';
+    const body = elements(rootXml, 'build').next().value?.body || '';
     let im;
     while ((im = RE_ITEM.exec(body))) {
       const ref = instanceRef(im[1], rootPath);

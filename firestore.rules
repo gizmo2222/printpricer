@@ -261,7 +261,7 @@ service cloud.firestore {
         allow update: if isMember(gid) && validProduct(request.resource.data);
         function validProduct(d) {
           return d.keys().hasOnly(['name', 'notes', 'sellPrice', 'photos', 'photo', 'printerId', 'hours', 'laborMinutes', 'packagingCost', 'shippingCost', 'filaments', 'bom',
-              'quantity'])
+              'quantity', 'unitLaborMinutes'])
           && str(d.name, 500)
           && str(d.get('notes', ''), 20000)
           && strOrNum(d.get('sellPrice', ''))
@@ -275,7 +275,8 @@ service cloud.firestore {
           && strOrNum(d.get('shippingCost', ''))
           && listMax(d.get('filaments', []), 64)
           && listMax(d.get('bom', []), 200)
-          && strOrNum(d.get('quantity', 1));
+          && strOrNum(d.get('quantity', 1))
+          && strOrNum(d.get('unitLaborMinutes', ''));
         }
       }
 
@@ -328,7 +329,7 @@ service cloud.firestore {
             'marketplacePreset', 'marketplaceCustomListing', 'marketplaceCustomTxnPct', 'marketplaceCustomPaymentPct', 'marketplaceCustomPaymentFlat',
             'businessName', 'businessEmail', 'businessNotes',
             'estGramsPerHour', 'estSwapPct', 'hourlyRate', 'printerPreset', 'watts',
-            'vatPct', 'currencySymbol', 'quoteValidDays', 'paymentTerms', 'monthlyOverhead', 'monthlyPrintHours', 'roundTo', 'rushPct'])
+            'vatPct', 'currencySymbol', 'quoteValidDays', 'paymentTerms', 'monthlyOverhead', 'monthlyPrintHours', 'roundTo', 'rushPct', 'minimumOrder'])
           && strOrNum(d.get('filamentCost', ''))
           && strOrNum(d.get('kwh', ''))
           && strOrNum(d.get('failurePct', ''))
@@ -356,7 +357,8 @@ service cloud.firestore {
           && strOrNum(d.get('monthlyOverhead', ''))
           && strOrNum(d.get('monthlyPrintHours', ''))
           && strOrNum(d.get('roundTo', ''))
-          && strOrNum(d.get('rushPct', ''));
+          && strOrNum(d.get('rushPct', ''))
+          && strOrNum(d.get('minimumOrder', ''));
       }
       match /settings/{id} {
         allow read: if isMember(gid);

@@ -246,3 +246,18 @@ them yet.
 
 Deploy order: safe to deploy before any client, since it only widens the schemas. One hand deploy (B3) covers these
 and the phase 4 hardening together. Client rows that write these fields stay blocked until that deploy is done.
+
+## Backlog B38 and B40 (2026-12-23)
+
+Two optional fields, approved on 2026-12-23 (design in `docs/research/check.md`, "The two rows that need a new stored
+field"), tested in the emulator describe `backlog B38 and B40 optional fields`. Existing docs stay valid; nothing in
+the client writes them yet.
+
+- Settings: `minimumOrder` (`strOrNum`), the minimum for the goods of an order before shipping and tax, blank = off.
+- Product: `unitLaborMinutes` (`strOrNum`), minutes of handwork on each piece, blank = 0. `laborMinutes` stays the
+  minutes for the whole order.
+- Archive: no change. An entry carries both inside `addons`, `breakdown` and `settingsSnapshot`, and the rules do not
+  look into those maps.
+
+Deploy order: safe to deploy before any client, since it only widens the schemas. The client parts of B38 and B40 wait
+for this hand deploy: a client that writes either field earlier has its saves refused.

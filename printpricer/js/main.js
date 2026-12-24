@@ -1,21 +1,21 @@
 // Entry point: wire everything up after the DOM is ready.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=64';
-import { saveSettings, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=64';
-import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=64';
-import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=64';
-import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=64';
-import { renderSpools, initSpoolsUI } from './spools.js?v=64';
-import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=64';
-import { renderHistory, initArchive } from './archive.js?v=64';
-import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=64';
-import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=64';
-import { startAuthListener, logActivity } from './firebase.js?v=64';
-import { parseGcode, parse3mf, parseStl, parseWarnings } from './parser.js?v=64';
-import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol, num } from './utils.js?v=64';
-import { initOnboarding } from './onboarding.js?v=64';
-import { initHelp } from './help.js?v=64';
-import { initSharedQuote } from './share.js?v=64';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=81';
+import { saveSettings, saveJobDetails, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=81';
+import { initTabs, onPaneShow, initPickerOverlay, initCommaNote, toast, toastWithUndo, closeUndo, friendlyError, activePane } from './ui.js?v=81';
+import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=81';
+import { renderFilaments, resetFilaments, initFilamentsUI, applyDefaultCost } from './filaments.js?v=81';
+import { renderSpools, initSpoolsUI } from './spools.js?v=81';
+import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=81';
+import { renderHistory, initArchive } from './archive.js?v=81';
+import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=81';
+import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=81';
+import { startAuthListener, logActivity } from './firebase.js?v=81';
+import { parseGcode, parseBgcode, parse3mf, parseStl, parseWarnings, plateMassG, sumPlates } from './parser.js?v=81';
+import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol, num } from './utils.js?v=81';
+import { initOnboarding } from './onboarding.js?v=81';
+import { initHelp } from './help.js?v=81';
+import { initSharedQuote } from './share.js?v=81';
 
 // ---- title-block date ----
 (function setDate() {
@@ -39,6 +39,9 @@ onPaneShow('calc',     recalc);
 // ---- picker overlay (esc / backdrop click / × close) ----
 initPickerOverlay();
 
+// ---- note beside a number field when a typed comma does not work ----
+initCommaNote();
+
 // ---- migration (legacy settings → first printer) before any printer UI ----
 migrateLegacySinglePrinter();
 
@@ -49,6 +52,14 @@ const fileInput = document.getElementById('file-input');
 // A newer file supersedes one still parsing; only the latest may write.
 let fileGen = 0;
 const MAX_FILE_BYTES = 200 * 1024 * 1024;
+const MAX_FILAMENTS = 256; // more than any printer feeds; thousands of rows would lock the page
+
+// What the last file wrote on the sheet. A later file without a weight or a time
+// clears it, so one print's numbers never pass for the next one's. Values typed
+// since, or loaded from a product or an archived quote, stay.
+const fileGrams = new WeakMap(); // filament row → the grams its file gave it
+let fileTime = null;             // the two time fields as the file left them
+
 export async function handleFile(file) {
   if (!file) return;
   const gen = ++fileGen;
@@ -60,49 +71,162 @@ export async function handleFile(file) {
     }
     if (/\.(gcode|gco|g)$/.test(name)) {
       parsed = parseGcode(await file.text());
+    } else if (/\.bgc(ode)?$/.test(name)) {
+      parsed = parseBgcode(await file.arrayBuffer());
     } else if (name.endsWith('.3mf')) {
       parsed = await parse3mf(file);
     } else if (name.endsWith('.stl')) {
       parsed = parseStl(await file.arrayBuffer());
     } else {
-      throw new Error('Use a .gcode, .3mf or .stl file');
+      throw new Error('Use a .gcode, .bgcode, .3mf or .stl file');
     }
     if (gen !== fileGen) return;
     if (!parsed.hours && parsed.filaments.length === 0) {
       throw new Error('No time or filament data found in this file');
     }
+    if (parsed.filaments.length > MAX_FILAMENTS) {
+      throw new Error(`This file lists more than ${MAX_FILAMENTS} filaments, so it was not read.`);
+    }
     // A new file is a new estimate, not an edit of the loaded product.
     clearEditingMode();
+    const missing = [];
+    const timeH = document.getElementById('time-h');
+    const timeM = document.getElementById('time-m');
     if (parsed.hours > 0) {
       const { hrs, mins } = splitHours(parsed.hours);
-      document.getElementById('time-h').value = hrs;
-      document.getElementById('time-m').value = mins;
+      timeH.value = hrs;
+      timeM.value = mins;
+      fileTime = [timeH.value, timeM.value];
+    } else {
+      if (fileTime && timeH.value === fileTime[0] && timeM.value === fileTime[1]) {
+        timeH.value = '';
+        timeM.value = '';
+      }
+      fileTime = null;
+      const kept = num(timeH.value) > 0 || num(timeM.value) > 0;
+      missing.push(`No print time in this file. ${kept ? 'The time on the sheet is unchanged.' : 'Type the time.'}`);
     }
     if (parsed.filaments.length > 0) {
       filaments.length = 0;
-      parsed.filaments.forEach(f => filaments.push({ ...f }));
-      renderFilaments();
+      parsed.filaments.forEach(f => {
+        const row = { ...f };
+        fileGrams.set(row, row.grams);
+        filaments.push(row);
+      });
+    } else {
+      const typed = filaments.filter(f => !fileGrams.has(f) || fileGrams.get(f) !== f.grams);
+      filaments.length = 0;
+      filaments.push(...typed);
+      if (filaments.length === 0) resetFilaments();
+      const kept = filaments.some(f => num(f.grams) > 0);
+      missing.push(`No filament weight in this file. ${kept ? 'The grams on the sheet are unchanged.' : 'Type the grams.'}`);
     }
+    renderFilaments();
+    showPlates(parsed.plates);
     document.getElementById('print-name').value = file.name.replace(/\.[^.]+$/, '');
     recalc();
     if (parsed.estimated) {
       const vol = parsed.meshVolumeCm3 ? ` · ${parsed.meshVolumeCm3.toFixed(1)} cm³` : '';
-      toast(`Estimated from geometry${vol} — review values`);
+      toast([`Estimated from geometry${vol} — review values`, ...missing].join('. '), missing.length > 0);
     } else {
       const parts = [];
+      if (parsed.plates) parts.push(`${parsed.plates.length} plates`);
       if (parsed.hours) parts.push(formatHours(parsed.hours));
       if (parsed.filaments.length) parts.push(`${parsed.filaments.length} filament${parsed.filaments.length > 1 ? 's' : ''}`);
       // B33: flag values that look wrong, and a filament cost far from the slicer's.
       const appFilamentCost = filaments.reduce((t, f) => t + num(f.grams) / 1000 * num(f.costPerKg), 0);
       const warn = parseWarnings(parsed, { appFilamentCost });
-      if (warn.length) toast(`Loaded · ${parts.join(' · ')}. Check: ${warn.join('; ')}`, true);
-      else toast(`Loaded · ${parts.join(' · ')}`);
+      const notes = warn.length ? [...missing, `Check: ${warn.join('; ')}`] : missing;
+      toast(`Loaded · ${parts.join(' · ')}${notes.length ? `. ${notes.join(' ')}` : ''}`, notes.length > 0);
     }
   } catch (err) {
     if (gen !== fileGen) return;
     toast(err.message || 'Could not parse file', true);
   }
 }
+
+// ---- plates of a sliced 3MF ----
+// All plates of a file are added up at first; a tick per plate under the drop zone
+// leaves one out. A tick recounts only what the file put on the sheet: values typed
+// over it, rows added by hand and rows deleted stay as they are. The ticks are not
+// saved, so the line goes away as soon as another sheet is loaded.
+const platesList = document.getElementById('plates-list');
+let plateSet = null; // { plates, ticked, rows: label → its row, off: rows a tick took off, blank }
+
+function showPlates(plates) {
+  plateSet = plates ? {
+    plates,
+    ticked: new Set(plates),
+    rows: new Map(filaments.map(f => [f.name, f])),
+    off: new Set(),
+    blank: null,
+  } : null;
+  platesList.innerHTML = (plates || []).map((p, i) => {
+    const grams = plateMassG(p);
+    const text = [`Plate ${p.name}`, grams > 0 ? `${grams.toFixed(1)} g` : 'no weight', p.hours > 0 ? formatHours(p.hours) : 'no time'];
+    return `<label class="check"><input type="checkbox" data-plate="${i}" checked><span>${escapeHtml(text.join(' · '))}</span></label>`;
+  }).join('');
+  document.getElementById('plates').hidden = !plates;
+  countPlates();
+}
+
+function countPlates() {
+  const all = plateSet ? plateSet.plates.length : 0;
+  const n = plateSet ? plateSet.ticked.size : 0;
+  document.getElementById('plates-count').textContent = !all ? '' : n === all ? `${all} plates added` : `${n} of ${all} plates added`;
+}
+
+platesList.addEventListener('change', e => {
+  const plate = plateSet?.plates[e.target.dataset.plate];
+  if (!plate) return;
+  closeUndo(); // a row put back now would bring the grams of the old ticks
+  const { plates, ticked, rows, off, blank } = plateSet;
+  if (e.target.checked) ticked.add(plate); else ticked.delete(plate);
+  const sum = sumPlates(plates.filter(p => ticked.has(p)));
+  const typed = new Set();
+
+  const timeH = document.getElementById('time-h');
+  const timeM = document.getElementById('time-m');
+  if (timeH.value === fileTime[0] && timeM.value === fileTime[1]) {
+    const { hrs, mins } = sum.hours > 0 ? splitHours(sum.hours) : { hrs: '', mins: '' };
+    timeH.value = hrs;
+    timeM.value = mins;
+    fileTime = [timeH.value, timeM.value];
+  } else {
+    typed.add('time');
+  }
+
+  const grams = new Map(sum.filaments.map(f => [f.name, f.grams]));
+  const fromFile = [];
+  for (const [label, row] of rows) {
+    const onSheet = filaments.includes(row);
+    if (!onSheet && !off.has(row)) continue; // deleted by hand
+    if (onSheet && row.grams !== fileGrams.get(row)) {
+      typed.add('grams');
+      fromFile.push(row);
+    } else if (grams.has(label)) {
+      row.grams = grams.get(label);
+      fileGrams.set(row, row.grams);
+      off.delete(row);
+      fromFile.push(row);
+    } else {
+      off.add(row); // keeps its spool and cost for the next tick
+    }
+  }
+  const files = new Set(rows.values());
+  const byHand = filaments.filter(f => !files.has(f) && !(f === blank && !f.name && !f.spoolId && f.grams === ''));
+  filaments.length = 0;
+  filaments.push(...fromFile, ...byHand);
+  plateSet.blank = null;
+  if (filaments.length === 0) {
+    resetFilaments();
+    plateSet.blank = filaments[0];
+  }
+  countPlates();
+  renderFilaments();
+  recalc();
+  if (typed.size) toast(`The ${[...typed].join(' and ')} you typed ${typed.has('grams') ? 'stay' : 'stays'}.`, true);
+});
 
 fileInput.addEventListener('change', e => {
   const f = e.target.files[0];
@@ -157,7 +281,9 @@ document.getElementById('save-settings').addEventListener('click', () => {
     monthlyPrintHours: document.getElementById('s-overhead-hours').value,
     roundTo:        document.getElementById('s-round').value,
   });
+  saveJobDetails(document.getElementById('s-job-details').checked);
   loadSettingsToForm();
+  applyDefaultCost();
   saveSettings();
   recalc();
   toast('Settings committed');
@@ -165,8 +291,10 @@ document.getElementById('save-settings').addEventListener('click', () => {
 document.getElementById('reset-settings').addEventListener('click', () => {
   if (!confirm('Reset all defaults to blank?')) return;
   Object.keys(settings).forEach(k => settings[k] = '');
+  saveJobDetails(false);
   saveSettings();
   loadSettingsToForm();
+  applyDefaultCost();
   recalc();
   toast('Settings reset');
 });
@@ -183,6 +311,7 @@ function refreshAfterRestore() {
   const editing = getEditingProductId();
   if (editing != null && !loadProducts().some(p => String(p.id) === String(editing))) clearEditingMode();
   loadSettingsToForm();
+  applyDefaultCost();
   renderSpools();
   renderPrinters();
   renderProducts();
@@ -536,6 +665,8 @@ document.getElementById('bom-expand-btn')?.addEventListener('click', addBomRowAn
 // Other modules (products.js loadProductIntoEstimate, archive.js applyEntryToSheet)
 // fully replace addons.bom and dispatch this event to trigger a re-render.
 document.addEventListener('bom:render', renderBomRows);
+// Another sheet was loaded, so the last file's plates and time no longer describe it.
+document.addEventListener('bom:render', () => { fileTime = null; showPlates(null); });
 
 wireBomEvents();
 renderBomRows();
@@ -576,9 +707,10 @@ initSharedQuote();
 
 // ---- keyboard shortcuts ----
 document.addEventListener('keydown', e => {
-  // Don't intercept when typing in inputs.
+  // Don't intercept when typing in inputs. A file field and a tick box take no
+  // typing and keep the focus once used, so they don't count.
   const tag = (e.target.tagName || '').toUpperCase();
-  const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!e.target.isContentEditable;
+  const inField = (tag === 'INPUT' && !['file', 'checkbox'].includes(e.target.type)) || tag === 'TEXTAREA' || tag === 'SELECT' || !!e.target.isContentEditable;
   const overlayOpen = ['account-modal', 'help-modal', 'picker-overlay'].some(id => document.getElementById(id)?.classList.contains('show'));
   // Ctrl+P / Cmd+P on the Estimate pane → custom spec-sheet print.
   // Browsers' default Ctrl+P would print the entire app page (layer

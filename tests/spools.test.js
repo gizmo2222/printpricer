@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { resetApp } from './helpers/reset.js';
 import { el } from './helpers/env.js';
 import { HISTORY_KEY, SPOOLS_KEY } from '../printpricer/js/state.js';
-import { forecastSpoolDays, normalizeSpoolInput, renderSpools, getEditingSpoolId } from '../printpricer/js/spools.js';
+import { forecastSpoolDays, normalizeSpoolInput, renderSpools, getEditingSpoolId, weighSpool } from '../printpricer/js/spools.js';
 
 const DAY = 86400000;
 // History entries use their creation timestamp as the id.
@@ -88,6 +88,67 @@ describe('normalizeSpoolInput', () => {
   it('falls back to 1000 g for a zero or negative spool weight', () => {
     assert.equal(normalizeSpoolInput({ spoolGrams: '-300' }).spoolGrams, 1000);
     assert.equal(normalizeSpoolInput({ spoolGrams: '' }).spoolGrams, 1000);
+  });
+});
+
+describe('weighSpool (B50)', () => {
+  const w = (scale, tare, more = {}) => weighSpool({ scale, tare, full: 1000, counted: 460, ...more });
+
+  it('takes the empty spool off the reading and compares with the count', () => {
+    assert.deepEqual(w('612', '190'), {
+      left: 422, tare: 190, note: 'scale 612 g, empty 190 g', text: '422 g left, 38 g less than the count.',
+    });
+    assert.equal(w('700', '190').text, '510 g left, 50 g more than the count.');
+    assert.equal(w('650', '190').text, '460 g left, the same as the count.');
+    assert.equal(w('649.96', '190').text, '460 g left, the same as the count.');
+    assert.equal(w('612.5', '190.2').left, 422.3);
+    assert.equal(w('612.5', '190.2').note, 'scale 612.5 g, empty 190.2 g');
+    assert.equal(w('612', '190', { counted: null }).text, '422 g left.');
+  });
+
+  it('an empty weight of 0 is a scale that was set to zero with the empty spool on it', () => {
+    assert.equal(w('422', '0').left, 422);
+    assert.equal(w('0', '0').left, 0);
+    assert.equal(w('190', '190').left, 0);
+  });
+
+  it('is not a weighing while the scale field is blank', () => {
+    for (const blank of ['', '  ', null, undefined]) {
+      for (const tare of ['', '190', 'abc']) {
+        const r = w(blank, tare);
+        assert.equal(r.left, null);
+        assert.equal(r.error, undefined);
+        assert.match(r.text, /^Optional\. /);
+      }
+    }
+  });
+
+  it('refuses what cannot be right, with the reason', () => {
+    const cases = [
+      ['612', '', /what the empty spool weighs too/],
+      ['612', '-5', /what the empty spool weighs too/],
+      ['100', '190', /less than the empty spool weighs/],
+      ['-5', '0', /less than the empty spool weighs/],
+      ['abc', '190', /plain numbers/],
+      ['612', 'abc', /plain numbers/],
+      ['612,5', '190', /plain numbers/],
+    ];
+    for (const [scale, tare, why] of cases) {
+      const r = w(scale, tare);
+      assert.equal(r.left, null, `${scale} / ${tare}`);
+      assert.equal(r.error, true);
+      assert.match(r.text, why);
+    }
+  });
+
+  it('warns above a full spool, but counts it', () => {
+    const r = w('1230', '190');
+    assert.equal(r.left, 1040);
+    assert.equal(r.over, true);
+    assert.equal(r.error, undefined);
+    assert.equal(r.text, '1040 g left is more than a full spool holds (1000 g). Check the numbers.');
+    assert.equal(w('1190', '190').over, undefined);
+    assert.equal(w('1230', '190', { full: 0 }).over, undefined);
   });
 });
 

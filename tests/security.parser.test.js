@@ -53,6 +53,31 @@ describe('parser security', () => {
     }
   });
 
+  // Each of these made every tag search to the end of the text: 40,000 of them took 8 to 50 seconds.
+  const run = (tag) => tag.repeat(40000);
+  const cube3mf = (more) => ({ '3D/3dmodel.model': model(CUBE(), '<item objectid="1"/>'), ...more });
+  const inObject = (tags) => ({ '3D/3dmodel.model': model(`<object id="2">${run(tags)}</object>` + CUBE(), '<item objectid="1"/>') });
+  for (const [name, files] of [
+    ['<plate>', cube3mf({ 'Metadata/slice_info.config': run('<plate>') })],
+    ['<plate', cube3mf({ 'Metadata/slice_info.config': run('<plate ') })],
+    ['<metadata', cube3mf({ 'Metadata/slice_info.config': run('<metadata ') })],
+    ['<filament', cube3mf({ 'Metadata/slice_info.config': run('<filament ') })],
+    ['<part> in model_settings', cube3mf({ 'Metadata/model_settings.config': run('<part id="1">') })],
+    ['<object> in model_settings', cube3mf({ 'Metadata/model_settings.config': run('<object id="1">') })],
+    ['<object> in the model', { '3D/3dmodel.model': run('<object id="1">') }],
+    ['<vertex', inObject('<vertex ')],
+    ['<triangle', inObject('<triangle ')],
+    ['<component', inObject('<component ')],
+    ['<build>', { '3D/3dmodel.model': CUBE() + run('<build>') }],
+    ['<item', { '3D/3dmodel.model': model(CUBE(), run('<item ')) }],
+  ]) {
+    it(`redos-3mf-unclosed-1: many unclosed ${name} tags parse fast`, async () => {
+      fakeZip(files);
+      const [, ms] = await timed(() => parse3mf(new Uint8Array(1)).catch(() => null));
+      assert.ok(ms < 1000, `took ${ms} ms`);
+    });
+  }
+
   it('redos-3mf-metadata-1: hostile model_settings extruder metadata parses fast', async () => {
     const bad = '<metadata key="extruder" '.repeat(2000);
     fakeZip({ 'Metadata/model_settings.config': `<config><object id="1">${bad}</object></config>`, '3D/3dmodel.model': model(CUBE(), '<item objectid="1"/>') });

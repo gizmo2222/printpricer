@@ -8,6 +8,7 @@ import {
 import { initArchive, renderHistory, printQuote, exportArchiveCsv, setEntryStatus, entryStatus } from '../printpricer/js/archive.js';
 import { setEditingMode, getEditingProductId } from '../printpricer/js/products.js';
 import { onboardingComplete } from '../printpricer/js/onboarding.js';
+import { saveJobDetails } from '../printpricer/js/storage.js';
 import { fb, loadFirebase } from '../printpricer/js/firebase.js';
 
 // firebase.js loads the SDK lazily (B23); load it so `fb` is set.
@@ -125,6 +126,17 @@ describe('renderHistory', () => {
     assert.match(items[1].innerHTML, /data-load="1"/);
     assert.match(items[1].innerHTML, /data-del="1"/);
     assert.match(items[0].innerHTML, /history-price">[^<]*7\.50/);
+  });
+
+  it('B36: an entry for several units shows the time and grams of the order', () => {
+    seed([entry(1, 'Five', '2026-01-10T10:00:00', 25, { quantity: 5 })]);
+    renderHistory();
+    assert.match(items[0].kids['.history-meta'].textContent, / · 5 units · 61\.7 g · 7h 30m$/);
+    items.length = 0;
+    seed([entry(1, 'One', '2026-01-10T10:00:00', 5, { quantity: 1 })]);
+    renderHistory();
+    assert.match(items[0].kids['.history-meta'].textContent, /[^s] · 12\.3 g · 1h 30m$/);
+    assert.doesNotMatch(items[0].kids['.history-meta'].textContent, /unit/);
   });
 
   it('puts the entry name in via textContent so markup is never parsed', () => {
@@ -342,6 +354,221 @@ describe('load, clone, delete', () => {
   });
 });
 
+describe('B41: deleting an entry offers its grams back', () => {
+  let spans;
+  let made;
+  const row = (spoolId, grams, taken) => ({ name: 'PLA', grams, costPerKg: '25', spoolId, ...(taken == null ? {} : { taken }) });
+  const job = (rows, extra = {}) => entry(1, 'Job', '2026-01-10T10:00:00', 10, { filaments: rows, ...extra });
+  const seedSpools = (...rows) => localStorage.setItem(SPOOLS_KEY, JSON.stringify(rows));
+  // The line that stamping the job left in the log of each spool (B50).
+  const stamp = { date: new Date('2026-01-10T10:00:00').getTime(), grams: -10, afterGrams: 700, op: 'print', entry: 1 };
+  const seedStamped = (...rows) => seedSpools(...rows.map(s => ({ ...s, refillHistory: [stamp, ...(s.refillHistory || [])] })));
+  const left = () => spools().map(s => s.remainingGrams);
+  const del = e => { seed([e]); renderHistory(); clickBtn('del', 0); };
+  const said = () => spans.at(-1)?.textContent;
+  const putBack = () => buttonHandlers.at(-1)({ stopPropagation() {} });
+
+  beforeEach(() => {
+    spans = []; made = [];
+    const prev = document.createElement;
+    document.createElement = tag => {
+      const e = prev(tag);
+      if (tag === 'span') spans.push(e);
+      if (tag === 'button') made.push(e);
+      return e;
+    };
+  });
+
+  it('says what was taken, and gives it back only on the click', () => {
+    seedStamped({ id: 's1', name: 'Black PLA', spoolGrams: 1000, remainingGrams: 700 });
+    del(job([row('s1', '100', 200)], { quantity: 2, status: 'printed' }));
+    assert.deepEqual(history(), []);
+    assert.equal(said(), 'Deleted. 200 g was taken from Black PLA');
+    assert.equal(made.at(-1).textContent, 'Put it back');
+    assert.deepEqual(left(), [700]);
+    putBack();
+    assert.deepEqual(left(), [900]);
+    assert.equal(toastEl().textContent, '200 g back on Black PLA');
+    assert.ok(toastEl().classList.contains('show'));
+  });
+
+  it('names each spool once, and more than three as one sum', () => {
+    const four = ['A', 'B', 'C', 'D'].map(id => ({ id, name: id, remainingGrams: 100 }));
+    seedStamped(...four);
+    del(job([row('A', '10', 10), row('B', '5.25', 5.25), row('A', '2', 2)]));
+    assert.equal(said(), 'Deleted. 12 g was taken from A, 5.3 g from B');
+    putBack();
+    assert.deepEqual(left(), [112, 105.25, 100, 100]);
+    assert.equal(toastEl().textContent, '12 g back on A, 5.3 g on B');
+
+    buttons = {}; items.length = 0;
+    seedStamped(...four);
+    del(job(['A', 'B', 'C', 'D'].map(id => row(id, '10', 10))));
+    assert.equal(said(), 'Deleted. 40 g was taken from 4 spools');
+    putBack();
+    assert.equal(toastEl().textContent, '40 g back on 4 spools');
+  });
+
+  it('an older entry gives back grams × quantity, up to a full spool', () => {
+    seedSpools(
+      { id: 's1', name: 'Plenty', spoolGrams: 1000, remainingGrams: 700 },
+      { id: 's2', name: 'Nearly full', spoolGrams: 1000, remainingGrams: 950 },
+      { id: 's3', name: 'No size', remainingGrams: 10 },
+    );
+    del(job([row('s1', '100'), row('s2', '40'), row('s2', '40'), row('s3', '5')], { quantity: 2 }));
+    assert.equal(said(), 'Deleted. 200 g was taken from Plenty, 50 g from Nearly full, 10 g from No size');
+    putBack();
+    assert.deepEqual(left(), [900, 1000, 20]);
+  });
+
+  it('leaves out a spool that was counted by hand after the stamp', () => {
+    const refill = date => [{ date: new Date(date).getTime(), grams: 300, afterGrams: 1000, op: 'refill' }];
+    seedStamped(
+      { id: 's1', name: 'Refilled since', remainingGrams: 1000, refillHistory: refill('2026-01-11T09:00:00') },
+      { id: 's2', name: 'Refilled before', remainingGrams: 500, refillHistory: refill('2026-01-09T09:00:00') },
+    );
+    del(job([row('s1', '100', 100), row('s2', '30', 30)]));
+    assert.equal(said(), 'Deleted. 30 g was taken from Refilled before');
+    putBack();
+    assert.deepEqual(left(), [1000, 530]);
+  });
+
+  it('B50: a weighing or a typed count stops the offer, a later print or put-back does not', () => {
+    const line = (op, more = {}) => ({ date: new Date('2026-01-11T09:00:00').getTime(), grams: -5, afterGrams: 700, op, ...more });
+    seedStamped(
+      { id: 's1', name: 'Printed since', remainingGrams: 700, refillHistory: [line('print', { entry: 9 }), line('return')] },
+      { id: 's2', name: 'Weighed since', remainingGrams: 700, refillHistory: [line('weigh', { tare: 190 })] },
+      { id: 's3', name: 'Typed since', remainingGrams: 700, refillHistory: [line('print'), line('edit')] },
+      { id: 's4', name: 'Line without a kind', remainingGrams: 700, refillHistory: [line(undefined)] },
+    );
+    del(job(['s1', 's2', 's3', 's4'].map(id => row(id, '10', 10))));
+    assert.equal(said(), 'Deleted. 10 g was taken from Printed since');
+    putBack();
+    assert.deepEqual(left(), [710, 700, 700, 700]);
+  });
+
+  it('B50: what goes back is logged on the spool', () => {
+    seedStamped({ id: 's1', name: 'Black', remainingGrams: 700 }, { id: 's2', name: 'Red', remainingGrams: 50 });
+    del(job([row('s1', '100', 200)], { name: 'V'.repeat(100) }));
+    putBack();
+    const [black, red] = spools();
+    const { date, ...line } = black.refillHistory[1];
+    assert.equal(typeof date, 'number');
+    assert.deepEqual(line, { op: 'return', entry: 1, grams: 200, afterGrams: 900, note: 'V'.repeat(80) });
+    assert.equal(black.refillHistory.length, 2);
+    assert.deepEqual(red.refillHistory, [stamp]);
+  });
+
+  it('gives the grams of one entry back only once', () => {
+    seedStamped({ id: 's1', name: 'Black', remainingGrams: 700 });
+    const e = job([row('s1', '100', 200)]);
+    del(e);
+    putBack();
+    assert.deepEqual(left(), [900]);
+    const offers = buttonHandlers.length;
+    buttons = {}; items.length = 0;
+    del(e); // the same entry, back from a backup or a second device
+    assert.equal(buttonHandlers.length, offers);
+    // An entry from before the figure was kept gives back once too.
+    buttons = {}; items.length = 0;
+    del(job([row('s1', '100')]));
+    assert.equal(buttonHandlers.length, offers);
+    assert.deepEqual(left(), [900]);
+  });
+
+  it('offers nothing for a stamp that is no longer in the log of the spool', () => {
+    seedSpools({ id: 's1', name: 'Undone, or never saved', remainingGrams: 700, refillHistory: [{ ...stamp, entry: 2 }] });
+    del(job([row('s1', '100', 200)]));
+    assert.equal(buttonHandlers.length, 0);
+
+    // An older entry has no figure to check. A full log that starts after its
+    // stamp may have lost a refill, one that reaches back to it has not.
+    const full = first => Array.from({ length: 200 }, (_, i) => ({ ...stamp, entry: 2, date: new Date(first).getTime() + i }));
+    seedSpools({ id: 's1', name: 'Short memory', remainingGrams: 700, refillHistory: full('2026-01-10T10:00:01') });
+    buttons = {}; items.length = 0;
+    del(job([row('s1', '100')]));
+    assert.equal(buttonHandlers.length, 0);
+    seedSpools({ id: 's1', name: 'Long memory', remainingGrams: 700, refillHistory: full('2026-01-10T09:59:59') });
+    buttons = {}; items.length = 0;
+    del(job([row('s1', '100')]));
+    assert.equal(said(), 'Deleted. 100 g was taken from Long memory');
+  });
+
+  it('shows the new count at once when the Spools pane is open', () => {
+    seedStamped({ id: 's1', name: 'Black', spoolGrams: 1000, remainingGrams: 700 });
+    del(job([row('s1', '100', 100)]));
+    const { querySelector, createElement } = document;
+    document.querySelector = () => ({ dataset: { pane: 'spools' } });
+    document.createElement = tag => { const e = createElement(tag); e.querySelector = () => el('spool-part'); return e; };
+    try { putBack(); } finally { Object.assign(document, { querySelector, createElement }); }
+    assert.match(el('block-detail-spools').innerHTML, /0\.80 KG/);
+  });
+
+  it('says so when the spool was counted while the offer stood', () => {
+    seedStamped({ id: 's1', name: 'Black', remainingGrams: 700 });
+    del(job([row('s1', '100', 100)]));
+    const weighed = { ...stamp, op: 'weigh', date: new Date('2026-01-12T09:00:00').getTime() };
+    seedStamped({ id: 's1', name: 'Black', remainingGrams: 820, refillHistory: [weighed] });
+    putBack();
+    assert.deepEqual(left(), [820]);
+    assert.equal(toastEl().textContent, 'Nothing put back: that spool was changed in the meantime');
+  });
+
+  it('a full browser puts nothing back, and says what to add by hand', () => {
+    seedStamped({ id: 's1', name: 'Black', remainingGrams: 700 }, { id: 's2', name: 'Red', remainingGrams: 50 });
+    del(job([row('s1', '100', 200), row('s2', '5', 10)]));
+    const { setItem } = localStorage;
+    localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+    try { putBack(); } finally { localStorage.setItem = setItem; }
+    assert.deepEqual(left(), [700, 50]);
+    assert.equal(toastEl().textContent, 'Browser storage is full, so nothing was put back. Remove photos or old archive entries, then correct the count by hand: 200 g more on Black, 10 g more on Red');
+    assert.ok(toastEl().classList.contains('error'));
+  });
+
+  it('offers nothing when no grams can go back', () => {
+    seedStamped({ id: 's1', name: 'Black', remainingGrams: 700 });
+    for (const rows of [[row(null, '100')], [row('gone', '100', 0)], [row('s1', '100', 0)], [row('s1', '0')], []]) {
+      buttons = {}; items.length = 0;
+      del(job(rows));
+    }
+    assert.equal(buttonHandlers.length, 0);
+    assert.deepEqual(left(), [700]);
+  });
+
+  it('works from the stock as it is at the click', () => {
+    seedStamped({ id: 's1', name: 'Black', remainingGrams: 700 }, { id: 's2', name: 'Red', remainingGrams: 100 });
+    del(job([row('s1', '100', 100), row('s2', '10', 10)]));
+    seedStamped({ id: 's1', name: 'Black', remainingGrams: 650 }); // used 50 g more, Red deleted
+    putBack();
+    assert.deepEqual(left(), [750]);
+    assert.equal(toastEl().textContent, '100 g back on Black');
+  });
+
+  it('Clear archive never offers it', async () => {
+    seedStamped({ id: 's1', name: 'Black', remainingGrams: 700 });
+    wire();
+    seed([job([row('s1', '100', 100)])]);
+    await fire('clear-history', 'click');
+    assert.deepEqual(history(), []);
+    assert.equal(buttonHandlers.length, 0);
+    assert.deepEqual(left(), [700]);
+  });
+
+  it('in cloud mode the group log says what went back', () => {
+    enterCloudMode();
+    const logged = [];
+    fb.collection = (_db, ...p) => p.join('/');
+    fb.doc = (_db, ...p) => p.join('/');
+    fb.addDoc = async (_c, data) => { logged.push(data.action); };
+    fb.setDoc = async () => {};
+    fb.deleteDoc = async () => {};
+    seedStamped({ id: 's1', name: 'Black', remainingGrams: 700 });
+    del(job([row('s1', '100', 100)]));
+    putBack();
+    assert.deepEqual(logged, ['put 100 g back on Black']);
+  });
+});
+
 describe('initArchive wiring', () => {
   it('reset-quote clears the sheet, add-ons and edit mode', async () => {
     wire();
@@ -552,6 +779,43 @@ describe('stampAndArchive', () => {
     assert.equal(toastEl().textContent, 'Stamp undone');
   });
 
+  it('B50: a stamp logs on each spool what it really took', async () => {
+    const refill = { date: 5, grams: 100, afterGrams: 500, op: 'refill' };
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([
+      { id: 's1', name: 'Red', remainingGrams: 500, refillHistory: [refill] },
+      { id: 's2', name: 'Blue', remainingGrams: 30 },
+      { id: 's3', name: 'Empty', remainingGrams: 0 },
+      { id: 's4', name: 'Not used', remainingGrams: 10, refillHistory: [] },
+    ]));
+    wire();
+    seedSheet({ grams: '100', spoolId: 's1' });
+    for (const [grams, spoolId] of [['20.5', 's1'], ['80', 's2'], ['5', 's3']]) filaments.push({ name: 'PLA', grams, costPerKg: '25', spoolId });
+    await fire('save-quote', 'click');
+    const [h] = history();
+    const [red, blue, empty, unused] = spools();
+    const bare = ({ date, ...line }) => line;
+    assert.deepEqual(red.refillHistory[0], refill);
+    assert.deepEqual(red.refillHistory.slice(1).map(bare), [{ op: 'print', grams: -120.5, afterGrams: 379.5, note: 'Widget', entry: h.id }]);
+    assert.deepEqual(blue.refillHistory.map(bare), [{ op: 'print', grams: -30, afterGrams: 0, note: 'Widget', entry: h.id }]);
+    assert.equal(empty.refillHistory, undefined);
+    assert.deepEqual(unused.refillHistory, []);
+  });
+
+  it('B50: undo takes only its own line off the log', async () => {
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 's1', name: 'PLA', remainingGrams: 500 }]));
+    wire();
+    seedSheet({ grams: '100', spoolId: 's1' });
+    await fire('save-quote', 'click');
+    const first = history()[0].id;
+    wire(); // a second stamp right after the first is taken for a double tap
+    seedSheet({ grams: '50', spoolId: 's1' });
+    await fire('save-quote', 'click');
+    assert.deepEqual(spools()[0].refillHistory.map(l => l.grams), [-100, -50]);
+    buttonHandlers.at(-1)({ stopPropagation() {} });
+    assert.equal(spools()[0].remainingGrams, 400);
+    assert.deepEqual(spools()[0].refillHistory.map(l => [l.op, l.grams, l.entry]), [['print', -100, first]]);
+  });
+
   it('archive-double-tap: ignores a second tap while a stamp is in flight', async () => {
     wire();
     seedSheet();
@@ -624,7 +888,26 @@ describe('printQuote', () => {
     assert.equal(opened, false);
   });
 
+  it('B43: leaves printer, grams and print time off the printed quote until the box is ticked', () => {
+    seed([entry(5, 'Q', '2026-01-10T10:00:00', 30, {
+      printerName: 'Prusa', hours: 2, grams: 12.34, filaments: [{ name: 'PLA', grams: 12.34 }],
+      breakdown: { total: 30, shipping: 0 },
+    })]);
+    const print = () => {
+      let html = '';
+      withPopup({ document: { write: s => { html += s; }, close() {} } }, () => printQuote(5));
+      return html;
+    };
+    const plain = print();
+    assert.match(plain, /<td>PLA<\/td>/);
+    assert.match(plain, /Total<\/td><td>\$30\.00/);
+    assert.doesNotMatch(plain, /Prusa|12\.3|Print time|Used/);
+    saveJobDetails(true);
+    assert.match(print(), /Prusa[\s\S]*12\.3&nbsp;g[\s\S]*Print time: 2h 0m · Total filament: 12\.3 g/);
+  });
+
   it('writes filament rows, escaped business info, shipping line, and total', () => {
+    saveJobDetails(true);
     seed([entry(123456789, 'A <b>', '2026-01-10T10:00:00', 30, {
       printerName: 'Prusa',
       filaments: [{ name: 'PLA & co', grams: 12.34 }, { grams: 1 }],

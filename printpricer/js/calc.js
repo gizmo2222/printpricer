@@ -4,10 +4,10 @@
 //   - sticky total bar visibility
 //   - earned block-detail callouts on Estimate sheet headers
 
-import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=64';
-import { getActivePrinter } from './storage.js?v=64';
-import { num, fmt, formatHours, escapeHtml, setCurrencySymbol, getCurrencySymbol } from './utils.js?v=64';
-import { activePane } from './ui.js?v=64';
+import { settings, filaments, addons, MARKETPLACE_PRESETS } from './state.js?v=81';
+import { getActivePrinter, loadJobDetails } from './storage.js?v=81';
+import { num, fmt, formatHours, escapeHtml, setCurrencySymbol, getCurrencySymbol } from './utils.js?v=81';
+import { activePane } from './ui.js?v=81';
 
 // Set the symbol before any module renders money.
 setCurrencySymbol(settings.currencySymbol);
@@ -31,9 +31,17 @@ function setValue(id, str) {
   }
 }
 
+// The flat part of the fee for an order of `price`. eBay takes less on a small
+// order. Compared in cents, as the price is shown, so $10.00 is $10.00 whatever
+// the float says.
+const flatFee = (preset, price) =>
+  preset.lowFlat !== undefined && Math.round(price * 100) <= preset.lowUpTo * 100
+    ? preset.lowFlat : preset.paymentFlat;
+
 // Resolve marketplace fees from settings into a flat shape. Returns the
-// computed fee for a given gross price.
-export function computeFees(price) {
+// computed fee for a given gross price of an order of `qty` units: the listing
+// fee is charged for every unit, the rest once per order.
+export function computeFees(price, qty = 1) {
   const presetKey = settings.marketplacePreset || 'none';
   let preset = MARKETPLACE_PRESETS[presetKey] || MARKETPLACE_PRESETS.none;
   if (presetKey === 'custom') {
@@ -45,10 +53,10 @@ export function computeFees(price) {
       paymentFlat: num(settings.marketplaceCustomPaymentFlat),
     };
   }
-  const fee = preset.listingFee
+  const fee = preset.listingFee * clampQuantity(qty)
             + price * (preset.txnPct / 100)
             + price * (preset.paymentPct / 100)
-            + preset.paymentFlat;
+            + flatFee(preset, price);
   return { fee, preset, presetKey };
 }
 
@@ -61,12 +69,32 @@ export function vatRate() {
 // Fees are charged on the gross price, P * (1 + vat), so
 // P - fixed - rate * P * (1 + vat) = cost solves directly.
 // Infinity when the percentage fees eat the whole price (no price breaks even).
-export function breakEvenPrice(cost) {
-  const { fee: fixed, preset } = computeFees(0);
+// `fixed` holds the flat fee of a small order; when the answer is too big for
+// that one, the difference to the full flat fee goes on top.
+export function breakEvenPrice(cost, qty = 1) {
+  const { fee: fixed, preset } = computeFees(0, qty);
   const rate = (preset.txnPct + preset.paymentPct) / 100;
-  const k = 1 - rate * (1 + vatRate());
+  const vatK = 1 + vatRate();
+  const k = 1 - rate * vatK;
   if (k <= 0) return Infinity;
-  return (cost + fixed) / k;
+  const price = (cost + fixed) / k;
+  return price + (flatFee(preset, price * vatK) - flatFee(preset, 0)) / k;
+}
+
+// What an order earns at `price` (what the buyer pays, incl. VAT): the VAT is
+// paid on, the marketplace takes its fees, and `cost` is every cost with the
+// failure provision and shipping. `hours` is the print time of the whole order.
+// `share` is the profit as a part of the price before VAT.
+export function priceEarns(price, { cost = 0, quantity = 1, hours = 0, vatPct = 0 } = {}) {
+  const { fee, preset, presetKey } = computeFees(price, quantity);
+  const beforeVat = price / (1 + vatPct / 100);
+  const net = beforeVat - fee;
+  const profit = net - cost;
+  return {
+    fee, preset, presetKey, net, profit,
+    share: beforeVat > 0 ? profit / beforeVat : 0,
+    perHour: hours > 0 ? profit / hours : null,
+  };
 }
 
 // User-entered magnitudes can never be negative.
@@ -161,18 +189,13 @@ export function computeCost({
   const gross = total + vatAmt;
 
   // Marketplace fees are charged on what the buyer pays and subtract from
-  // net (what you actually keep)
-  const { fee: feeAmt, preset, presetKey } = computeFees(gross);
-  const net = gross - vatAmt - feeAmt;
-
-  // Profit is what is left after every cost: the failure provision counts as
-  // a cost (expected reprints), shipping is paid out. Break-even is the price
-  // that leaves exactly zero profit after fees.
+  // net (what you actually keep). Profit is what is left after every cost: the
+  // failure provision counts as a cost (expected reprints), shipping is paid
+  // out. Break-even is the price that leaves exactly zero profit after fees.
   const cost = afterFailure + ship;
-  const profit = net - cost;
-  const orderHours = h * qty;
-  const profitPerHour = orderHours > 0 ? profit / orderHours : null;
-  const breakEven = breakEvenPrice(cost);
+  const { fee: feeAmt, preset, presetKey, net, profit, share: profitShare, perHour: profitPerHour } =
+    priceEarns(gross, { cost, quantity: qty, hours: h * qty, vatPct });
+  const breakEven = breakEvenPrice(cost, qty);
 
   return {
     hours: h, watts, kwh, hourlyRate,
@@ -182,7 +205,7 @@ export function computeCost({
     rushPct, rushAmt, roundTo, roundAmt,
     vatPct, vatAmt, gross,
     presetKey, preset, feeAmt, net,
-    cost, profit, profitPerHour, breakEven,
+    cost, profit, profitShare, profitPerHour, breakEven,
     quantity: qty, unitPrice: total / qty, unitGross: gross / qty,
   };
 }
@@ -209,6 +232,32 @@ export function sheetInputs() {
     bom: addons.bom,
     quantity: addons.quantity,
     rush: !!addons.rush,
+  };
+}
+
+// "32.7% of the price". With VAT on, the share is of the price before VAT.
+const shareText = (share, vatPct) =>
+  `${(Math.round(share * 1000) / 10).toFixed(1)}% of the price${vatPct > 0 ? ' before VAT' : ''}`;
+
+// A loss as it is shown: less than half a cent below zero reads $0.00.
+const isLoss = amount => Math.round(amount * 100) < 0;
+
+/**
+ * What the order earns at the typed target price: { text, tone }, or null
+ * without a target or a price. The target is what the buyer pays for the whole
+ * order, VAT included; `c` is what computeCost returned. The sheet and the
+ * printed estimate both show this line. tone: 'over' earns, 'under' loses.
+ */
+export function targetLine(target, c) {
+  if (!(target > 0 && c.total > 0)) return null;
+  const at = priceEarns(target, { cost: c.cost, quantity: c.quantity, hours: c.hours * c.quantity, vatPct: c.vatPct });
+  return {
+    text: `At ${fmt(target)}${c.quantity > 1 ? ` for the order of ${c.quantity}` : ''}: ` + [
+      `profit ${fmt(at.profit)} (${shareText(at.share, c.vatPct)})`,
+      at.perHour === null ? '' : `${fmt(at.perHour)} per print hour`,
+      at.fee > 0 ? `fees ${fmt(at.fee)}` : '',
+    ].filter(Boolean).join(', '),
+    tone: Math.round(at.profit * 100) > 0 ? 'over' : isLoss(at.profit) ? 'under' : '',
   };
 }
 
@@ -244,7 +293,10 @@ export function recalc() {
   setValue('bd-net',       fmt(net));
   setValue('sticky-total-value', fmt(gross));
   setValue('bd-profit-hour', c.profitPerHour === null ? '—' : fmt(c.profitPerHour) + '/h');
-  setValue('bd-breakeven',   Number.isFinite(c.breakEven) ? fmt(c.breakEven) : '—');
+  // With VAT on it includes VAT, like the target price it is compared with.
+  setValue('bd-breakeven',   Number.isFinite(c.breakEven) ? fmt(c.breakEven * (1 + vatPct / 100)) : '—');
+  const evenLabel = document.getElementById('bd-breakeven-label');
+  if (evenLabel) evenLabel.textContent = `Break-even price${vatPct > 0 ? ' (incl. VAT)' : ''}`;
   // B7: per-unit price, only when pricing more than one unit
   setValue('bd-unit', fmt(c.unitGross));
   const unitLabel = document.getElementById('bd-unit-label');
@@ -252,7 +304,7 @@ export function recalc() {
   document.getElementById('bd-unit-row')?.toggleAttribute('hidden', !(c.quantity > 1));
 
   document.getElementById('bd-failure-label').textContent = `Failure markup (${failurePct}%)`;
-  document.getElementById('bd-margin-label').textContent  = `Profit margin (${marginPct}%)`;
+  document.getElementById('bd-margin-label').textContent  = `Markup on cost (${marginPct}%)`;
   const rushLabel = document.getElementById('bd-rush-label');
   if (rushLabel) rushLabel.textContent = `Rush surcharge (${rushPct}%)`;
   document.getElementById('bd-rush-row')?.toggleAttribute('hidden', !(rushAmt > 0));
@@ -275,7 +327,13 @@ export function recalc() {
   const netPanel = document.getElementById('net-after-fees');
   if (netPanel) netPanel.style.display = (presetKey !== 'none' && total > 0 && feeAmt > 0) ? '' : 'none';
 
-  // Profit per print hour and break-even price, once there is a price
+  // Profit, profit per print hour and break-even price, once there is a price
+  setValue('bd-profit-amt', fmt(c.profit));
+  const profitLabel = document.getElementById('bd-profit-label');
+  if (profitLabel) profitLabel.textContent = `Profit (${shareText(c.profitShare, vatPct)})`;
+  for (const id of ['bd-profit-amt', 'bd-profit-hour']) {
+    document.getElementById(id)?.classList.toggle('loss', isLoss(c.profit));
+  }
   document.getElementById('bd-profit')?.toggleAttribute('hidden', !(total > 0));
   document.getElementById('bd-profit-hour-row')?.toggleAttribute('hidden', c.profitPerHour === null);
 
@@ -283,23 +341,15 @@ export function recalc() {
   const printLink = document.getElementById('print-link-row');
   if (printLink) printLink.style.display = total > 0 ? 'flex' : 'none';
 
-  // Target sell price comparison — diff vs the calculated estimate
-  const target = num(addons.sellPrice);
+  // Target sell price: what the order earns at the price typed on the sheet
+  const target = targetLine(num(addons.sellPrice), c);
   const cmp = document.getElementById('target-compare');
   const cmpVal = document.getElementById('target-delta');
   if (cmp && cmpVal) {
-    if (target > 0 && total > 0) {
-      // The target is what the buyer pays, so compare it with the price incl. VAT.
-      const delta = target - gross;
-      const sign  = delta >= 0 ? '+' : '−';
-      cmpVal.textContent = `Target ${fmt(target)} · ${sign}${fmt(Math.abs(delta))}`;
-      cmp.classList.toggle('over',  delta >= 0);
-      cmp.classList.toggle('under', delta < 0);
-      cmp.style.display = '';
-    } else {
-      cmp.style.display = 'none';
-      cmp.classList.remove('over', 'under');
-    }
+    if (target) cmpVal.textContent = target.text;
+    cmp.classList.toggle('over', target?.tone === 'over');
+    cmp.classList.toggle('under', target?.tone === 'under');
+    cmp.style.display = target ? '' : 'none';
   }
 
   updateBlockCallouts({ printer, hours, totalGrams: c.filGrams / c.quantity, total, bomCost: bomCost / c.quantity });
@@ -424,6 +474,8 @@ export function loadSettingsToForm() {
   document.getElementById('s-biz-notes').value     = settings.businessNotes || '';
   document.getElementById('s-quote-valid').value   = settings.quoteValidDays ?? '';
   document.getElementById('s-pay-terms').value     = settings.paymentTerms || '';
+  const jobDetails = document.getElementById('s-job-details');
+  if (jobDetails) jobDetails.checked = loadJobDetails();
   const ohEl = document.getElementById('s-overhead');
   if (ohEl) ohEl.value = settings.monthlyOverhead || '';
   const ohHrsEl = document.getElementById('s-overhead-hours');

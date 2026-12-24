@@ -21,7 +21,7 @@ printpricer/
     ├── firebase.js    — auth, group ops, Firestore listeners
     ├── auth-ui.js     — sign-in modal, account pill
     ├── parser.js      — gcode + .3mf + geometry estimator
-    ├── spools.js      — Spools layer + refill history
+    ├── spools.js      — Spools layer, weighing, history of changes
     ├── printers.js    — Printers layer + active picker
     ├── filaments.js   — filament rows + undo
     ├── calc.js        — recalc + cost breakdown
@@ -42,27 +42,29 @@ Takes the inputs that determine the real cost of a 3D print and gives you a quot
 - **Electricity** — printer wattage × time × your $/kWh rate.
 - **Machine time** — the printer's hourly rate × print time.
 - **Labour** — minutes of hands-on work × your labour rate.
-- **Packaging and bill of materials** — packaging cost plus Σ (qty × unit cost) for hardware, inserts and the like.
+- **Packaging and bill of materials** — packaging cost plus Σ (qty × unit cost) for hardware, inserts and the like. A license fee for the design goes here too; for a monthly license, type the monthly fee divided by the pieces you expect to sell in a month.
 - **Failure markup** — % of the subtotal added to cover failed prints.
-- **Profit margin** — % added on top of subtotal plus failure.
-- **Shipping** — added to the price after margin.
-- **Marketplace fees** — listing fee + transaction % + payment % + flat payment fee, taken off the price to show what you net.
-- **Quantity** — units in the order. Filament, electricity, machine time, packaging and hardware count per unit; labour and shipping are setup costs counted once. The breakdown shows the per-unit price, and saved quotes carry a 1 / 5 / 10 / 25 price-break table.
+- **Markup on cost** — % added on top of subtotal plus failure. It is not the share of the price: 30% on cost is 23% of the price, before fees. The sheet shows the profit in money and as a share of the price, and what a typed target price would earn.
+- **Shipping** — added to the price after the markup.
+- **Marketplace fees** — listing fee for every unit + transaction % + payment % + flat payment fee, taken off the price to show what you net. The presets are US rates, checked in December 2026 (eBay without a store: 13.6% + $0.40, or $0.30 on an order of $10 or less). For another country, type its rates under Custom.
+- **Quantity** — units in the order. Filament, electricity, machine time, packaging and hardware count per unit; labour and shipping are setup costs counted once. The breakdown shows the per-unit price, and saved quotes carry a 1 / 5 / 10 / 25 price-break table. The printed estimate, spec sheet, quote, product card, product catalog, archive list and product CSV name the quantity. Where they show print time and filament, it is for the whole order.
 
 The full formula is on the **05 Defaults** tab and in the help (?) panel.
 
-Everything updates live as you type.
+Everything updates live as you type. Decimals take a point (1.5). If you type a comma and your browser does not accept it, a note at the field says so; the number itself is never changed for you.
 
 ---
 
 ## Auto-fill from a project file
 
-Drop a `.gcode`, `.gco`, `.3mf`, or `.stl` file onto the upload zone and it pulls out the print time and per-filament weights so you don't have to type them.
+Drop a `.gcode`, `.gco`, `.bgcode`, `.3mf`, or `.stl` file onto the upload zone, or click the zone to choose one, and it pulls out the print time and per-filament weights so you don't have to type them. From the keyboard, Tab to the zone and press Enter or Space.
 
 | Slicer | Format | Notes |
 |---|---|---|
 | PrusaSlicer / OrcaSlicer / SuperSlicer | `.gcode` | Reads `; estimated printing time` and `; filament used [g]` |
-| Bambu Studio / OrcaSlicer | `.3mf` (sliced) | Reads `slice_info.config` and `plate_*.json` for prediction time and per-filament `used_g` |
+| PrusaSlicer | `.bgcode`, `.bgc` (binary) | Reads the same time, grams and materials from the file's printer block, which PrusaSlicer 2.9 writes uncompressed. Compressed blocks are skipped. A file that gives no figures is refused with the way round: **File > Convert > Convert binary G-code to ASCII** in PrusaSlicer |
+| Bambu Studio / QIDI Studio | `.gcode` (raw) | Reads `; total estimated time:` and `; total filament weight [g] :`, with the material from `; filament_type`. A Bambu Studio file for one of its own printers often holds no weight; the toast then asks for the grams and the last file's filament rows are cleared |
+| Bambu Studio / OrcaSlicer | `.3mf` (sliced) | Reads `slice_info.config` and `plate_*.json` for prediction time and per-filament `used_g`. Several sliced plates (saved with *Export all plate sliced file*) are added up; a tick per plate leaves one out, and the quantity then counts sets |
 | Bambu Studio / PrusaSlicer | `.gcode.3mf` | Reads the embedded gcode |
 | Cura | `.gcode` | Reads `;TIME:` and `;Filament used: 1.23m` (per extruder), converted to grams. Uses `material_diameter` and the material type if the file states them, else 1.75 mm and the **Density** from Defaults (a known material uses its own density: PLA 1.24, PETG 1.27, ABS 1.04, ASA 1.07, TPU 1.21, PC 1.20, nylon 1.14) |
 | **Any slicer** | `.3mf` (model-only) | Falls back to **geometry-based estimation** — see below |
@@ -116,8 +118,8 @@ electricity = (watts ÷ 1000) × hours × $/kWh
 time cost   = hours × $/hr
 subtotal    = filament + electricity + time cost
 failure     = subtotal × failure %
-margin      = (subtotal + failure) × margin %
-total       = subtotal + failure + margin
+markup      = (subtotal + failure) × markup %
+total       = subtotal + failure + markup
 ```
 
 ---
@@ -130,11 +132,13 @@ The **Spools** layer is a filament library you maintain — each spool tracks:
 - Material (PLA / PLA+ / PLA-CF / Silk / Wood / PETG / PETG-CF / ABS / ASA / TPU / PC / Nylon / Other)
 - Color (color picker → swatch)
 - Cost per kg
-- Spool weight (defaults to 1000 g)
+- Filament when full (defaults to 1000 g, without the empty spool)
 - Remaining grams (with low-stock flag below 50 g)
 - Optional notes, vendor, storage location, purchase date and last-dried date
 
-It links into the **Estimate** sheet: type a spool name in the type/color field (or click **Pick from spools**) and the cost auto-fills. When you **Stamp & Archive** the estimate, grams used are deducted from each linked spool's remaining stock; spools that drop below 50 g get a low-stock toast.
+To correct the count, put the spool on a scale and fill in **On the scale** and **Empty spool**. Remaining is worked out from them, and the empty weight is remembered for the next time. A reading below the empty weight is refused; more than a full spool holds brings a warning. **History** in the spool's edit form lists the last 200 changes of its count: refills, weighings, typed corrections, stamped prints and grams put back.
+
+It links into the **Estimate** sheet: type a spool name in the type/color field (or click **Pick from spools**) and the cost auto-fills. When you **Stamp & Archive** the estimate, grams used are deducted from each linked spool's remaining stock; spools that drop below 50 g get a low-stock toast. When you delete the archived estimate, the app says what it took and offers **Put it back**; it never does so on its own, because a printed job really used the filament.
 
 A **Refill** button on the edit form resets a spool's remaining to its full weight when you load a fresh roll.
 
@@ -166,10 +170,20 @@ The app has five numbered layers (tabs):
 - **01 — Estimate** — drop file, edit values, see live breakdown, stamp & archive the quote
 - **02 — Spools** — filament inventory: track what you have, what's low, what each cost
 - **03 — Printers** — workshop fleet: per-machine wattage, hourly rate, throughput, multi-color overhead
-- **04 — Defaults** — workspace-wide values: filament cost, electricity rate, failure %, margin %, geometry density / fill fraction
-- **05 — Archive** — saved estimates; click Load to bring one back into the calculator
+- **04 — Defaults** — workspace-wide values: filament cost, electricity rate, failure %, markup %, geometry density / fill fraction
+- **05 — Archive** — saved estimates; click Load to bring one back into the calculator. The totals count every estimate until you mark one accepted, printed or paid; from then on they count only those and list the rest as not won yet. In the CSV, hours, grams, filaments and parts are for one unit, the quantity has its own column, and the amounts of money are for the whole order
 
 ---
+
+## What customers see
+
+The printed quote, the quote link and the printed product catalog leave out the printer, the grams and the print time.
+The description shows as typed, so a slicer's file name in it can still tell the printer and the print time.
+To show them, tick **Show printer, grams and print time to customers** in Defaults, under Business Info, and save the
+defaults. The choice stays on this device: it is not shared with a group and not in the backup. Links already sent stay as
+they are.
+
+Notes never go on these three. They print on the estimate and the spec sheet, which also show your cost and markup.
 
 ## Backup and restore
 
@@ -180,11 +194,19 @@ normal sync, so it changes the data for every member (archive edits by non-owner
 
 ## Spool CSV import
 
-Spools has an **Import CSV** button. The first row is a header (case-insensitive): `name` (also spool, filament)
-is required; `material` (type), `color` (colour, hex), `cost/kg` (price, cost per kg), `remaining` (grams,
-weight, remaining_weight) and `spool weight` (initial_weight, net weight) are optional. SpoolManager column names
-like `filament.name` and `filament.color_hex` are understood. The import asks first, appends to your spools
-(unknown materials become Other) and has an Undo toast. Limits: 1 MB, 1000 rows.
+Spools has an **Import CSV** button. The first row is a header; upper or lower case does not matter and a unit such as
+`[g]` is ignored. `name` (also spool, filament) is required. Optional: `material` (type), `color` (colour, hex),
+`cost/kg` (price, cost per kg), `remaining` (grams, weight), `used weight` (read when nothing says what is left),
+`spool weight` (net weight, initial weight: the filament on a full spool), `vendor` (brand) and `location`. The import
+asks first, appends to your spools (unknown materials become Other) and has an Undo toast. Limits: 1 MB, 1000 rows.
+
+The spool exports of two other tools can be imported as they are:
+
+- **Spoolman**: open `/api/v1/export/spools?fmt=csv` on the address of your Spoolman and save the file.
+- **SpoolManager**, the OctoPrint plugin: use its CSV export.
+
+Their price is for a full spool, so it is turned into a price per kg. What is left is the full weight less the used
+weight; the weight of the empty spool is not read.
 
 ## Cloud sync & groups
 

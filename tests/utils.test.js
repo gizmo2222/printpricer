@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   num, fmt, escapeHtml, formatHours, parseTimeStr, rafDebounce,
   generateJoinCode, toCsv, resizeImageToDataUrl, printShell, printBizHeader,
+  logSpoolChange, SPOOL_LOG_MAX,
 } from '../printpricer/js/utils.js';
 
 describe('num', () => {
@@ -371,6 +372,37 @@ describe('security helpers (phase 4)', () => {
     const out = _toCsv([{ a: '=HYPERLINK("x")', b: '+1+2', c: '@SUM(A1)', d: -5, e: '-3.5', f: 'ok' }]);
     const row = out.split('\n')[1];
     assert.equal(row, `"'=HYPERLINK(""x"")",'+1+2,'@SUM(A1),-5,-3.5,ok`);
+  });
+});
+
+describe('logSpoolChange (B50)', () => {
+  it('adds a dated line at the end and leaves the old list alone', () => {
+    const old = [{ date: 5, grams: 100, afterGrams: 500, op: 'refill' }];
+    const spool = { refillHistory: old };
+    const before = Date.now();
+    logSpoolChange(spool, { op: 'edit', grams: -20, afterGrams: 480 });
+    assert.equal(old.length, 1);
+    assert.equal(spool.refillHistory.length, 2);
+    const { date, ...line } = spool.refillHistory[1];
+    assert.ok(date >= before && date <= Date.now());
+    assert.deepEqual(line, { op: 'edit', grams: -20, afterGrams: 480 });
+  });
+
+  it('starts a log on a spool that has none, or something else in its place', () => {
+    for (const was of [undefined, null, 'x', { 0: 'x' }]) {
+      const spool = { refillHistory: was };
+      logSpoolChange(spool, { op: 'edit', grams: 1, afterGrams: 1 });
+      assert.equal(spool.refillHistory.length, 1);
+    }
+  });
+
+  it('keeps the last 200 lines', () => {
+    const spool = {};
+    for (let i = 1; i <= 203; i++) logSpoolChange(spool, { op: 'edit', grams: i, afterGrams: i });
+    assert.equal(SPOOL_LOG_MAX, 200);
+    assert.equal(spool.refillHistory.length, 200);
+    assert.equal(spool.refillHistory[0].grams, 4);
+    assert.equal(spool.refillHistory.at(-1).grams, 203);
   });
 });
 

@@ -2,24 +2,47 @@
 // Supports linking to a saved Spool (auto-fills $/kg, shows color swatch),
 // undoable row delete, and is the input source for cost calculation.
 
-import { settings, filaments, addons, LOW_STOCK_THRESHOLD } from './state.js?v=64';
-import { loadSpools } from './storage.js?v=64';
-import { escapeHtml, num, safeColor, fmt } from './utils.js?v=64';
-import { recalc, clampQuantity } from './calc.js?v=64';
-import { toastWithUndo, openPicker } from './ui.js?v=64';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD } from './state.js?v=81';
+import { loadSpools } from './storage.js?v=81';
+import { escapeHtml, num, safeColor, fmt } from './utils.js?v=81';
+import { recalc, clampQuantity } from './calc.js?v=81';
+import { toastWithUndo, openPicker } from './ui.js?v=81';
+
+const defaultCost = () => settings.filamentCost || '';
+const costHint = () => settings.filamentCost || 'e.g. 25';
+let givenDefault = ''; // the default cost the rows know
 
 export function newFilament() {
   return {
     name: '',
     grams: '',
-    costPerKg: settings.filamentCost || '',
+    costPerKg: defaultCost(),
     spoolId: null,
   };
 }
 
 export function resetFilaments() {
+  givenDefault = defaultCost();
   filaments.length = 0;
   filaments.push(newFilament());
+}
+
+/**
+ * After the settings changed: a new default cost goes to the rows without a cost, and to a row
+ * nobody typed in, which still has the old default. In place, so a field in use keeps the focus.
+ */
+export function applyDefaultCost() {
+  const old = givenDefault;
+  givenDefault = defaultCost();
+  if (String(givenDefault) === String(old)) return;
+  filaments.forEach(f => {
+    const untouched = !f.name && !f.grams && String(f.costPerKg) === String(old);
+    if (untouched || (f.costPerKg ?? '') === '') f.costPerKg = givenDefault;
+  });
+  document.getElementById('filaments')?.querySelectorAll('[data-k="costPerKg"]').forEach(input => {
+    input.value = filaments[+input.dataset.i].costPerKg;
+    input.placeholder = costHint();
+  });
 }
 
 export function setFilaments(arr) {
@@ -27,11 +50,11 @@ export function setFilaments(arr) {
   arr.forEach(f => filaments.push({ ...f }));
 }
 
-function findSpoolByName(name) {
+function findSpoolByName(name, spools) {
   if (!name) return null;
   const target = name.trim().toLowerCase();
   if (!target) return null;
-  return loadSpools().find(s => s.name.toLowerCase() === target) || null;
+  return spools.find(s => s.name.toLowerCase() === target) || null;
 }
 
 // Rows linked to the same spool count together against its remaining grams.
@@ -68,6 +91,43 @@ function updateShortages(container) {
   });
 }
 
+// What a row shows of the spool it is linked to: the colour chip and the tags under the name.
+function spoolMarks(spool, i, note = '') {
+  if (!spool) return { chip: '', tags: '' };
+  const color = safeColor(spool.color);
+  return {
+    chip: color ? `<span class="filament-swatch" style="background:${color}"></span>` : '',
+    tags: `<span class="spool-link-tag">linked: ${escapeHtml(spool.name)}</span>`
+      + `<span class="spool-short-tag" data-short-i="${i}">${escapeHtml(note)}</span>`,
+  };
+}
+
+function removeLabel(f, i) { return `Remove filament ${i + 1}${f.name ? ` (${f.name})` : ''}`; }
+
+// A name was typed or picked from the list: link the row to the spool of that name, or unlink it.
+// The row is brought up to date where it stands. A rebuild would take the focus from the next
+// field and swallow a click that is on its way to another button.
+function applyName(input, container) {
+  const i = +input.dataset.i;
+  const f = filaments[i];
+  if (!f) return;
+  const spools = loadSpools();
+  const match = findSpoolByName(input.value, spools);
+  f.name = input.value;
+  f.spoolId = match ? match.id : null;
+  if (match) f.costPerKg = String(match.costPerKg);
+  const row = input.closest ? input.closest('.filament-row') : null;
+  if (row) {
+    const marks = spoolMarks(match, i);
+    row.querySelector('.filament-chip').innerHTML = marks.chip;
+    row.querySelector('.filament-tags').innerHTML = marks.tags;
+    if (match) row.querySelector('[data-k="costPerKg"]').value = f.costPerKg;
+    row.querySelector('[data-remove]').setAttribute('aria-label', removeLabel(f, i));
+    row.classList.remove('is-short'); // updateShortages puts it back when it holds
+  }
+  updateShortages(container);
+}
+
 export function updateSpoolDatalist() {
   const dl = document.getElementById('spool-list');
   if (!dl) return;
@@ -86,17 +146,8 @@ export function renderFilaments() {
   const shortById = new Map(spoolShortfalls(spools).map(x => [x.spool.id, x]));
   filaments.forEach((f, i) => {
     const linkedSpool = f.spoolId ? spools.find(s => s.id === f.spoolId) : null;
-    const swatchColor = linkedSpool ? safeColor(linkedSpool.color) : '';
-    const swatch = swatchColor
-      ? `<span class="filament-swatch" style="background:${swatchColor}"></span>`
-      : '';
-    const linkTag = linkedSpool
-      ? `<span class="spool-link-tag">linked: ${escapeHtml(linkedSpool.name)}</span>`
-      : '';
     const hit = linkedSpool ? shortById.get(linkedSpool.id) : null;
-    const shortTag = linkedSpool
-      ? `<span class="spool-short-tag" data-short-i="${i}">${hit ? escapeHtml(shortText(hit.have)) : ''}</span>`
-      : '';
+    const marks = spoolMarks(linkedSpool, i, hit ? shortText(hit.have) : '');
     const row = document.createElement('div');
     row.className = 'filament-row';
     if (hit) row.classList.add('is-short');
@@ -104,12 +155,11 @@ export function renderFilaments() {
       <div class="field field-with-pick">
         ${i === 0 ? '<label>Type / color</label>' : ''}
         <div class="filament-name-line">
-          ${swatch}
+          <span class="filament-chip">${marks.chip}</span>
           <input type="text" list="spool-list" aria-label="Filament ${i + 1} type or color" placeholder="PLA black" value="${escapeHtml(f.name)}" data-i="${i}" data-k="name">
           <button type="button" class="pick-spool-btn" data-pick="${i}" data-hint="Pick a saved spool to auto-fill cost, link inventory, and show the swatch.">▾ PICK</button>
         </div>
-        ${linkTag}
-        ${shortTag}
+        <div class="filament-tags">${marks.tags}</div>
       </div>
       <div class="field">
         ${i === 0 ? '<label>Grams</label>' : ''}
@@ -117,9 +167,9 @@ export function renderFilaments() {
       </div>
       <div class="field">
         ${i === 0 ? '<label>$/kg</label>' : ''}
-        <input type="number" min="0" step="0.01" aria-label="Filament ${i + 1} dollars per kg" placeholder="${settings.filamentCost ? escapeHtml(settings.filamentCost) : 'e.g. 25'}" value="${escapeHtml(f.costPerKg)}" data-i="${i}" data-k="costPerKg">
+        <input type="number" min="0" step="0.01" aria-label="Filament ${i + 1} dollars per kg" placeholder="${escapeHtml(costHint())}" value="${escapeHtml(f.costPerKg)}" data-i="${i}" data-k="costPerKg">
       </div>
-      <button class="icon-btn" data-remove="${i}" title="Remove" aria-label="Remove filament ${i + 1}${f.name ? ' (' + escapeHtml(f.name) + ')' : ''}" ${filaments.length === 1 ? 'style="visibility:hidden"' : ''}><span aria-hidden="true">×</span></button>
+      <button class="icon-btn" data-remove="${i}" title="Remove" aria-label="${escapeHtml(removeLabel(f, i))}" ${filaments.length === 1 ? 'style="visibility:hidden"' : ''}><span aria-hidden="true">×</span></button>
     `;
     container.appendChild(row);
   });
@@ -127,46 +177,25 @@ export function renderFilaments() {
     inp.addEventListener('input', e => {
       const i = +e.target.dataset.i;
       const k = e.target.dataset.k;
-      filaments[i][k] = e.target.value;
-      if (k === 'name') {
-        // Update the model in place; never rebuild the rows mid-keystroke.
-        const match = findSpoolByName(e.target.value);
-        if (match) {
-          filaments[i].spoolId = match.id;
-          filaments[i].costPerKg = String(match.costPerKg);
-          const row = e.target.closest ? e.target.closest('.filament-row') : null;
-          const cost = row && row.querySelector ? row.querySelector('[data-k="costPerKg"]') : null;
-          if (cost) cost.value = filaments[i].costPerKg;
-        } else {
-          filaments[i].spoolId = null;
-        }
-      }
+      if (k === 'name') applyName(e.target, container);
+      else filaments[i][k] = e.target.value;
       if (k === 'grams') updateShortages(container);
       recalc();
     });
     if (inp.dataset && inp.dataset.k === 'name') {
-      // Datalist picks and blur fire change: re-render once the name is final.
+      // Some browsers fire only change when a name is picked from the list.
       inp.addEventListener('change', e => {
-        const i = +e.target.dataset.i;
-        const match = findSpoolByName(e.target.value);
-        if (match && filaments[i]) {
-          filaments[i].name = e.target.value;
-          filaments[i].spoolId = match.id;
-          filaments[i].costPerKg = String(match.costPerKg);
-        }
-        renderFilaments();
+        applyName(e.target, container);
         recalc();
       });
     }
   });
   container.querySelectorAll('[data-pick]').forEach(btn => {
-    btn.addEventListener('click', e => openSpoolPicker(+e.target.dataset.pick));
+    btn.addEventListener('click', () => openSpoolPicker(+btn.dataset.pick));
   });
   container.querySelectorAll('[data-remove]').forEach(btn => {
-    btn.addEventListener('click', e => {
-      const i = +e.target.dataset.remove;
-      removeFilamentWithUndo(i);
-    });
+    // The button, not e.target: a mouse click lands on the × inside it.
+    btn.addEventListener('click', () => removeFilamentWithUndo(+btn.dataset.remove));
   });
 }
 

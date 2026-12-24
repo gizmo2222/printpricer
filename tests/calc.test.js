@@ -1,9 +1,10 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { el } from './helpers/env.js';
 import { resetApp, setPrinters } from './helpers/reset.js';
-import { settings, filaments, addons } from '../printpricer/js/state.js';
-import { recalc, computeCost, computeFees, breakEvenPrice, displayedTotal, quantityBreaks, clampQuantity } from '../printpricer/js/calc.js';
+import { settings, filaments, addons, MARKETPLACE_PRESETS } from '../printpricer/js/state.js';
+import { recalc, computeCost, computeFees, priceEarns, breakEvenPrice, displayedTotal, quantityBreaks, clampQuantity } from '../printpricer/js/calc.js';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 const text = (id) => el(id).textContent;
@@ -112,7 +113,7 @@ describe('recalc: each price input', () => {
     close(r.marginAmt, 5.5);
     close(r.total, 16.5);
     assert.equal(el('bd-failure-label').textContent, 'Failure markup (10%)');
-    assert.equal(el('bd-margin-label').textContent, 'Profit margin (50%)');
+    assert.equal(el('bd-margin-label').textContent, 'Markup on cost (50%)');
   });
 
   it('shipping is passed through after markup', () => {
@@ -136,7 +137,7 @@ describe('recalc: marketplace fees', () => {
     assert.equal(el('net-after-fees').style.display, 'none');
   });
 
-  for (const [key, fee] of [['etsy', 0.20 + 6.5 + 3 + 0.25], ['etsyOffsite', 0.20 + 21.5 + 3 + 0.25], ['ebay', 13.25 + 0.30], ['amazon', 15], ['shopify', 2.9 + 0.30]]) {
+  for (const [key, fee] of [['etsy', 0.20 + 6.5 + 3 + 0.25], ['etsyOffsite', 0.20 + 21.5 + 3 + 0.25], ['ebay', 13.6 + 0.40], ['amazon', 15], ['shopify', 2.9 + 0.30]]) {
     it(`${key}: listing + transaction % + payment % + flat`, () => {
       settings.marketplacePreset = key;
       const r = recalc();
@@ -180,35 +181,99 @@ describe('recalc: marketplace fees', () => {
   });
 });
 
-describe('recalc: target sell price', () => {
-  beforeEach(() => filaments.push({ grams: '1000', costPerKg: '10' })); // $10
+describe('recalc: what the target price earns (B39)', () => {
+  const at = price => { addons.sellPrice = price; recalc(); return text('target-delta'); };
+  const has = cls => el('target-compare').classList.contains(cls);
+  const ten = () => filaments.push({ grams: '1000', costPerKg: '10' }); // $10, no markup, fees or print time
+  // $2.4846 of filament and $4 shipping, one print hour, sold on Etsy: the sheet asks $7.23
+  const etsyJob = () => {
+    filaments.push({ grams: '124.23', costPerKg: '20' });
+    addons.shippingCost = '4';
+    settings.marginPct = '30';
+    settings.marketplacePreset = 'etsy';
+    setTime('1', '0');
+  };
 
-  it('shows how far the target is over the estimate', () => {
-    addons.sellPrice = '12.5';
-    recalc();
-    assert.equal(el('target-delta').textContent, 'Target $12.50 · +$2.50');
-    assert.ok(el('target-compare').classList.contains('over'));
-    assert.ok(!el('target-compare').classList.contains('under'));
+  it('shows the profit and its share of the price', () => {
+    ten();
+    assert.equal(at('12.5'), 'At $12.50: profit $2.50 (20.0% of the price)');
+    assert.ok(has('over'));
+    assert.ok(!has('under'));
     assert.equal(el('target-compare').style.display, '');
   });
 
-  it('shows how far the target is under the estimate', () => {
-    addons.sellPrice = '8';
-    recalc();
-    assert.equal(el('target-delta').textContent, 'Target $8.00 · −$2.00');
-    assert.ok(el('target-compare').classList.contains('under'));
+  it('a loss gets a minus and the error colour', () => {
+    ten();
+    assert.equal(at('8'), 'At $8.00: profit -$2.00 (-25.0% of the price)');
+    assert.ok(has('under'));
+    assert.ok(!has('over'));
   });
 
-  it('counts an exact match as over (+$0.00)', () => {
-    addons.sellPrice = '10';
-    recalc();
-    assert.equal(el('target-delta').textContent, 'Target $10.00 · +$0.00');
-    assert.ok(el('target-compare').classList.contains('over'));
+  it('a price that just covers the cost is neither good nor bad news', () => {
+    ten();
+    at('8');
+    assert.equal(at('10'), 'At $10.00: profit $0.00 (0.0% of the price)');
+    assert.ok(!has('over'));
+    assert.ok(!has('under'));
   });
 
-  it('hides the comparison without a target', () => {
+  it('a loss of less than half a cent has no stray minus', () => {
+    filaments.push({ grams: '1000.4', costPerKg: '10' });
+    assert.equal(at('10'), 'At $10.00: profit $0.00 (0.0% of the price)');
+    assert.ok(!has('under'));
+  });
+
+  it('takes the marketplace fees off: more than the sheet asks can still lose money', () => {
+    etsyJob();
+    assert.equal(at('7.50'), 'At $7.50: profit -$0.15 (-2.0% of the price), -$0.15 per print hour, fees $1.16');
+    assert.equal(text('bd-total'), '$7.23');
+    assert.ok(has('under'));
+    assert.equal(at('12'), 'At $12.00: profit $3.93 (32.7% of the price), $3.93 per print hour, fees $1.59');
+    assert.ok(has('over'));
+  });
+
+  it('names the order above one piece, and counts its whole print time', () => {
+    filaments.push({ grams: '100', costPerKg: '20' }); // $2 a piece
+    addons.quantity = '5';
+    setTime('0', '30');
+    assert.equal(at('12'), 'At $12.00 for the order of 5: profit $2.00 (16.7% of the price), $0.80 per print hour');
+  });
+
+  it('takes the VAT off first, and says which price the share is of', () => {
+    ten();
+    settings.vatPct = '20';
+    assert.equal(at('18'), 'At $18.00: profit $5.00 (33.3% of the price before VAT)');
+  });
+
+  it('hides the line without a target', () => {
+    ten();
     recalc();
     assert.equal(el('target-compare').style.display, 'none');
+  });
+});
+
+describe('priceEarns (B39)', () => {
+  it('leaves nothing at the break-even price, with VAT, fees and several pieces', () => {
+    Object.assign(settings, { marketplacePreset: 'ebay', vatPct: '20', failurePct: '10', marginPct: '30' });
+    const c = computeCost({ hours: 2, filaments: [{ grams: 100, costPerKg: 20 }], shippingCost: 5, quantity: 3 });
+    const inputs = { cost: c.cost, quantity: 3, hours: 6, vatPct: 20 };
+    close(priceEarns(c.breakEven * 1.2, inputs).profit, 0);
+    close(priceEarns(c.gross, inputs).profit, c.net - c.cost);
+    close(c.net, c.gross - c.vatAmt - c.feeAmt);
+    close(c.profitShare, c.profit / c.total);
+    close(c.profitPerHour, c.profit / 6);
+  });
+
+  it('charges the listing fee for every piece', () => {
+    settings.marketplacePreset = 'etsy';
+    close(priceEarns(26, { quantity: 10 }).fee, 2 + 26 * 0.095 + 0.25);
+  });
+
+  it('has no profit per hour without print time, and no share of a zero price', () => {
+    const e = priceEarns(0, { cost: 5 });
+    assert.equal(e.perHour, null);
+    assert.equal(e.share, 0);
+    assert.equal(e.profit, -5);
   });
 });
 
@@ -385,6 +450,76 @@ describe('computeFees', () => {
     assert.equal(computeFees(100).fee, 0);
   });
 });
+describe('marketplace fees per unit and per order size (B37)', () => {
+  // Ten keychains that cost $2.00 each, sold at $2.60
+  const keychains = { filaments: [{ grams: '20', costPerKg: '100' }], quantity: 10 };
+
+  it('Etsy charges the listing fee for every unit sold', () => {
+    Object.assign(settings, { marketplacePreset: 'etsy', marginPct: '30' });
+    const c = computeCost(keychains);
+    close(c.total, 26);
+    close(c.feeAmt, 10 * 0.20 + 26 * 0.095 + 0.25);
+    assert.equal(c.profit.toFixed(2), '1.28');
+    // one unit pays one listing fee, as before
+    close(computeCost({ ...keychains, quantity: 1 }).feeAmt, 0.20 + 2.6 * 0.095 + 0.25);
+  });
+
+  it('the custom listing fee is per item, as its label says', () => {
+    Object.assign(settings, { marketplacePreset: 'custom', marketplaceCustomListing: '0.5', marketplaceCustomPaymentFlat: '1' });
+    close(computeFees(100, 4).fee, 4 * 0.5 + 1);
+    close(computeFees(100).fee, 0.5 + 1);
+  });
+
+  it('eBay takes $0.30 up to $10.00 and $0.40 above it', () => {
+    settings.marketplacePreset = 'ebay';
+    close(computeFees(25).fee, 25 * 0.136 + 0.40);
+    close(computeFees(10).fee, 10 * 0.136 + 0.30);
+    close(computeFees(10.01).fee, 10.01 * 0.136 + 0.40);
+    // shown as $10.00, so charged as $10.00
+    close(computeFees(10.000000001).fee, 1.36 + 0.30, 1e-6);
+  });
+
+  it('eBay counts the whole order, not each unit', () => {
+    Object.assign(settings, { marketplacePreset: 'ebay', marginPct: '30' });
+    close(computeCost(keychains).feeAmt, 26 * 0.136 + 0.40);
+  });
+
+  for (const vat of ['', '20']) {
+    it(`break-even leaves nothing after the fees, on both sides of eBay's $10${vat ? ', with VAT' : ''}`, () => {
+      Object.assign(settings, { marketplacePreset: 'ebay', vatPct: vat });
+      const k = vat ? 1.2 : 1;
+      const flats = new Set();
+      for (let cost = 1; cost <= 20; cost += 0.01) {
+        const be = breakEvenPrice(cost);
+        const fee = computeFees(be * k).fee;
+        close(be - fee, cost, 1e-9);
+        flats.add((fee - be * k * 0.136).toFixed(2));
+      }
+      assert.deepEqual([...flats], ['0.30', '0.40']);
+    });
+  }
+
+  it('break-even carries one listing fee for every unit', () => {
+    settings.marketplacePreset = 'etsy';
+    const c = computeCost(keychains);
+    close(c.cost, 20);
+    close(c.breakEven, (20 + 10 * 0.20 + 0.25) / (1 - 0.095));
+    close(c.breakEven - computeFees(c.breakEven, 10).fee, 20, 1e-9);
+  });
+
+  it('the options and the note on the page carry the same rates as the presets', () => {
+    const html = readFileSync(new URL('../printpricer/index.html', import.meta.url), 'utf8');
+    const option = k => html.match(new RegExp(`<option value="${k}">([^<]*)</option>`))[1];
+    const p = MARKETPLACE_PRESETS;
+    assert.ok(option('etsy').includes(`$${p.etsy.listingFee.toFixed(2)} list per unit + ${p.etsy.txnPct}% txn + ${p.etsy.paymentPct}% + $${p.etsy.paymentFlat.toFixed(2)}`));
+    assert.ok(option('etsyOffsite').includes(`${p.etsyOffsite.txnPct - p.etsy.txnPct}% on top`));
+    assert.ok(option('ebay').includes(`${p.ebay.txnPct}% + $${p.ebay.paymentFlat.toFixed(2)}, or $${p.ebay.lowFlat.toFixed(2)} up to $${p.ebay.lowUpTo}`));
+    assert.ok(option('amazon').includes(`${p.amazon.txnPct}%`));
+    assert.ok(option('shopify').includes(`${p.shopify.paymentPct}% + $${p.shopify.paymentFlat.toFixed(2)}`));
+    assert.match(html, /US rates, checked December 2026\./);
+  });
+});
+
 describe('recalc: profit per print hour and break-even (B11)', () => {
   it('hides the block when there is no price', () => {
     recalc();
@@ -410,6 +545,32 @@ describe('recalc: profit per print hour and break-even (B11)', () => {
     assert.ok(!el('bd-profit-hour-row').hasAttribute('hidden'));
     assert.match(text('bd-profit-hour'), /^\$\d+\.\d\d\/h$/);
     assert.equal(text('bd-breakeven'), '$' + c.breakEven.toFixed(2));
+  });
+
+  it('opens with the profit and its share of the price (B39)', () => {
+    filaments.push({ grams: '1000', costPerKg: '100' });
+    settings.marginPct = '30'; // 30% on cost is 23.1% of the price
+    recalc();
+    assert.equal(text('bd-profit-label'), 'Profit (23.1% of the price)');
+    assert.equal(text('bd-profit-amt'), '$30.00');
+    assert.ok(!el('bd-profit-amt').classList.contains('loss'));
+
+    settings.marketplacePreset = 'custom';
+    settings.marketplaceCustomTxnPct = '40'; // $52 of fees on $130
+    setTime('2', '0');
+    recalc();
+    assert.equal(text('bd-profit-label'), 'Profit (-16.9% of the price)');
+    assert.equal(text('bd-profit-amt'), '-$22.00');
+    assert.equal(text('bd-profit-hour'), '-$11.00/h');
+    assert.ok(el('bd-profit-amt').classList.contains('loss'));
+    assert.ok(el('bd-profit-hour').classList.contains('loss'));
+  });
+
+  it('calls the markup a markup everywhere on the page (B39)', () => {
+    const html = readFileSync(new URL('../printpricer/index.html', import.meta.url), 'utf8');
+    assert.doesNotMatch(html, /profit margin|failure markup and margin|margin %|after margin/i);
+    assert.match(html, /<label for="s-margin">Markup on cost<\/label>/);
+    assert.match(html, /30% on cost is 23% of the price, before fees\./);
   });
 
   it('no fees: break-even is the cost; shipping counts as cost', () => {

@@ -702,6 +702,47 @@ describe('backlog B1 optional fields', () => {
   it('archive update stays owner-only with the new fields', () => no(updateDoc(gref(who.member(), 'archive/a'), { ...ARCH, ...X.archive })));
 });
 
+// B38 and B40: the minimum order in Defaults, the finishing minutes per piece on a product.
+// Design: docs/research/check.md, "The two rows that need a new stored field".
+describe('backlog B38 and B40 optional fields', () => {
+  it('accepted as typed text, as a number and blank', async () => {
+    const m = who.member();
+    for (const v of ['12', '12.50', 12.5, 0, '']) {
+      await ok(setDoc(gref(m, 'settings/main'), { ...SETTINGS, minimumOrder: v }));
+      await ok(setDoc(gref(m, 'products/n'), { ...PRODUCT, unitLaborMinutes: v }));
+      await ok(updateDoc(gref(m, 'products/p'), { unitLaborMinutes: v }));
+    }
+  });
+  it('documents that never had them can still be saved', async () => {
+    await ok(setDoc(gref(who.member(), 'settings/main'), LEGACY_SETTINGS));
+    await ok(updateDoc(gref(who.member(), 'products/p'), { hours: 3 }));
+  });
+  it('wrong types and oversize values refused', async () => {
+    const m = who.member();
+    for (const v of [true, null, [12], { a: 1 }, 'x'.repeat(65)]) {
+      await no(setDoc(gref(m, 'settings/main'), { ...SETTINGS, minimumOrder: v }));
+      await no(setDoc(gref(m, 'products/n'), { ...PRODUCT, unitLaborMinutes: v }));
+      await no(updateDoc(gref(m, 'products/p'), { unitLaborMinutes: v }));
+    }
+  });
+  it('each field is allowed only on its own document', async () => {
+    const m = who.member();
+    await no(setDoc(gref(m, 'settings/main'), { ...SETTINGS, unitLaborMinutes: '5' }));
+    await no(setDoc(gref(m, 'products/n'), { ...PRODUCT, minimumOrder: '12' }));
+    await no(setDoc(gref(m, 'archive/n'), { ...ARCH, minimumOrder: '12' }));
+    await no(setDoc(gref(m, 'archive/n'), { ...ARCH, unitLaborMinutes: '5' }));
+  });
+  it('the archive keeps both inside addons, breakdown and settingsSnapshot', () => ok(setDoc(gref(who.member(), 'archive/n'), { ...ARCH,
+    addons: { ...ARCH.addons, unitLaborMinutes: 3 }, breakdown: { ...ARCH.breakdown, minimum: 5.5 },
+    settingsSnapshot: { ...SETTINGS, minimumOrder: '12' } })));
+  it('outsiders and anonymous accounts stay out', async () => {
+    for (const db of [who.outsider(), who.anonMember(), who.unauth()]) {
+      await no(setDoc(gref(db, 'settings/main'), { ...SETTINGS, minimumOrder: '12' }));
+      await no(setDoc(gref(db, 'products/n'), { ...PRODUCT, unitLaborMinutes: '5' }));
+    }
+  });
+});
+
 // B8: quote status on archive entries. Members may change only `status`.
 describe('backlog B8 archive status', () => {
   const STATUSES = ['draft', 'sent', 'accepted', 'printed', 'paid'];

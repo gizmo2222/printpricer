@@ -5,12 +5,12 @@
 // On delete, if the deleted printer was active, the next remaining printer
 // becomes active automatically.
 
-import { settings, PRINTER_PRESETS } from './state.js?v=64';
-import { loadPrinters, savePrinters, loadActivePrinterId, saveActivePrinterId, getActivePrinter, saveSettings, loadHistory } from './storage.js?v=64';
-import { escapeHtml, num, fmt, getCurrencySymbol, formatHours } from './utils.js?v=64';
-import { toast, openPicker } from './ui.js?v=64';
-import { recalc, clampQuantity } from './calc.js?v=64';
-import { logActivity } from './firebase.js?v=64';
+import { settings, PRINTER_PRESETS } from './state.js?v=81';
+import { loadPrinters, savePrinters, loadActivePrinterId, saveActivePrinterId, getActivePrinter, saveSettings, loadHistory } from './storage.js?v=81';
+import { escapeHtml, num, fmt, getCurrencySymbol, formatHours } from './utils.js?v=81';
+import { toast, openPicker } from './ui.js?v=81';
+import { recalc, clampQuantity } from './calc.js?v=81';
+import { logActivity } from './firebase.js?v=81';
 
 let editingPrinterId = null;
 let isAddingPrinter = false;
@@ -306,31 +306,31 @@ function buildPrinterForm(editing) {
   wrap.innerHTML = `
     <div class="spool-form-row" style="grid-template-columns: 1fr 1.2fr;">
       <div class="field">
-        <label>Name</label>
+        <label for="pf-name">Name</label>
         <input type="text" id="pf-name" placeholder="e.g. X1 Carbon (workshop)" value="${escapeHtml(p.name)}">
       </div>
       <div class="field">
-        <label>Preset (auto-fills wattage)</label>
+        <label for="pf-preset">Preset (auto-fills wattage)</label>
         <select class="input" id="pf-preset">${presetOptions}</select>
       </div>
     </div>
     <div class="spool-form-row three">
       <div class="field">
-        <label>Wattage</label>
+        <label for="pf-watts">Wattage</label>
         <div class="suffix-wrap">
           <input type="number" id="pf-watts" min="0" step="1" value="${escapeHtml(p.watts)}">
           <span class="suffix">W</span>
         </div>
       </div>
       <div class="field">
-        <label>Hourly rate</label>
+        <label for="pf-rate">Hourly rate</label>
         <div class="suffix-wrap">
           <input type="number" id="pf-rate" min="0" step="0.01" value="${escapeHtml(p.hourlyRate)}">
           <span class="suffix">$ / hr</span>
         </div>
       </div>
       <div class="field">
-        <label>Throughput</label>
+        <label for="pf-gph">Throughput</label>
         <div class="suffix-wrap">
           <input type="number" id="pf-gph" min="1" step="1" value="${escapeHtml(p.gramsPerHour)}" placeholder="18">
           <span class="suffix">g / hr</span>
@@ -363,7 +363,7 @@ function buildPrinterForm(editing) {
       </div>
     </details>
     <div class="field">
-      <label>Multi-color overhead — added per extra filament beyond the first</label>
+      <label for="pf-swap">Multi-color overhead — added per extra filament beyond the first</label>
       <div class="suffix-wrap">
         <input type="number" id="pf-swap" min="0" max="200" step="1" value="${escapeHtml(p.swapPct)}" placeholder="25">
         <span class="suffix">% / color</span>

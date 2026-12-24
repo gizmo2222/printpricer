@@ -4,10 +4,10 @@
 // margin, spool ids or customer fields. Anything decoded from a link is
 // untrusted and validated before it reaches the page.
 
-import { settings } from './state.js?v=64';
-import { loadHistory } from './storage.js?v=64';
-import { num, fmt, escapeHtml, formatHours, printBizHeader, cleanSymbol } from './utils.js?v=64';
-import { toast } from './ui.js?v=64';
+import { settings } from './state.js?v=81';
+import { loadHistory, loadJobDetails } from './storage.js?v=81';
+import { num, fmt, escapeHtml, formatHours, printBizHeader, cleanSymbol } from './utils.js?v=81';
+import { toast } from './ui.js?v=81';
 
 const MAX_ENCODED = 16384;
 const MAX_FILAMENTS = 20;
@@ -49,20 +49,22 @@ const multiline = s => escapeHtml(s).replace(/\r?\n/g, '<br>');
 // Customer-facing data only, built from an archive entry. The customer's name
 // and contact go only on the printed quote ({ customer: true }), never into a
 // share link.
-export function quotePayload(e, { customer = false } = {}) {
+// B43: printer, grams and print time are left out unless the box in Defaults
+// is ticked. Left out here, not only hidden, because a link can be decoded.
+export function quotePayload(e, { customer = false, details = loadJobDetails() } = {}) {
   const snap = e.settingsSnapshot || {};
   const b = e.breakdown || {};
   const shipping = num(b.shipping);
+  const rows = e.filaments || [];
+  const names = [...new Set(rows.map(f => clip(f.name, 200).trim()).filter(Boolean))];
   const p = {
     v: 1,
     name: clip(e.name, 200),
     date: num(new Date(e.date).getTime()),
     no: String(e.id).slice(-6),
-    printer: clip(e.printerName, 100),
-    filaments: (e.filaments || []).slice(0, MAX_FILAMENTS)
-      .map(f => ({ name: clip(f.name || 'Filament', 200), grams: num(f.grams) })),
-    hours: num(e.hours),
-    grams: num(e.grams),
+    filaments: details
+      ? rows.slice(0, MAX_FILAMENTS).map(f => ({ name: clip(f.name || 'Filament', 200), grams: num(f.grams) }))
+      : names.slice(0, MAX_FILAMENTS).map(name => ({ name })),
     goods: num(b.total) - shipping,
     shipping,
     // B4: tax on top; entries from before B4 have no vat or gross.
@@ -79,6 +81,11 @@ export function quotePayload(e, { customer = false } = {}) {
       notes: clip((snap.businessNotes ?? settings.businessNotes) || '', 1000),
     },
   };
+  if (details) {
+    p.printer = clip(e.printerName, 100);
+    p.hours = num(e.hours);
+    p.grams = num(e.grams);
+  }
   const qty = wholeQty(e.quantity);
   if (qty > 1) p.qty = qty;
   const breaks = cleanBreaks(b.breaks);
@@ -152,9 +159,20 @@ export function shareLink(payload) {
 
 // The customer-facing quote markup, shared by the print popup and the link view.
 export function quoteBodyHtml(p) {
-  const fil = (p.filaments || []).map(f =>
-    `<tr><td>${escapeHtml(f.name || 'Filament')}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${num(f.grams).toFixed(1)}&nbsp;g</td></tr>`
+  // B36: the payload holds one unit's time and grams, also in links already
+  // sent, so the order's figures are worked out here.
+  const qty = wholeQty(p.qty) || 1;
+  const forAll = qty > 1 ? ` for all ${qty} units` : '';
+  // B43: a quote without job details has names but no grams, no print time and
+  // no printer; the column and the line for them go too.
+  const rows = p.filaments || [];
+  const showGrams = rows.some(f => num(f.grams) > 0);
+  const fil = rows.map(f =>
+    `<tr><td>${escapeHtml(f.name || 'Filament')}</td>${showGrams ? `<td style="text-align:right;font-variant-numeric:tabular-nums">${(num(f.grams) * qty).toFixed(1)}&nbsp;g</td>` : ''}</tr>`
   ).join('');
+  const job = [];
+  if (num(p.hours) > 0) job.push(`Print time${forAll}: ${formatHours(num(p.hours) * qty)}`);
+  if (num(p.grams) > 0) job.push(`Total filament${job.length ? '' : forAll}: ${(num(p.grams) * qty).toFixed(1)} g`);
   const shipping = num(p.shipping);
   // The symbol is cleaned (no HTML characters), escaped anyway.
   const money = n => escapeHtml(fmt(num(n), p.cur || '$'));
@@ -170,7 +188,6 @@ export function quoteBodyHtml(p) {
     ? `<div class="quote-to"><div class="quote-label">Prepared for</div>${c.name ? `<div class="quote-to-name">${escapeHtml(c.name)}</div>` : ''}${c.contact ? `<div>${multiline(c.contact)}</div>` : ''}</div>`
     : '';
   // B7: quantity line and price-break table, only when the quote has them.
-  const qty = wholeQty(p.qty);
   const qtyLine = qty > 1
     ? `<div class="sub quote-qty">Quantity ${qty}, ${money(num(p.total) / qty)} per unit</div>`
     : '';
@@ -189,10 +206,10 @@ ${printBizHeader(biz)}
 ${customer}
 
 ${fil ? `<table>
-  <thead><tr><th>Filament</th><th style="text-align:right">Used</th></tr></thead>
+  <thead><tr><th>Filament</th>${showGrams ? `<th style="text-align:right">Used${forAll}</th>` : ''}</tr></thead>
   <tbody>${fil}</tbody>
 </table>` : ''}
-<div class="sub">Print time: ${formatHours(num(p.hours))}${num(p.grams) ? ' · Total filament: ' + num(p.grams).toFixed(1) + ' g' : ''}</div>
+${job.length ? `<div class="sub">${job.join(' · ')}</div>` : ''}
 
 <table class="totals">
   ${lines.join('\n')}
@@ -216,9 +233,30 @@ export async function copyShareLink(id) {
   }
 }
 
+// B48: the address search engines should list. Safari on iPhone is reported to
+// share and bookmark this address instead of the one in the address bar (WebKit
+// bug 250317), so the link is only there when that does no harm: not while a
+// quote is open, because the quote sits after the #, and not on another host,
+// because saved data stays with the host it was saved on.
+const PAGE_URL = 'https://www.metacrystal.com/printpricer/';
+let canonical = null;
+function nameAddress(on) {
+  const wanted = on && PAGE_URL.startsWith(globalThis.location?.origin + '/');
+  if (wanted && !canonical) {
+    canonical = document.createElement('link');
+    canonical.rel = 'canonical';
+    canonical.href = PAGE_URL;
+    document.head.appendChild(canonical);
+  } else if (!wanted && canonical) {
+    canonical.remove();
+    canonical = null;
+  }
+}
+
 function hideShared() {
   document.getElementById('shared-quote').hidden = true;
   document.body.classList.remove('is-shared-quote');
+  nameAddress(true);
 }
 
 function showShared() {
@@ -235,6 +273,7 @@ function showShared() {
   document.getElementById('shared-quote-body').innerHTML = quoteBodyHtml(p);
   document.getElementById('shared-quote').hidden = false;
   document.body.classList.add('is-shared-quote');
+  nameAddress(false);
 }
 
 let wired = false;

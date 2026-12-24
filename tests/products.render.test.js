@@ -7,7 +7,10 @@ import {
   renderProducts, initProductsUI, saveEstimateAsProduct, loadProductIntoEstimate,
   setEditingMode, clearEditingMode, getEditingProductId, printEstimate, checkProductSize,
 } from '../printpricer/js/products.js';
+import { saveJobDetails } from '../printpricer/js/storage.js';
 import { fb, loadFirebase } from '../printpricer/js/firebase.js';
+import { recalc } from '../printpricer/js/calc.js';
+import { setCurrencySymbol } from '../printpricer/js/utils.js';
 
 // firebase.js loads the SDK lazily (B23); load it so `fb` is set.
 await loadFirebase();
@@ -475,13 +478,12 @@ describe('spec sheet (printProduct / printEstimate)', () => {
     assert.match(h, /<td>Hardware \/ BOM<\/td><td>\$3\.00<\/td>/);
     assert.match(h, /Subtotal<\/td><td>\$23\.58<\/td>/);
     assert.match(h, /Failure markup \(10%\)<\/td><td>\$2\.36<\/td>/);
-    assert.match(h, /Profit margin \(20%\)<\/td><td>\$5\.19<\/td>/);
+    assert.match(h, /Markup on cost \(20%\)<\/td><td>\$5\.19<\/td>/);
     assert.match(h, /\+ Shipping \(passthrough\)<\/td><td>\$4\.00<\/td>/);
     assert.match(h, /<span class="value">\$35\.13<\/span>/);
-    assert.match(h, /Target \$40\.00/);
-    assert.match(h, /\+\$4\.87 over/);
-    assert.match(h, /class="target-cmp over"/);
-    assert.match(h, /Etsy fees<\/td><td class="rust">−\$3\.79/);
+    // Cost 23.58 + 10% + 4 = 29.938; Etsy keeps 0.20 + 9.5% + 0.25 = 4.25 of $40.
+    assert.match(h, /class="target-cmp over"><span>At \$40\.00: profit \$5\.81 \(14\.5% of the price\), \$2\.91 per print hour, fees \$4\.25<\/span>/);
+    assert.match(h, /Etsy US fees<\/td><td class="rust">−\$3\.79/);
     assert.match(h, /Net to you<\/td><td>\$31\.34/);
     assert.match(h, /Prusa MK4/);
     assert.match(h, /Acme · Printed/);
@@ -493,11 +495,25 @@ describe('spec sheet (printProduct / printEstimate)', () => {
     assert.match(h, /100\.0 g/);
   });
 
-  it('shows an under-target comparison with a minus sign', async () => {
+  it('names the chosen currency in the table heads', async t => {
+    ready();
+    await print();
+    assert.match(popup.html, /<th[^>]*>\$ \/ kg<\/th>/);
+    assert.match(popup.html, /<th[^>]*>Unit \$<\/th>/);
+
+    settings.currencySymbol = '€';
+    setCurrencySymbol('€');
+    t.after(() => setCurrencySymbol(''));
+    await print();
+    assert.match(popup.html, /<th[^>]*>€ \/ kg<\/th>/);
+    assert.match(popup.html, /<th[^>]*>Unit €<\/th>/);
+    assert.doesNotMatch(popup.html, /\$/);
+  });
+
+  it('shows a target price that loses money as a loss', async () => {
     ready({ sellPrice: '30' });
     await print();
-    assert.match(popup.html, /class="target-cmp under"/);
-    assert.match(popup.html, /−\$5\.13 under/);
+    assert.match(popup.html, /class="target-cmp under"><span>At \$30\.00: profit -\$3\.24 \(/);
   });
 
   it('omits target, marketplace and optional rows when they do not apply', async () => {
@@ -620,12 +636,33 @@ describe('printProductCatalog', () => {
     assert.equal(toastText(), 'Popup blocked — allow popups to print');
   });
 
+  it('B43: leaves printer, print time and filament off until the box in Defaults is ticked', async () => {
+    setPrinters([{ id: 1, name: 'Prusa' }]);
+    putProducts([{ id: 2, name: 'Alpha', sellPrice: '10', printerId: '1', hours: 1, filaments: [{ grams: '12.5' }], bom: [{}] }]);
+    const cells = (h, tag) => h.split(`<${tag}`).length - 1;
+    await run();
+    const plain = popup.html;
+    assert.doesNotMatch(plain, /Prusa|Printer|Print time|Filament|12\.5|1h 0m/);
+    assert.match(plain, /<strong>Alpha<\/strong>/);
+    assert.match(plain, /colspan="2"[^>]*>Catalog total/);
+    assert.equal(cells(plain, 'th>') + cells(plain, 'th '), 3); // Product, BOM, Target
+    saveJobDetails(true);
+    await run();
+    const full = popup.html;
+    assert.match(full, /<td>Prusa<\/td>/);
+    assert.match(full, />1h 0m</);
+    assert.match(full, />12\.5 g</);
+    assert.match(full, /colspan="5"[^>]*>Catalog total/);
+    assert.equal(cells(full, 'th>') + cells(full, 'th '), 6);
+  });
+
   it('lists products by price descending then name, with totals and business header', async () => {
+    saveJobDetails(true);
     Object.assign(settings, { businessName: 'Acme <Co>', businessEmail: 'a@b.c', businessNotes: 'Hi & bye' });
     setPrinters([{ id: 1, name: 'Prusa' }]);
     putProducts([
       { id: 1, name: 'Zed', sellPrice: '10' },
-      { id: 2, name: 'Alpha', sellPrice: '10', printerId: '1', hours: 1, notes: 'note',
+      { id: 2, name: 'Alpha', sellPrice: '10', printerId: '1', hours: 1, notes: 'ask 20 next time',
         filaments: [{ grams: '12.5' }], bom: [{}] },
       { id: 3, name: 'Top', sellPrice: '50.5' },
       { id: 4, name: 'Free' },
@@ -640,7 +677,7 @@ describe('printProductCatalog', () => {
     assert.match(h, /Catalog total \(target prices\)<\/td><td[^>]*>\$70\.50/);
     assert.match(h, /\$50\.50/);
     assert.match(h, /12\.5 g/);
-    assert.match(h, /<div class="sub">note<\/div>/);
+    assert.doesNotMatch(h, /ask 20 next time/, 'B44: notes are private');
     assert.match(h, /<div class="biz-name">Acme &lt;Co&gt;<\/div>/);
     assert.match(h, /Hi &amp; bye/);
     assert.match(h, /a@b\.c/);
@@ -686,9 +723,9 @@ describe('exportProductsCsv', () => {
     assert.equal(blobs[0].type, 'text/csv;charset=utf-8');
     const csv = await blobs[0].text();
     const lines = csv.split('\n');
-    assert.equal(lines[0], 'name,notes,sell_price,printer,hours,total_grams,filament_cost,filaments,labor_minutes,packaging,shipping,bom_count,bom_total,bom_items');
-    assert.ok(csv.includes('"Gear, ""big""","line1\nline2",12.50,"Prusa, MK4",1.500,150.00,4.00,PLA:100.0g@$25.00; PETG:50.0g@$30.00,20,0.50,3.00,1,1.00,screw:4@$0.25'));
-    assert.ok(csv.includes('\nBare,,0.00,,0.000,0.00,0.00,,0,0.00,0.00,0,0.00,\n'));
+    assert.equal(lines[0], 'name,notes,sell_price,printer,hours,total_grams,filament_cost,filaments,labor_minutes,packaging,shipping,bom_count,bom_total,bom_items,quantity');
+    assert.ok(csv.includes('"Gear, ""big""","line1\nline2",12.50,"Prusa, MK4",1.500,150.00,4.00,PLA:100.0g@$25.00; PETG:50.0g@$30.00,20,0.50,3.00,1,1.00,screw:4@$0.25,1\n'));
+    assert.ok(csv.includes('\nBare,,0.00,,0.000,0.00,0.00,,0,0.00,0.00,0,0.00,,1\n'));
     assert.ok(csv.endsWith('\n'));
     assert.equal(anchors.length, 1);
     assert.equal(anchors[0].clicked, true);
@@ -709,6 +746,179 @@ describe('exportProductsCsv', () => {
     putProducts([{ id: 1, name: 'A' }]);
     await fire('export-products-csv', 'click');
     assert.match(toastText(), /^Exported 1 product to /);
+  });
+});
+
+// B36: a sheet or product for several units prices the whole order, so every
+// output has to name the quantity and show the whole order's figures.
+describe('quantity and rush on the outputs (B36)', () => {
+  // 1 h at $1/h, 30 g at $20/kg, 12 min at $30/h, $1 packaging, $4 shipping,
+  // two $0.25 screws. For five: 5 + 3 + 6 + 5 + 2.50 = 21.50, + 4 = 25.50.
+  const five = (extra = {}) => ({
+    id: 30, name: 'Hook', printerId: '1', hours: 1, quantity: 5,
+    laborMinutes: '12', packagingCost: '1', shippingCost: '4',
+    filaments: [{ name: 'PLA', grams: '30', costPerKg: '20' }],
+    bom: [{ name: 'M3 screw', qty: '2', unitCost: '0.25' }], ...extra,
+  });
+  beforeEach(() => {
+    resetElListeners();
+    initProductsUI();
+    Object.assign(settings, { kwh: '0', failurePct: '0', marginPct: '0', laborRate: '30' });
+    setPrinters([{ id: 1, name: 'Prusa MK4', watts: 0, hourlyRate: 1 }]);
+  });
+  const card = p => { setupGrid(); putProducts([p]); renderProducts(); return items[0].innerHTML; };
+  const spec = async p => {
+    const grid = setupGrid();
+    putProducts([p]);
+    renderProducts();
+    await grid.click('data-print-product', 0);
+    return popup.html;
+  };
+
+  it('the card names the quantity and shows time and grams for all units', () => {
+    const h = card(five());
+    assert.match(h, /<span>5 units<\/span>\s*<span>· 150\.0 g<\/span>\s*<span>· 5h 0m<\/span>/);
+    assert.match(h, /\$25\.50<span class="unit">est\. for 5<\/span>/);
+    assert.match(card(five({ sellPrice: '40' })), /\$40\.00<span class="unit">target for 5<\/span>/);
+  });
+
+  it('the card says that an estimate is before VAT; a target price is what the buyer pays', () => {
+    settings.vatPct = '20';
+    assert.match(card(five()), /\$25\.50<span class="unit">est\. before VAT for 5<\/span>/);
+    assert.match(card(five({ quantity: 1 })), /<span class="unit">est\. before VAT<\/span>/);
+    assert.match(card(five({ sellPrice: '40' })), /\$40\.00<span class="unit">target for 5<\/span>/);
+  });
+
+  it('a card for one unit, or with no or a broken quantity, is as before', () => {
+    for (const quantity of [1, undefined, '', 'x', 0, -3]) {
+      const h = card(five({ quantity }));
+      assert.match(h, /<span>30\.0 g<\/span>\s*<span>· 1h 0m<\/span>/, String(quantity));
+      assert.match(h, /<span class="unit">est\.<\/span>/, String(quantity));
+      assert.doesNotMatch(h, /units/, String(quantity));
+    }
+  });
+
+  it('the spec sheet rows add up to the printed price of the order', async () => {
+    const h = await spec(five({ sellPrice: '40' }));
+    // meta grid
+    assert.match(h, /repeat\(5, 1fr\)/);
+    assert.match(h, /Quantity<\/div><div class="v">5 units</);
+    assert.match(h, /Print time<\/div><div class="v">5h 0m<\/div><div class="s">1h 0m per unit</);
+    assert.match(h, /Filament<\/div><div class="v">150\.0 g<\/div><div class="s">30\.0 g per unit</);
+    assert.match(h, /Labor<\/div><div class="v">12 min<\/div><div class="s">once per order</);
+    // filament and BOM rows match their totals
+    assert.match(h, /<h2>Filaments to load · for 5 units<\/h2>/);
+    assert.match(h, /150\.0&nbsp;g<\/td>\s*<td[^>]*>\$20\.00\/kg<\/td>\s*<td[^>]*>\$3\.00<\/td>/);
+    assert.match(h, /Filament total<\/td><td[^>]*>\$3\.00/);
+    assert.match(h, /kitting checklist · for 5 units<\/h2>/);
+    assert.match(h, />10<\/td>\s*<td[^>]*>\$0\.25<\/td>\s*<td[^>]*>\$2\.50<\/td>/);
+    assert.match(h, /BOM total<\/td><td[^>]*>\$2\.50/);
+    // add-ons say what counts once
+    assert.match(h, /<h2>Add-ons · for 5 units<\/h2>/);
+    assert.match(h, /Labor, once per order<\/td><td[^>]*>12 min/);
+    assert.match(h, /Packaging, \$1\.00 per unit<\/td><td[^>]*>\$5\.00/);
+    assert.match(h, /Default shipping \(passthrough\), once per order<\/td><td[^>]*>\$4\.00/);
+    // breakdown, stamp and target
+    assert.match(h, /<h2>Cost breakdown · for 5 units<\/h2>/);
+    assert.match(h, /<td>Machine time<\/td><td>\$5\.00</);
+    assert.match(h, /Subtotal<\/td><td>\$21\.50</);
+    assert.match(h, /Estimated price · for 5 units · \$5\.10 per unit<\/span>\s*<span class="value">\$25\.50</);
+    assert.match(h, /<small>Target sell · for 5 units<\/small>/);
+    assert.match(h, /<span>At \$40\.00 for the order of 5: profit /);
+  });
+
+  it('the spec sheet for one unit names no quantity', async () => {
+    const h = await spec(five({ quantity: 1, sellPrice: '40' }));
+    assert.doesNotMatch(h, /units|per unit|once per order|Quantity|Rush/);
+    assert.match(h, /repeat\(4, 1fr\)/);
+    assert.match(h, /<h2>Filaments to load<\/h2>/);
+    assert.match(h, /<span class="label">Estimated price<\/span>/);
+    assert.match(h, /<small>Target sell<\/small>/);
+  });
+
+  it('a printed estimate shows the same price as the sheet, quantity and rush included', () => {
+    Object.assign(settings, { marginPct: '20', rushPct: '25' });
+    el('time-h').value = '1'; el('time-m').value = '';
+    filaments.push({ name: 'PLA', grams: '30', costPerKg: '20' });
+    Object.assign(addons, { packagingCost: '1', shippingCost: '4', quantity: 5, rush: true });
+    recalc();
+    printEstimate();
+    // 13 + 20% = 15.60, + 25% rush = 19.50, + 4 shipping = 23.50
+    assert.equal(el('bd-total').textContent, '$23.50');
+    assert.match(popup.html, /for 5 units · \$4\.70 per unit<\/span>\s*<span class="value">\$23\.50</);
+    assert.match(popup.html, /Rush surcharge \(25%\)<\/td><td>\$3\.90</);
+
+    addons.rush = false;
+    recalc();
+    printEstimate();
+    assert.equal(el('bd-total').textContent, '$19.60');
+    assert.match(popup.html, /<span class="value">\$19\.60</);
+    assert.doesNotMatch(popup.html, /VAT/);
+
+    // With VAT the stamp is the price before VAT, and what the buyer pays follows.
+    settings.vatPct = '20';
+    recalc();
+    printEstimate();
+    assert.match(popup.html, /<span class="label">Price before VAT · for 5 units<\/span>\s*<span class="value">\$19\.60</);
+    assert.match(popup.html, /VAT \/ sales tax \(20%\)<\/td><td>\$3\.92</);
+    assert.match(popup.html, /Price incl\. VAT · \$4\.70 per unit<\/td><td>\$23\.52</);
+    assert.doesNotMatch(popup.html, /Estimated price/);
+  });
+
+  it('a printed estimate says the same about the target price as the sheet', () => {
+    Object.assign(settings, { marginPct: '20', marketplacePreset: 'etsy' });
+    el('time-h').value = '1'; el('time-m').value = '';
+    filaments.push({ name: 'PLA', grams: '30', costPerKg: '20' });
+    Object.assign(addons, { packagingCost: '1', shippingCost: '4', quantity: 5 });
+    for (const [vat, target, tone] of [['', '40', 'over'], ['20', '40', 'over'], ['20', '12', 'under']]) {
+      settings.vatPct = vat;
+      addons.sellPrice = target;
+      recalc();
+      printEstimate();
+      const line = el('target-delta').textContent;
+      assert.match(line, /^At \$\d+\.00 for the order of 5: profit .+ per print hour, fees /);
+      assert.ok(popup.html.includes(`<div class="target-cmp ${tone}"><span>${line}</span></div>`), line);
+      assert.ok(el('target-compare').classList.contains(tone));
+    }
+  });
+
+  it('a product saved from a rush job stores no rush and is priced without it', async () => {
+    Object.assign(settings, { rushPct: '25' });
+    el('print-name').value = 'Rushed';
+    el('time-h').value = '1'; el('time-m').value = '';
+    Object.assign(addons, { quantity: 5, rush: true });
+    await saveEstimateAsProduct();
+    assert.equal(stored().length, 1);
+    assert.equal(stored()[0].quantity, 5);
+    assert.equal('rush' in stored()[0], false);
+    assert.doesNotMatch(await spec(stored()[0]), /Rush surcharge/);
+  });
+
+  it('the catalog names the quantity beside the name and the target', async () => {
+    saveJobDetails(true);
+    putProducts([five({ sellPrice: '40' }), five({ id: 31, name: 'Single', quantity: 1, sellPrice: '9' })]);
+    await fire('print-products-catalog', 'click');
+    const [hook, single] = popup.html.split('<tr>').filter(r => /<strong>(Hook|Single)</.test(r));
+    assert.match(hook, /<strong>Hook<\/strong><div class="sub">5 units<\/div>/);
+    assert.match(hook, />5h 0m</);
+    assert.match(hook, />150\.0 g</);
+    assert.match(hook, /\$40\.00<div class="sub">for 5 units<\/div>/);
+    assert.match(single, />1h 0m</);
+    assert.match(single, />30\.0 g</);
+    assert.doesNotMatch(single, /units/);
+  });
+
+  it('every CSV figure covers the units in its quantity column', async () => {
+    putProducts([five()]);
+    await fire('export-products-csv', 'click');
+    const [head, row] = (await blobs[0].text()).split('\n');
+    const cell = Object.fromEntries(head.split(',').map((k, i) => [k, row.split(',')[i]]));
+    assert.deepEqual(cell, {
+      name: 'Hook', notes: '', sell_price: '0.00', printer: 'Prusa MK4', hours: '5.000',
+      total_grams: '150.00', filament_cost: '3.00', filaments: 'PLA:150.0g@$20.00',
+      labor_minutes: '12', packaging: '5.00', shipping: '4.00',
+      bom_count: '1', bom_total: '2.50', bom_items: 'M3 screw:10@$0.25', quantity: '5',
+    });
   });
 });
 

@@ -1,8 +1,10 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { el, fire } from './helpers/env.js';
 
 const { settings, defaultSettings, HISTORY_KEY } = await import('../printpricer/js/state.js');
+const { saveJobDetails } = await import('../printpricer/js/storage.js');
 const {
   quotePayload, encodeQuote, decodeQuote, shareLink, quoteBodyHtml, copyShareLink, initSharedQuote,
 } = await import('../printpricer/js/share.js');
@@ -43,13 +45,32 @@ describe('quotePayload', () => {
   it('holds customer-facing keys only', () => {
     const p = quotePayload(entry());
     assert.deepEqual(Object.keys(p).sort(),
-      ['biz', 'cur', 'date', 'filaments', 'goods', 'grams', 'hours', 'name', 'no', 'printer', 'shipping', 'terms', 'total', 'v', 'valid', 'vat', 'vatPct']);
+      ['biz', 'cur', 'date', 'filaments', 'goods', 'name', 'no', 'shipping', 'terms', 'total', 'v', 'valid', 'vat', 'vatPct']);
     assert.deepEqual(Object.keys(p.biz).sort(), ['email', 'name', 'notes']);
-    assert.deepEqual(Object.keys(p.filaments[0]).sort(), ['grams', 'name']);
+    assert.deepEqual(p.filaments, [{ name: 'PLA – Rød' }]);
     assert.equal(p.no, '123456');
     assert.equal(p.goods, 25);
     const json = JSON.stringify(p);
-    for (const secret of ['Jane', 'jane@', 'sp-secret', 'margin', 'internal']) assert.ok(!json.includes(secret), secret);
+    for (const secret of ['Jane', 'jane@', 'sp-secret', 'margin', 'internal', 'Prusa', '40.25', 'hours', 'grams']) assert.ok(!json.includes(secret), secret);
+  });
+
+  it('B43: carries printer, grams and print time once the box is ticked', () => {
+    saveJobDetails(true);
+    const p = quotePayload(entry());
+    assert.equal(p.printer, 'Prusa MK4');
+    assert.equal(p.hours, 2.5);
+    assert.equal(p.grams, 40.25);
+    assert.deepEqual(p.filaments, [{ name: 'PLA – Rød', grams: 40.25 }]);
+    saveJobDetails(false);
+    assert.equal('printer' in quotePayload(entry()), false);
+  });
+
+  it('B43: without the box each filament name comes once and nameless rows are dropped', () => {
+    const p = quotePayload(entry({ filaments: [
+      { name: 'PLA Black', grams: 10 }, { name: ' PLA Black ', grams: 5 }, { name: '', grams: 3 }, { grams: 2 }, { name: 'PETG', grams: 1 },
+    ] }));
+    assert.deepEqual(p.filaments, [{ name: 'PLA Black' }, { name: 'PETG' }]);
+    assert.deepEqual(quotePayload(entry({ filaments: undefined })).filaments, []);
   });
 
   it('falls back to current settings and caps filaments at 20', () => {
@@ -63,7 +84,7 @@ describe('quotePayload', () => {
 
 describe('encode / decode', () => {
   it('round-trips unicode names', () => {
-    const p = quotePayload(entry());
+    const p = quotePayload(entry(), { details: true });
     const s = encodeQuote(p);
     assert.match(s, /^[A-Za-z0-9_-]+$/);
     assert.deepEqual(decodeQuote(s), p);
@@ -250,10 +271,121 @@ describe('quantity and price breaks (B7)', () => {
     assert.ok(!html.includes('$'));
   });
 
+  it('B36: shows the time and grams of the whole order, in links already sent too', () => {
+    saveJobDetails(true);
+    const p = decodeQuote(encodeQuote(quotePayload(entry({ hours: 1, grams: 30, quantity: 5,
+      filaments: [{ name: 'PLA', grams: 30 }] }))));
+    assert.equal(p.hours, 1); // the link itself keeps one unit's figures
+    assert.equal(p.grams, 30);
+    const html = quoteBodyHtml(p);
+    assert.match(html, /Print time for all 5 units: 5h 0m · Total filament: 150\.0 g</);
+    assert.match(html, />Used for all 5 units<\/th>/);
+    assert.match(html, />150\.0&nbsp;g<\/td>/);
+    assert.doesNotMatch(html, /1h 0m|[^1]30\.0(&nbsp;| )g/);
+  });
+
+  it('B43: a link made without the box shows no printer, grams or print time, and no empty places for them', () => {
+    const p = decodeQuote(encodeQuote(quotePayload(entry({ quantity: 5 }))));
+    const html = quoteBodyHtml(p);
+    assert.match(html, /<h1>Quote · Dragon/);
+    assert.match(html, /<thead><tr><th>Filament<\/th><\/tr><\/thead>/);
+    assert.match(html, /<tr><td>PLA – Rød<\/td><\/tr>/);
+    assert.match(html, /Quantity 5, \$6\.00 per unit/);
+    assert.doesNotMatch(html, /Prusa|Print time|Total filament|Used|&nbsp;g|0h 0m|<div class="sub"><\/div>/);
+    assert.match(html, /Valid until [^<·]*<\/div>/); // nothing hangs on after the date
+  });
+
+  it('B43: a link sent with the details keeps them after the box is cleared', () => {
+    const sent = encodeQuote(quotePayload(entry(), { details: true }));
+    saveJobDetails(false);
+    const html = quoteBodyHtml(decodeQuote(sent));
+    assert.match(html, / · Prusa MK4<\/div>/);
+    assert.match(html, /Print time: 2h 30m · Total filament: 40\.3 g</);
+  });
+
+  it('B43: prints only the figures there are', () => {
+    const html = extra => quoteBodyHtml(quotePayload(entry(extra), { details: true }));
+    assert.match(html({ hours: 0, quantity: 2 }), /<div class="sub">Total filament for all 2 units: 80\.5 g<\/div>/);
+    assert.match(html({ grams: 0 }), /<div class="sub">Print time: 2h 30m<\/div>/);
+    assert.doesNotMatch(html({ hours: 0, grams: 0, filaments: [] }), /Print time|Total filament|<th>Filament/);
+  });
+
   it('leaves an old entry without the quantity bits', () => {
-    const html = quoteBodyHtml(quotePayload(entry()));
+    const html = quoteBodyHtml(quotePayload(entry(), { details: true }));
     assert.ok(!html.includes('Quantity'));
     assert.ok(!html.includes('quote-breaks'));
+    assert.ok(!html.includes('units'));
+    assert.match(html, /Print time: 2h 30m · Total filament: 40\.3 g</);
+    assert.match(html, />Used<\/th>/);
     assert.match(html, /class="totals">[\s\S]*?<\/table>\n\n/);
+  });
+});
+
+describe('the address and card of the page (B48)', () => {
+  const WWW = 'https://www.metacrystal.com';
+  const make = document.createElement;
+  const append = document.head.appendChild;
+  let head;
+
+  beforeEach(() => {
+    head = [];
+    document.createElement = tag => {
+      const node = make(tag);
+      node.tag = tag;
+      node.remove = () => { head = head.filter(x => x !== node); };
+      return node;
+    };
+    document.head.appendChild = node => { head.push(node); };
+    location.origin = WWW;
+  });
+  afterEach(() => {
+    openQuote(); // leaves the module without a link for the next test
+    document.createElement = make;
+    document.head.appendChild = append;
+  });
+  const canonicals = () => head.map(n => [n.tag, n.rel, n.href]);
+  function openQuote() {
+    location.hash = '#quote=' + encodeQuote(quotePayload(entry()));
+    initSharedQuote();
+  }
+
+  it('names the www address while the app is open, once', () => {
+    initSharedQuote();
+    initSharedQuote();
+    assert.deepEqual(canonicals(), [['link', 'canonical', WWW + '/printpricer/']]);
+  });
+
+  it('names no address while a quote is open, so sharing the page keeps the quote', async () => {
+    initSharedQuote();
+    openQuote();
+    assert.deepEqual(canonicals(), []);
+    await fire('shared-quote-open', 'click');
+    assert.equal(canonicals().length, 1);
+  });
+
+  it('names no address on another host, where the saved data is a different set', () => {
+    for (const origin of ['https://metacrystal.com', 'http://localhost:8000', 'https://www.metacrystal.com.evil.test']) {
+      location.origin = origin;
+      initSharedQuote();
+      assert.deepEqual(canonicals(), [], origin);
+    }
+  });
+
+  it('says what the page is in the title, the description and the card', () => {
+    const html = fs.readFileSync(new URL('../printpricer/index.html', import.meta.url), 'utf8');
+    const metas = new Map([...html.matchAll(/<meta (?:name|property)="([^"]+)" content="([^"]*)">/g)].map(m => [m[1], m[2]]));
+    const title = html.match(/<title>(.*?)<\/title>/)[1];
+    assert.match(title, /3D print price calculator/);
+    assert.match(title, /Print Pricer/);
+    assert.equal(metas.get('og:title'), title);
+    assert.ok(metas.get('description').length > 50 && metas.get('description').length <= 160);
+    assert.equal(metas.get('og:description'), metas.get('description'));
+    assert.equal(metas.get('og:type'), 'website');
+  });
+
+  it('puts no address into the HTML itself, where a crawler would take it for every quote link', () => {
+    const html = fs.readFileSync(new URL('../printpricer/index.html', import.meta.url), 'utf8');
+    assert.doesNotMatch(html, /property="og:url"/);
+    assert.doesNotMatch(html, /rel="canonical"/);
   });
 });
