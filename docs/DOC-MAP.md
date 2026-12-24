@@ -13,7 +13,7 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 3-18 | imports | all `?v=69` |
+| 3-18 | imports | all `?v=70` |
 | 20-28 | title-block date | sets `#title-date` |
 | 29-37 | tabs | `initTabs`, `onPaneShow`, `hideStickyTotal` 31 |
 | 39-44 | `initPickerOverlay`, `migrateLegacySinglePrinter` | before printer UI |
@@ -121,17 +121,17 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 
 ### Layers (tabs): `printpricer/js/`
 
-**spools.js** (441 lines) — spool inventory, refills, forecast, CSV import.
+**spools.js** (574 lines) — spool inventory, refills, forecast, CSV import.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 14-22 | `normalizeSpoolInput` | |
-| 23-132 | CSV import: `MAX_CSV_BYTES` 23, `MAX_CSV_ROWS` 24, `parseCsv` 27, `CSV_ALIASES` 49, `parseSpoolCsv` 70, `importSpoolsFromFile` 111 | names cut to 200 for the rules |
-| 134-138 | edit state, `getEditingSpoolId` 138 | |
-| 140-249 | `renderSpools` | |
-| 251-276 | `DAY_MS`, `forecastSpoolDays` 252 | 30-day burn rate from archive |
-| 278-425 | `buildSpoolForm` | add/edit form |
-| 427-441 | `initSpoolsUI` | import button and hidden file input |
+| 14-20 | `normalizeSpoolInput` | |
+| 70-229 | CSV import: `MAX_CSV_BYTES` 70, `MAX_CSV_ROWS` 71, `parseCsv` 74, `CSV_ALIASES` 94, `parseSpoolCsv` 156, `importSpoolsFromFile` 208 | names cut to 200 for the rules |
+| 235 | edit state, `getEditingSpoolId` 235 | |
+| 237-349 | `renderSpools` | |
+| 353-379 | `DAY_MS`, `forecastSpoolDays` 354 | 30-day burn rate from archive |
+| 381-558 | `buildSpoolForm` | add/edit form |
+| 560-574 | `initSpoolsUI` | import button and hidden file input |
 
 **printers.js** (348 lines) — printer CRUD, legacy migration, active printer.
 
@@ -296,7 +296,7 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `share.test.js` | 274 | 22 | payload keys, encode/decode validation, `quoteBodyHtml` escaping, copy + prompt fallback, `initSharedQuote` |
 | `spools.test.js` | 148 | 15 | `forecastSpoolDays`, normalise |
 | `spools.render.test.js` | 454 | 33 | list and form |
-| `spools.import.test.js` | 165 | 16 | CSV parse, header aliases, import, undo, cloud push |
+| `spools.import.test.js` | 295 | 30 | CSV parse, header aliases, import, undo, cloud push |
 | `state.test.js` | 111 | 9 | defaults, `loadSettings`, `isInCloudMode` |
 | `storage.test.js` | 52 | 2 | savers |
 | `storage.more.test.js` | 358 | 30 | `pushDiff`, failures, quota |
@@ -315,7 +315,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
 | Lines | Section | Key ids |
 |---|---|---|
-| 3-16 | head | fonts 10, `styles.css?v=69` (14), JSZip 3.10.2 with SRI, deferred (15) |
+| 3-16 | head | fonts 10, `styles.css?v=70` (14), JSZip 3.10.2 with SRI, deferred (15) |
 | 24-48 | title block, tab bar | `title-date` 31, `account-pill` 32; `.layers` tablist 40, `button.layer[data-pane]` |
 | 51-246 | `pane-calc` (01 Estimate) | `editing-banner` 52, `onboard-card` 57, dropzone 80, Print 89, Filaments 140, Add-ons 150, BOM 181, Breakdown 200, `reset-quote` 237 |
 | 248-335 | `pane-spools` 248, `pane-printers` 277, `pane-products` 306 | `*-count`, `*-form-container`, `*-grid` |
@@ -324,7 +324,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 628 | footer | |
 | 635-710 | account modal, sticky total | `auth-signin` 649, `auth-signedin` 688, `sticky-total` 707 |
 | 712-804 | help modal | static text, formula 759 |
-| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=69` 841 | |
+| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=70` 841 | |
 
 **styles.css** (2556 lines; B20 shared-quote block 2527-2556 at the end; `.backup-note` 669, rows below 668 sit 10 lower; B9 `.spool-short-tag` 449-461, B10 `.spool-toolbar-actions` 971, rows below 448 sit 13 lower)
 

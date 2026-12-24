@@ -181,11 +181,19 @@ normal sync, so it changes the data for every member (archive edits by non-owner
 
 ## Spool CSV import
 
-Spools has an **Import CSV** button. The first row is a header (case-insensitive): `name` (also spool, filament)
-is required; `material` (type), `color` (colour, hex), `cost/kg` (price, cost per kg), `remaining` (grams,
-weight, remaining_weight) and `spool weight` (initial_weight, net weight) are optional. SpoolManager column names
-like `filament.name` and `filament.color_hex` are understood. The import asks first, appends to your spools
-(unknown materials become Other) and has an Undo toast. Limits: 1 MB, 1000 rows.
+Spools has an **Import CSV** button. The first row is a header; upper or lower case does not matter and a unit such as
+`[g]` is ignored. `name` (also spool, filament) is required. Optional: `material` (type), `color` (colour, hex),
+`cost/kg` (price, cost per kg), `remaining` (grams, weight), `used weight` (read when nothing says what is left),
+`spool weight` (net weight, initial weight: the filament on a full spool), `vendor` (brand) and `location`. The import
+asks first, appends to your spools (unknown materials become Other) and has an Undo toast. Limits: 1 MB, 1000 rows.
+
+The spool exports of two other tools can be imported as they are:
+
+- **Spoolman**: open `/api/v1/export/spools?fmt=csv` on the address of your Spoolman and save the file.
+- **SpoolManager**, the OctoPrint plugin: use its CSV export.
+
+Their price is for a full spool, so it is turned into a price per kg. What is left is the full weight less the used
+weight; the weight of the empty spool is not read.
 
 ## Cloud sync & groups
 

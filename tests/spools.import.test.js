@@ -2,8 +2,9 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { el, fire, docHandlers, resetElListeners } from './helpers/env.js';
 import { resetApp, enterCloudMode } from './helpers/reset.js';
-import { SPOOLS_KEY } from '../printpricer/js/state.js';
+import { SPOOLS_KEY, settings } from '../printpricer/js/state.js';
 import { fb, loadFirebase } from '../printpricer/js/firebase.js';
+import { num } from '../printpricer/js/utils.js';
 import { loadSpools, saveSpools } from '../printpricer/js/storage.js';
 import {
   parseCsv, parseSpoolCsv, importSpoolsFromFile, initSpoolsUI, MAX_CSV_BYTES, MAX_CSV_ROWS,
@@ -14,6 +15,27 @@ await loadFirebase();
 
 const csvFile = text => ({ size: text.length, text: async () => text });
 const toastEl = () => el('toast');
+
+// Header rows of the two real exports, taken from each tool's export code on 2026-12-23, not from a running copy:
+// Spoolman 0.27.1 (spoolman/export.py over database/models.py) and OctoPrint-SpoolManager (CSVExportImporter.py).
+const SPOOLMAN = ('archived,comment,filament.article_number,filament.color_hex,filament.comment,filament.density,'
+  + 'filament.diameter,filament.external_id,filament.id,filament.material,filament.multi_color_direction,'
+  + 'filament.multi_color_hexes,filament.name,filament.price,filament.registered,filament.settings_bed_temp,'
+  + 'filament.settings_extruder_temp,filament.spool_weight,filament.tags,filament.vendor.comment,'
+  + 'filament.vendor.empty_spool_weight,filament.vendor.external_id,filament.vendor.id,filament.vendor.name,'
+  + 'filament.vendor.registered,filament.vendor_id,filament.weight,filament_id,first_used,id,initial_weight,last_used,'
+  + 'location,lot_nr,price,registered,spool_weight,tags,used_weight').split(',');
+const SPOOLMANAGER = ['Spool Name', 'Color Name', 'Color Code [hex]', 'Vendor', 'Material', 'Serialnumber', 'Density [g/cm3]',
+  'Diameter [mm]', 'Diameter Tolerance[mm]', 'Flow rate compensation [%]', 'Temperature [C]', 'Bed Temperature [C]',
+  'Enclosure Temperature [C]', 'Offset Temperature [C]', 'Offset Bed Temperature [C]', 'Offset Enclosure Temperature [C]',
+  'Total weight [g]', 'Spool weight [g]', 'Used weight [g]', 'Total length [mm]', 'Used length [mm]',
+  'First use [dd.mm.yyyy hh:mm]', 'Last use [dd.mm.yyyy hh:mm]', 'Purchased from', 'Purchased on [dd.mm.yyyy]', 'Cost',
+  'Cost unit', 'Note'];
+/** A file as Spoolman writes it: CRLF, quotes only where needed, an empty cell for a missing value. */
+const spoolman = (...rows) => [SPOOLMAN, ...rows.map(r => SPOOLMAN.map(h => r[h] ?? ''))].map(r => r.join(',') + '\r\n').join('');
+/** A file as SpoolManager writes it: LF, every cell in quotes, inner quotes left as they are, - for a missing value. */
+const spoolManager = (...rows) => [SPOOLMANAGER, ...rows.map(r => SPOOLMANAGER.map(h => r[h] ?? '-'))]
+  .map(r => r.map(c => `"${c}"`).join(',') + '\n').join('');
 
 describe('parseCsv', () => {
   it('splits plain rows on LF and CRLF and ignores blank lines', () => {
@@ -41,7 +63,7 @@ describe('parseSpoolCsv', () => {
     }]);
   });
 
-  it('understands SpoolManager style headers and hex without a hash', () => {
+  it('still reads a hand-made file with the dotted names the README used to list, price per kg', () => {
     const { spools } = parseSpoolCsv(
       'id,filament.name,filament.material,filament.color_hex,filament.price,remaining_weight,initial_weight\n'
       + '1,Galaxy,PETG,FF8800,$22.50,512,1000', 5);
@@ -70,6 +92,23 @@ describe('parseSpoolCsv', () => {
     assert.equal(s.remainingGrams, 1000);
   });
 
+  it('ignores a unit in square brackets after a header', () => {
+    const { spools } = parseSpoolCsv('Name,Remaining [g],Net weight [g],Cost/kg [EUR]\nA,120,750,18');
+    assert.deepEqual([spools[0].remainingGrams, spools[0].spoolGrams, spools[0].costPerKg], [120, 750, 18]);
+  });
+
+  it('takes used grams off the full spool only when nothing says what is left', () => {
+    const { spools } = parseSpoolCsv('name,net weight,used weight,remaining\nA,750,200,\nB,750,200,90\nC,750,900,\nD,750,,');
+    assert.deepEqual(spools.map(s => s.remainingGrams), [550, 90, 0, 750]);
+  });
+
+  it('keeps price, weight, net weight and spool weight in a hand-made file as they were', () => {
+    const { spools } = parseSpoolCsv('name,price,weight,net weight\nA,10,100,250');
+    assert.deepEqual([spools[0].costPerKg, spools[0].remainingGrams, spools[0].spoolGrams], [10, 100, 250]);
+    const own = parseSpoolCsv('name,price,spool weight\nB,-,250').spools[0];
+    assert.deepEqual([own.costPerKg, own.remainingGrams, own.spoolGrams], [num(settings.filamentCost) || 25, 250, 250]);
+  });
+
   it('gives each spool its own id', () => {
     const { spools } = parseSpoolCsv('name\nA\nB\nC', 50);
     assert.deepEqual(spools.map(s => s.id), [50, 51, 52]);
@@ -91,6 +130,94 @@ describe('parseSpoolCsv', () => {
     assert.throws(() => parseSpoolCsv(''), /empty/);
     const big = 'name\n' + Array.from({ length: MAX_CSV_ROWS + 1 }, (_, i) => 'S' + i).join('\n');
     assert.throws(() => parseSpoolCsv(big), /more than/);
+  });
+});
+
+describe('parseSpoolCsv: a Spoolman export', () => {
+  beforeEach(resetApp);
+  const GALAXY = {
+    archived: 'False', 'filament.color_hex': 'FF8800', 'filament.density': '1.27', 'filament.diameter': '1.75',
+    'filament.id': '4', 'filament.material': 'PETG', 'filament.name': 'Galaxy', 'filament.price': '22.5',
+    'filament.registered': '2025-02-01 10:00:00', 'filament.spool_weight': '250.0', 'filament.vendor.name': 'Prusament',
+    'filament.weight': '1000.0', filament_id: '4', id: '9', location: 'Shelf 2', used_weight: '700.0',
+  };
+  const one = extra => parseSpoolCsv(spoolman({ ...GALAXY, ...extra }), 5).spools[0];
+
+  it('reads name, material, colour, brand, place, price and what is left', () => {
+    assert.deepEqual(one(), {
+      id: 5, name: 'Galaxy', material: 'PETG', color: '#FF8800', costPerKg: 22.5, spoolGrams: 1000, remainingGrams: 300,
+      notes: '', vendor: 'Prusament', location: 'Shelf 2', refillHistory: [],
+    });
+  });
+
+  it('turns the price of a full spool into a price per kg', () => {
+    const small = one({ 'filament.weight': '250.0', 'filament.price': '10.0', used_weight: '0.0' });
+    assert.deepEqual([small.costPerKg, small.spoolGrams, small.remainingGrams], [40, 250, 250]);
+  });
+
+  it('prefers the price and the weight set on the spool itself', () => {
+    const own = one({ price: '15.0', initial_weight: '750.0', used_weight: '50.0' });
+    assert.deepEqual([own.costPerKg, own.spoolGrams, own.remainingGrams], [20, 750, 700]);
+  });
+
+  it('keeps the filament price with the filament weight on a spool that was entered half used', () => {
+    const half = one({ initial_weight: '500.0', used_weight: '100.0' });
+    assert.deepEqual([half.costPerKg, half.spoolGrams, half.remainingGrams], [22.5, 500, 400]);
+  });
+
+  it('never reads the empty spool as filament', () => {
+    const none = one({ 'filament.weight': '', spool_weight: '240.0', used_weight: '100.0' });
+    assert.deepEqual([none.costPerKg, none.spoolGrams, none.remainingGrams], [22.5, 1000, 900]);
+  });
+
+  it('uses the cost from Defaults when no price was typed, and keeps a price of 0', () => {
+    settings.filamentCost = '31';
+    assert.equal(one({ 'filament.price': '' }).costPerKg, 31);
+    assert.equal(one({ price: '0.0' }).costPerKg, 0);
+  });
+
+  it('copes with more used than there was and with a rounding rest', () => {
+    assert.equal(one({ used_weight: '1200.5' }).remainingGrams, 0);
+    assert.equal(one({ used_weight: '5.684341886080802e-14' }).remainingGrams, 1000);
+    assert.equal(one({ used_weight: '123.45678901' }).remainingGrams, 876.54);
+  });
+});
+
+describe('parseSpoolCsv: an OctoPrint SpoolManager export', () => {
+  beforeEach(resetApp);
+  const MATTE = {
+    'Spool Name': 'Matte black', 'Color Name': 'black', 'Color Code [hex]': '#1a1a1a', Vendor: 'Extrudr', Material: 'PLA',
+    'Density [g/cm3]': '1.24', 'Diameter [mm]': '1.75', 'Total weight [g]': '750.0', 'Spool weight [g]': '230.0',
+    'Used weight [g]': '412.5', 'Purchased on [dd.mm.yyyy]': '01.02.2025', Cost: '21.0', 'Cost unit': '€',
+  };
+  const list = (...rows) => parseSpoolCsv(spoolManager(...rows.map(r => ({ ...MATTE, ...r }))), 5).spools;
+
+  it('reads name, colour code, brand, price per kg and what is left', () => {
+    assert.deepEqual(list({})[0], {
+      id: 5, name: 'Matte black', material: 'PLA', color: '#1a1a1a', costPerKg: 28, spoolGrams: 750, remainingGrams: 337.5,
+      notes: '', vendor: 'Extrudr', refillHistory: [],
+    });
+  });
+
+  it('reads - as blank: no brand called -, the default cost, a full spool', () => {
+    settings.filamentCost = '31';
+    const s = list({ Vendor: '-', Cost: '-', 'Used weight [g]': '-', 'Color Code [hex]': '-' })[0];
+    assert.equal('vendor' in s, false);
+    assert.deepEqual([s.costPerKg, s.spoolGrams, s.remainingGrams, s.color], [31, 750, 750, '#222222']);
+  });
+
+  it('is not thrown off by an inch mark or a quoted word in a cell', () => {
+    const [a, b] = list({ 'Spool Name': '2.85" ABS', Vendor: 'The "good" one', Note: '1/2"' }, { 'Spool Name': 'Next, one' });
+    assert.deepEqual([a.name, a.vendor, a.remainingGrams], ['2.85" ABS', 'The "good" one', 337.5]);
+    assert.deepEqual([b.name, b.remainingGrams, b.costPerKg], ['Next, one', 337.5, 28]);
+  });
+
+  it('reads the same list after a spreadsheet saved it with its own quoting', () => {
+    const text = SPOOLMANAGER.join(',') + '\r\n' + SPOOLMANAGER.map(h => MATTE[h] ?? '-').join(',') + '\r\n';
+    assert.deepEqual(parseSpoolCsv(text, 5).spools, list({}));
+    const mixed = SPOOLMANAGER.map(h => `"${h}"`).join(',') + '\n'
+      + SPOOLMANAGER.map(h => MATTE[h] ?? '-').map(c => (/^[\d.]+$/.test(c) ? c : `"${c}"`)).join(',') + '\n';
+    assert.deepEqual(parseSpoolCsv(mixed, 5).spools, list({}));
   });
 });
 

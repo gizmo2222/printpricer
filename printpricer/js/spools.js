@@ -3,12 +3,12 @@
 // Each spool keeps a refillHistory array of { date, grams, afterGrams, op }
 // (optional note) entries, one per refill, so consumption can be audited.
 
-import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=69';
-import { loadSpools, saveSpools, loadHistory } from './storage.js?v=69';
-import { escapeHtml, num, safeColor, fmt } from './utils.js?v=69';
-import { toast, toastWithUndo, friendlyError } from './ui.js?v=69';
-import { renderFilaments } from './filaments.js?v=69';
-import { logActivity } from './firebase.js?v=69';
+import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=70';
+import { loadSpools, saveSpools, loadHistory } from './storage.js?v=70';
+import { escapeHtml, num, safeColor, fmt } from './utils.js?v=70';
+import { toast, toastWithUndo, friendlyError } from './ui.js?v=70';
+import { renderFilaments } from './filaments.js?v=70';
+import { logActivity } from './firebase.js?v=70';
 
 /** Clamp raw spool form strings to non-negative numbers. */
 export function normalizeSpoolInput(f) {
@@ -90,26 +90,63 @@ export function parseCsv(text) {
   return rows;
 }
 
-// Header aliases, matched after lower-casing and turning _ and . into spaces.
-// The SpoolManager/Spoolman names (filament.name, filament.color_hex, remaining_weight,
-// initial_weight, filament.spool_weight) are assumed, not checked against a real export.
+// Header aliases, matched after lower-casing, dropping a unit such as [g] and turning _ and . into spaces.
 const CSV_ALIASES = {
-  name: ['name', 'spool', 'filament', 'filament name'],
+  name: ['name', 'spool', 'filament', 'filament name', 'spool name'],
   material: ['material', 'type', 'filament material'],
-  color: ['color', 'colour', 'color hex', 'colour hex', 'hex', 'filament color hex'],
+  color: ['color', 'colour', 'color hex', 'colour hex', 'hex', 'filament color hex', 'color code'],
   costPerKg: ['cost/kg', 'cost per kg', 'price', 'price per kg', 'cost', 'filament price'],
   remainingGrams: ['remaining', 'remaining weight', 'grams', 'weight', 'remaining grams'],
+  usedGrams: ['used weight', 'used grams'],
   spoolGrams: ['spool weight', 'initial weight', 'spool grams', 'net weight', 'filament weight'],
-  vendor: ['vendor', 'brand', 'manufacturer', 'vendor name'],
+  vendor: ['vendor', 'brand', 'manufacturer', 'vendor name', 'filament vendor name'],
   location: ['location', 'storage', 'storage location'],
 };
 
-function headerKey(h) { return String(h).toLowerCase().replace(/[_.]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+// The spool exports of Spoolman and of OctoPrint's SpoolManager, known by headers that only they write (names taken
+// from their export code). A price there buys a full spool, so each price lists the weights it can belong to, best
+// first. Their "spool weight" is the empty spool and is never read as filament.
+const SPOOL_EXPORTS = [
+  {
+    marks: ['filament.name', 'used_weight'],
+    full: ['initial_weight', 'filament.weight'],
+    prices: { price: ['initial_weight', 'filament.weight'], 'filament.price': ['filament.weight', 'initial_weight'] },
+  },
+  {
+    marks: ['spool name', 'total weight [g]', 'used weight [g]'],
+    full: ['total weight [g]'],
+    prices: { cost: ['total weight [g]'] },
+  },
+];
+
+function headerKey(h) {
+  return String(h).toLowerCase().replace(/\[[^\]]*\]\s*$/, '').replace(/[_.]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
 
 function csvNumber(v) {
+  if (/^\s*[\d.]+e[-+]?\d+\s*$/i.test(v ?? '')) return String(v).trim(); // 5.7e-14, as Python writes a rounding rest
   let t = String(v ?? '').replace(/[^0-9.,]/g, '');
   t = t.includes(',') && !t.includes('.') ? t.replace(',', '.') : t.replace(/,/g, '');
   return t;
+}
+
+/** Grams on a full spool and cost per kg ('' = no price given) from one row of such an export. */
+function exportFigures(kind, head, row) {
+  const cell = h => csvNumber(row[head.indexOf(h)]);
+  const grams = names => names.map(h => num(cell(h))).find(g => g > 0);
+  const price = Object.keys(kind.prices).find(h => cell(h) !== '');
+  return {
+    spoolGrams: grams(kind.full),
+    costPerKg: price ? (num(cell(price)) / (grams(kind.prices[price]) || 1000) * 1000).toFixed(2) : '',
+  };
+}
+
+/** SpoolManager quotes every cell but does not double a quote inside one: 2.85" would shift the rest of the file. */
+function spoolManagerRows(text) {
+  const src = String(text).replace(/^\uFEFF/, '');
+  if (!/^"spool name","/i.test(src)) return null;
+  const rows = src.split(/\r?\n/).filter(Boolean).map(line => line.replace(/^"|"$/g, '').split('","'));
+  return rows.every(r => r.length === rows[0].length) ? rows : null;
 }
 
 /**
@@ -117,7 +154,7 @@ function csvNumber(v) {
  * Rows without a name are skipped. Throws when there is no name column or too many rows.
  */
 export function parseSpoolCsv(text, now = Date.now()) {
-  const rows = parseCsv(text);
+  const rows = spoolManagerRows(text) || parseCsv(text);
   if (!rows.length) throw new Error('This CSV file is empty.');
   const cols = {};
   rows[0].forEach((h, i) => {
@@ -126,7 +163,12 @@ export function parseSpoolCsv(text, now = Date.now()) {
   });
   if (!('name' in cols)) throw new Error('No name column found. The first row needs a header such as name, material, color, cost/kg, remaining.');
   if (rows.length - 1 > MAX_CSV_ROWS) throw new Error(`This file has more than ${MAX_CSV_ROWS} rows.`);
-  const get = (r, f) => (f in cols ? String(r[cols[f]] ?? '').trim() : '');
+  const head = rows[0].map(h => String(h).trim().toLowerCase());
+  const kind = SPOOL_EXPORTS.find(k => k.marks.every(h => head.includes(h)));
+  const get = (r, f) => {
+    const v = f in cols ? String(r[cols[f]] ?? '').trim() : '';
+    return kind && v === '-' ? '' : v; // SpoolManager writes - for a missing value
+  };
   const spools = [];
   let skipped = 0;
   for (const r of rows.slice(1)) {
@@ -136,12 +178,14 @@ export function parseSpoolCsv(text, now = Date.now()) {
     const material = MATERIALS.find(m => m.toLowerCase() === mat) || 'Other';
     let hex = get(r, 'color');
     if (/^[0-9a-f]{3,8}$/i.test(hex)) hex = '#' + hex;
+    const full = kind ? exportFigures(kind, head, r)
+      : { spoolGrams: csvNumber(get(r, 'spoolGrams')), costPerKg: csvNumber(get(r, 'costPerKg')) };
     const norm = normalizeSpoolInput({
-      costPerKg: csvNumber(get(r, 'costPerKg')) || settings.filamentCost || '25',
-      spoolGrams: csvNumber(get(r, 'spoolGrams')),
+      costPerKg: full.costPerKg || settings.filamentCost || '25',
+      spoolGrams: full.spoolGrams,
       remainingGrams: '0',
     });
-    const remainingRaw = csvNumber(get(r, 'remainingGrams'));
+    const remaining = csvNumber(get(r, 'remainingGrams')), used = csvNumber(get(r, 'usedGrams'));
     const det = normalizeSpoolDetails({ vendor: get(r, 'vendor'), location: get(r, 'location') });
     spools.push({
       id: now + spools.length,
@@ -149,7 +193,8 @@ export function parseSpoolCsv(text, now = Date.now()) {
       color: safeColor(hex, '#222222'),
       costPerKg: norm.costPerKg,
       spoolGrams: norm.spoolGrams,
-      remainingGrams: remainingRaw === '' ? norm.spoolGrams : Math.max(0, num(remainingRaw)),
+      remainingGrams: remaining !== '' ? Math.max(0, num(remaining))
+        : used !== '' ? Math.max(0, +(norm.spoolGrams - num(used)).toFixed(2)) : norm.spoolGrams,
       notes: '',
       ...(det.vendor && { vendor: det.vendor }),
       ...(det.location && { location: det.location }),
