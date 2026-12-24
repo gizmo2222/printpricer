@@ -1,15 +1,15 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
-import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=68';
-import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=68';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol } from './utils.js?v=68';
-import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=68';
-import { markOnboardingComplete } from './onboarding.js?v=68';
-import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=68';
-import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=68';
-import { logActivity } from './firebase.js?v=68';
-import { clearEditingMode } from './products.js?v=68';
-import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=68';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=69';
+import { loadHistory, saveHistory, loadSpools, saveSpools, getActivePrinter } from './storage.js?v=69';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol } from './utils.js?v=69';
+import { toast, toastWithUndo, switchToPane, openPrintSheet } from './ui.js?v=69';
+import { markOnboardingComplete } from './onboarding.js?v=69';
+import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=69';
+import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=69';
+import { logActivity } from './firebase.js?v=69';
+import { clearEditingMode } from './products.js?v=69';
+import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=69';
 
 let lastStampAt = 0; // double-tap guard: taps within STAMP_DEBOUNCE_MS of the last stamp are ignored
 let lastEntryId = 0; // keeps archive ids unique even within one millisecond
@@ -23,6 +23,9 @@ const STATUS_LABELS = { draft: 'Draft', sent: 'Sent', accepted: 'Accepted', prin
 export function entryStatus(e) {
   return QUOTE_STATUSES.includes(e?.status) ? e.status : 'draft';
 }
+// B41: the customer said yes. A draft or a sent quote is not a sale yet.
+const WON_STATUSES = ['accepted', 'printed', 'paid'];
+const isWon = e => WON_STATUSES.includes(entryStatus(e));
 
 function applyFilter(rows) {
   let out = rows.slice();
@@ -105,6 +108,9 @@ function entryNet(e) {
  * Archive totals for the last `months` local calendar months (oldest first),
  * plus per-printer quotes, hours and kWh over the same window.
  * Entries with an unparseable date, or outside the window, are skipped.
+ * B41: once any entry in the window is won (accepted, printed or paid), only won
+ * entries count (`wonOnly`) and the others are summed in `open`. With no such
+ * status, every entry counts.
  */
 export function summarizeArchive(entries, { months = 12, now = new Date() } = {}) {
   const count = Math.max(1, Math.floor(num(months)) || 1);
@@ -116,13 +122,23 @@ export function summarizeArchive(entries, { months = 12, now = new Date() } = {}
     rows.push(row);
     byYm.set(ym, row);
   }
-  const byPrinter = new Map();
+  const inWindow = [];
   for (const e of entries || []) {
     if (!e) continue;
     const d = new Date(e.date);
     if (isNaN(d.getTime())) continue;
     const row = byYm.get(localYm(d));
-    if (!row) continue;
+    if (row) inWindow.push([e, row]);
+  }
+  const wonOnly = inWindow.some(([e]) => isWon(e));
+  const open = { quotes: 0, revenue: 0 };
+  const byPrinter = new Map();
+  for (const [e, row] of inWindow) {
+    if (wonOnly && !isWon(e)) {
+      open.quotes += 1;
+      open.revenue += num(e.breakdown?.total);
+      continue;
+    }
     const hours = num(e.hours) * clampQuantity(e.quantity); // B7: e.hours is per unit
     const kwh = entryKwh(e);
     row.quotes += 1;
@@ -145,7 +161,7 @@ export function summarizeArchive(entries, { months = 12, now = new Date() } = {}
     for (const k of ['quotes', 'revenue', 'net', 'margin', 'hours', 'kwh']) t[k] += r[k];
     return t;
   }, { quotes: 0, revenue: 0, net: 0, margin: 0, hours: 0, kwh: 0 });
-  return { months: rows, printers, totals };
+  return { months: rows, printers, totals, wonOnly, open };
 }
 
 function monthLabel(ym, opts) {
@@ -180,7 +196,7 @@ export function renderDashboard(entries = loadHistory()) {
   const block = document.getElementById('archive-dashboard');
   const body = document.getElementById('archive-dashboard-body');
   if (!block || !body) return;
-  const { months, printers, totals } = summarizeArchive(entries);
+  const { months, printers, totals, open } = summarizeArchive(entries);
   if (totals.quotes === 0) {
     block.toggleAttribute('hidden', true);
     body.innerHTML = '';
@@ -202,6 +218,10 @@ export function renderDashboard(entries = loadHistory()) {
       stat('Hours', formatHours(totals.hours)) +
       stat('kWh', totals.kwh.toFixed(1)) +
     `</div>` +
+    (open.quotes > 0
+      ? `<p class="note-11">Only accepted, printed and paid quotes count here. ${open.quotes} ` +
+        `quote${open.quotes === 1 ? '' : 's'} not won yet: ${escapeHtml(fmt(open.revenue))}.</p>`
+      : '') +
     `<table class="dash-printers"><thead><tr><th scope="col">Printer</th><th scope="col">Quotes</th>` +
     `<th scope="col">Hours</th><th scope="col">kWh</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
@@ -218,9 +238,12 @@ export function renderHistory() {
 
   if (callout) {
     if (h.length > 0) {
-      const totalRevenue = h.reduce((s, e) => s + num(e.breakdown?.total), 0);
+      const { wonOnly } = summarizeArchive(h); // B41: the same rule as the dashboard
+      const counted = wonOnly ? h.filter(isWon) : h;
+      const revenue = escapeHtml(fmt(counted.reduce((s, e) => s + num(e.breakdown?.total), 0)));
       callout.classList.add('active-info');
-      callout.innerHTML = `${h.length} · ${escapeHtml(fmt(totalRevenue))} TOTAL<span class="id">A</span>`;
+      callout.innerHTML = (wonOnly ? `${counted.length} OF ${h.length} WON · ${revenue}` : `${h.length} · ${revenue} TOTAL`) +
+        '<span class="id">A</span>';
     } else {
       callout.classList.remove('active-info');
       callout.innerHTML = `Saved estimates<span class="id">A</span>`;
@@ -381,6 +404,59 @@ function deleteFromHistory(id) {
   if (!confirm(`Delete ${label} from the archive? This cannot be undone.`)) return;
   saveHistory(loadHistory().filter(x => x.id !== id));
   renderHistory();
+  offerGramsBack(entry);
+}
+
+/**
+ * B41: what deleting `entry` could give back, as [{ spool, grams }] with spools
+ * from the list passed in. The rows say what the stamp really took (`taken`, for
+ * the whole order). Entries from before B41 do not: for them it is grams ×
+ * quantity, up to a full spool. A spool whose count was set by hand after the
+ * stamp (its refill log says so) is left out, because that count is right.
+ */
+function gramsToPutBack(entry, spools) {
+  const stampedAt = new Date(entry?.date).getTime();
+  const qty = clampQuantity(entry?.quantity);
+  const parts = [];
+  for (const f of entry?.filaments || []) {
+    const spool = f?.spoolId ? spools.find(s => s.id === f.spoolId) : null;
+    if (!spool) continue;
+    if ((spool.refillHistory || []).some(r => new Date(r?.date).getTime() > stampedAt)) continue;
+    let part = parts.find(p => p.spool === spool);
+    if (!part) parts.push(part = { spool, grams: 0 });
+    if (f.taken != null) {
+      part.grams += Math.max(0, num(f.taken));
+    } else {
+      const full = num(spool.spoolGrams);
+      const room = full > 0 ? Math.max(0, full - num(spool.remainingGrams) - part.grams) : Infinity;
+      part.grams += Math.min(room, Math.max(0, num(f.grams)) * qty);
+    }
+  }
+  return parts.map(p => ({ spool: p.spool, grams: +p.grams.toFixed(2) })).filter(p => p.grams > 0);
+}
+
+// "200 g was taken from Black PLA, 50 g from Red PLA"; a long list becomes one sum.
+function gramsPhrase(parts, verb, prep) {
+  const g = n => `${+n.toFixed(1)} g`;
+  if (parts.length > 3) return `${g(parts.reduce((s, p) => s + p.grams, 0))} ${verb} ${prep} ${parts.length} spools`;
+  return parts.map((p, i) => `${g(p.grams)} ${i ? '' : verb + ' '}${prep} ${p.spool.name}`).join(', ');
+}
+
+// Asks, never puts grams back on its own: a job that was printed really used them.
+function offerGramsBack(entry) {
+  const taken = gramsToPutBack(entry, loadSpools());
+  if (!taken.length) return;
+  toastWithUndo(`Deleted. ${gramsPhrase(taken, 'was taken', 'from')}`, () => {
+    const spools = loadSpools();
+    const back = gramsToPutBack(entry, spools);
+    if (!back.length) return;
+    back.forEach(p => { p.spool.remainingGrams = +(num(p.spool.remainingGrams) + p.grams).toFixed(2); });
+    saveSpools(spools);
+    renderFilaments();
+    recalc();
+    logActivity(`put ${gramsPhrase(back, 'back', 'on')}`);
+    toast(gramsPhrase(back, 'back', 'on'));
+  }, 8000, 'Put it back');
 }
 
 export function initArchive() {
@@ -483,6 +559,30 @@ async function stampAndArchive() {
     const existing = loadHistory();
     const id = Math.max(Date.now(), lastEntryId + 1, ...existing.map(x => Number(x.id) || 0).map(n => n + 1));
     lastEntryId = id;
+
+    // What each linked spool loses, worked out before the entry is saved so its
+    // rows can say it (B41): `taken` is what the whole order really took, and a
+    // short spool gives only what it has. `touched` keeps the before-values.
+    const spools = loadSpools();
+    const touched = []; // [{id, before}] for undo
+    let deductedTotal = 0;
+    const newlyLow = [];
+    const shortages = spoolShortfalls(spools); // before deducting; never blocks
+    const rows = filaments.map(f => {
+      const { taken: _loaded, ...row } = f; // a loaded entry's figure is not this one's
+      if (!f.spoolId) return row;
+      const spool = spools.find(s => s.id === f.spoolId);
+      if (!spool) return { ...row, taken: 0 };
+      // B7: the order prints every unit, so deduct grams × quantity.
+      const used = Math.max(0, num(f.grams)) * order.quantity;
+      const had = spool.remainingGrams;
+      if (!touched.some(t => t.id === spool.id)) touched.push({ id: spool.id, before: had });
+      spool.remainingGrams = Math.max(0, +(had - used).toFixed(2));
+      deductedTotal += used;
+      if (had >= LOW_STOCK_THRESHOLD && spool.remainingGrams < LOW_STOCK_THRESHOLD) newlyLow.push(spool.name);
+      return { ...row, taken: +Math.max(0, num(had) - num(spool.remainingGrams)).toFixed(2) };
+    });
+
     const entry = {
       id,
       name,
@@ -491,7 +591,7 @@ async function stampAndArchive() {
       grams: totalGrams,
       printerId: printer?.id || null,
       printerName: printer?.name || null,
-      filaments: filaments.map(f => ({ ...f })),
+      filaments: rows,
       addons: {
         laborMinutes:  num(addons.laborMinutes),
         packagingCost: num(addons.packagingCost),
@@ -557,24 +657,7 @@ async function stampAndArchive() {
       return;
     }
 
-    // Deduct grams from linked spools; `touched` keeps the before-values for undo.
-    const spools = loadSpools();
-    const touched = []; // [{id, before}] for undo
-    let deductedTotal = 0;
-    const newlyLow = [];
-    const shortages = spoolShortfalls(spools); // before deducting; never blocks
-    filaments.forEach(f => {
-      if (!f.spoolId) return;
-      const spool = spools.find(s => s.id === f.spoolId);
-      if (!spool) return;
-      // B7: the order prints every unit, so deduct grams × quantity.
-      const used = Math.max(0, num(f.grams)) * order.quantity;
-      if (!touched.some(t => t.id === spool.id)) touched.push({ id: spool.id, before: spool.remainingGrams });
-      const wasAbove = spool.remainingGrams >= LOW_STOCK_THRESHOLD;
-      spool.remainingGrams = Math.max(0, +(spool.remainingGrams - used).toFixed(2));
-      deductedTotal += used;
-      if (wasAbove && spool.remainingGrams < LOW_STOCK_THRESHOLD) newlyLow.push(spool.name);
-    });
+    // Only a quote that was saved takes the grams.
     if (deductedTotal > 0) {
       saveSpools(spools);
       renderFilaments();

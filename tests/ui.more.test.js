@@ -107,6 +107,27 @@ describe('toastWithUndo', () => {
     assert.ok(!has('toast', 'show') && !has('toast', 'undo'));
   });
 
+  test('B41: the button can say something else than Undo', () => {
+    let btn;
+    document.createElement = tag => { const e = realCreate(tag); if (tag === 'button') btn = e; return e; };
+    toastWithUndo('Deleted', () => {}, 8000, 'Put it back');
+    assert.equal(btn.textContent, 'Put it back');
+    assert.equal(btn.title, 'Put it back (Alt+Z)');
+    toastWithUndo('Deleted', () => {});
+    assert.equal(btn.textContent, 'Undo');
+    assert.equal(btn.title, 'Undo (Alt+Z)');
+  });
+
+  test('B41: a toast shown by undoFn stays up', () => {
+    toastWithUndo('Deleted', () => toast('Restored'));
+    elHandlers('button', 'click')[0]({ stopPropagation() {} });
+    assert.ok(has('toast', 'show'), 'closing the undo toast must not take the new one with it');
+    assert.ok(!has('toast', 'undo'));
+    assert.equal(el('toast').textContent, 'Restored');
+    mock.timers.tick(1800);
+    assert.ok(!has('toast', 'show'));
+  });
+
   test('undo fires within the window', () => {
     let calls = 0;
     toastWithUndo('x', () => { calls++; }, 3000);

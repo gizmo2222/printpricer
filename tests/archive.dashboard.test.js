@@ -104,6 +104,57 @@ describe('summarizeArchive', () => {
   });
 });
 
+describe('B41: quotes not won yet', () => {
+  const quote = (status, total, date = at(2026, 3)) => entry({ status, date, breakdown: { total } });
+
+  it('once one is accepted, printed or paid, only those count', () => {
+    for (const won of ['accepted', 'printed', 'paid']) {
+      const s = summarizeArchive([
+        quote(won, 20), quote('sent', 5), quote('draft', 7), quote(undefined, 9, at(2026, 2)),
+      ], { now: NOW });
+      assert.equal(s.wonOnly, true);
+      assert.deepEqual(s.open, { quotes: 3, revenue: 21 });
+      assert.equal(s.totals.quotes, 1);
+      assert.equal(s.totals.revenue, 20);
+      assert.deepEqual(s.months.slice(-2).map(m => m.revenue), [0, 20]);
+      assert.deepEqual(s.printers.map(p => [p.quotes, p.hours]), [[1, 2]]);
+    }
+  });
+
+  it('with no won quote in the window every entry counts, as before', () => {
+    const s = summarizeArchive([
+      quote('sent', 5), quote(undefined, 9), quote('paid', 100, at(2024, 1)), // paid, but too old to count
+    ], { now: NOW });
+    assert.equal(s.wonOnly, false);
+    assert.deepEqual(s.open, { quotes: 0, revenue: 0 });
+    assert.equal(s.totals.quotes, 2);
+    assert.equal(s.totals.revenue, 14);
+  });
+
+  it('the dashboard and the count above the list say so', () => {
+    resetApp();
+    const now = new Date().toISOString();
+    const show = rows => {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(rows));
+      const origCreate = document.createElement;
+      document.createElement = tag => Object.assign(origCreate(tag), { querySelector: () => ({ textContent: '' }) });
+      try { renderHistory(); } finally { document.createElement = origCreate; }
+      return [el('archive-dashboard-body').innerHTML, el('block-detail-archive').innerHTML];
+    };
+    let [body, callout] = show([quote('paid', 20, now), quote('sent', 5, now), quote('draft', 7.5, now)]);
+    assert.match(body, /Only accepted, printed and paid quotes count here\. 2 quotes not won yet: \$12\.50\./);
+    assert.match(callout, /^1 OF 3 WON · \$20\.00</);
+    [body] = show([quote('paid', 20, now), quote('sent', 5, now)]);
+    assert.match(body, / 1 quote not won yet: \$5\.00\./);
+    [body, callout] = show([quote('paid', 20, now)]);
+    assert.doesNotMatch(body, /not won yet/);
+    assert.match(callout, /^1 OF 1 WON · \$20\.00</);
+    [body, callout] = show([quote('sent', 5, now), quote(undefined, 7.5, now)]);
+    assert.doesNotMatch(body, /not won yet/);
+    assert.match(callout, /^2 · \$12\.50 TOTAL</);
+  });
+});
+
 describe('renderDashboard', () => {
   beforeEach(() => resetApp());
   const now = new Date();

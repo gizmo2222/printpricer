@@ -148,6 +148,50 @@ describe('stamp and archive', () => {
   });
 });
 
+describe('B41: the stamp notes what it took', () => {
+  const stamp = async rows => {
+    seedSheet();
+    filaments.length = 0;
+    rows.forEach(([spoolId, grams]) => filaments.push({ name: 'PLA', grams, costPerKg: '25', spoolId }));
+    setupStamp();
+    await clickHandlers.save();
+    return history()[0].filaments;
+  };
+
+  it('for the whole order, and never more than the spool had', async () => {
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([
+      { id: 's1', name: 'Black', remainingGrams: 500 },
+      { id: 's2', name: 'Red', remainingGrams: 60 },
+    ]));
+    addons.quantity = '2';
+    const rows = await stamp([['s1', '100'], ['s2', '50'], [null, '5'], ['gone', '5']]);
+    assert.deepEqual(rows.map(r => r.taken), [200, 60, undefined, 0]);
+    assert.equal('taken' in rows[2], false);
+    assert.deepEqual(rows.map(r => r.grams), ['100', '50', '5', '5']); // still per unit, as typed
+    assert.deepEqual(spools().map(s => s.remainingGrams), [300, 0]);
+  });
+
+  it('two rows on one spool share what it had', async () => {
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 's1', name: 'Black', remainingGrams: 150 }]));
+    const rows = await stamp([['s1', '100'], ['s1', '100']]);
+    assert.deepEqual(rows.map(r => r.taken), [100, 50]);
+    assert.equal(spools()[0].remainingGrams, 0);
+  });
+
+  it('a loaded entry does not pass its figure on to the next stamp', async () => {
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 's1', name: 'Black', remainingGrams: 500 }]));
+    await stamp([['s1', '100']]);
+    applyEntryToSheet(history()[0]);
+    filaments[0].spoolId = null;
+    setupStamp(); // a second stamp right after the first would be taken for a double tap
+    await clickHandlers.save();
+    assert.equal(history().length, 2);
+    assert.equal('taken' in history()[0].filaments[0], false);
+    assert.equal(history()[1].filaments[0].taken, 100);
+    assert.equal(spools()[0].remainingGrams, 400);
+  });
+});
+
 describe('stamp shortage warning', () => {
   const capture = () => {
     const spans = [];

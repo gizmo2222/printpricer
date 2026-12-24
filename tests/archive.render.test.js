@@ -353,6 +353,125 @@ describe('load, clone, delete', () => {
   });
 });
 
+describe('B41: deleting an entry offers its grams back', () => {
+  let spans;
+  let made;
+  const row = (spoolId, grams, taken) => ({ name: 'PLA', grams, costPerKg: '25', spoolId, ...(taken == null ? {} : { taken }) });
+  const job = (rows, extra = {}) => entry(1, 'Job', '2026-01-10T10:00:00', 10, { filaments: rows, ...extra });
+  const seedSpools = (...rows) => localStorage.setItem(SPOOLS_KEY, JSON.stringify(rows));
+  const left = () => spools().map(s => s.remainingGrams);
+  const del = e => { seed([e]); renderHistory(); clickBtn('del', 0); };
+  const said = () => spans.at(-1)?.textContent;
+  const putBack = () => buttonHandlers.at(-1)({ stopPropagation() {} });
+
+  beforeEach(() => {
+    spans = []; made = [];
+    const prev = document.createElement;
+    document.createElement = tag => {
+      const e = prev(tag);
+      if (tag === 'span') spans.push(e);
+      if (tag === 'button') made.push(e);
+      return e;
+    };
+  });
+
+  it('says what was taken, and gives it back only on the click', () => {
+    seedSpools({ id: 's1', name: 'Black PLA', spoolGrams: 1000, remainingGrams: 700 });
+    del(job([row('s1', '100', 200)], { quantity: 2, status: 'printed' }));
+    assert.deepEqual(history(), []);
+    assert.equal(said(), 'Deleted. 200 g was taken from Black PLA');
+    assert.equal(made.at(-1).textContent, 'Put it back');
+    assert.deepEqual(left(), [700]);
+    putBack();
+    assert.deepEqual(left(), [900]);
+    assert.equal(toastEl().textContent, '200 g back on Black PLA');
+    assert.ok(toastEl().classList.contains('show'));
+  });
+
+  it('names each spool once, and more than three as one sum', () => {
+    const four = ['A', 'B', 'C', 'D'].map(id => ({ id, name: id, remainingGrams: 100 }));
+    seedSpools(...four);
+    del(job([row('A', '10', 10), row('B', '5.25', 5.25), row('A', '2', 2)]));
+    assert.equal(said(), 'Deleted. 12 g was taken from A, 5.3 g from B');
+    putBack();
+    assert.deepEqual(left(), [112, 105.25, 100, 100]);
+    assert.equal(toastEl().textContent, '12 g back on A, 5.3 g on B');
+
+    buttons = {}; items.length = 0;
+    del(job(['A', 'B', 'C', 'D'].map(id => row(id, '10', 10))));
+    assert.equal(said(), 'Deleted. 40 g was taken from 4 spools');
+    putBack();
+    assert.equal(toastEl().textContent, '40 g back on 4 spools');
+  });
+
+  it('an older entry gives back grams × quantity, up to a full spool', () => {
+    seedSpools(
+      { id: 's1', name: 'Plenty', spoolGrams: 1000, remainingGrams: 700 },
+      { id: 's2', name: 'Nearly full', spoolGrams: 1000, remainingGrams: 950 },
+      { id: 's3', name: 'No size', remainingGrams: 10 },
+    );
+    del(job([row('s1', '100'), row('s2', '40'), row('s2', '40'), row('s3', '5')], { quantity: 2 }));
+    assert.equal(said(), 'Deleted. 200 g was taken from Plenty, 50 g from Nearly full, 10 g from No size');
+    putBack();
+    assert.deepEqual(left(), [900, 1000, 20]);
+  });
+
+  it('leaves out a spool that was counted by hand after the stamp', () => {
+    const refill = date => [{ date: new Date(date).getTime(), grams: 300, afterGrams: 1000, op: 'refill' }];
+    seedSpools(
+      { id: 's1', name: 'Refilled since', remainingGrams: 1000, refillHistory: refill('2026-01-11T09:00:00') },
+      { id: 's2', name: 'Refilled before', remainingGrams: 500, refillHistory: refill('2026-01-09T09:00:00') },
+    );
+    del(job([row('s1', '100', 100), row('s2', '30', 30)]));
+    assert.equal(said(), 'Deleted. 30 g was taken from Refilled before');
+    putBack();
+    assert.deepEqual(left(), [1000, 530]);
+  });
+
+  it('offers nothing when no grams can go back', () => {
+    seedSpools({ id: 's1', name: 'Black', remainingGrams: 700 });
+    for (const rows of [[row(null, '100')], [row('gone', '100', 0)], [row('s1', '100', 0)], [row('s1', '0')], []]) {
+      buttons = {}; items.length = 0;
+      del(job(rows));
+    }
+    assert.equal(buttonHandlers.length, 0);
+    assert.deepEqual(left(), [700]);
+  });
+
+  it('works from the stock as it is at the click', () => {
+    seedSpools({ id: 's1', name: 'Black', remainingGrams: 700 }, { id: 's2', name: 'Red', remainingGrams: 100 });
+    del(job([row('s1', '100', 100), row('s2', '10', 10)]));
+    seedSpools({ id: 's1', name: 'Black', remainingGrams: 650 }); // used 50 g more, Red deleted
+    putBack();
+    assert.deepEqual(left(), [750]);
+    assert.equal(toastEl().textContent, '100 g back on Black');
+  });
+
+  it('Clear archive never offers it', async () => {
+    seedSpools({ id: 's1', name: 'Black', remainingGrams: 700 });
+    wire();
+    seed([job([row('s1', '100', 100)])]);
+    await fire('clear-history', 'click');
+    assert.deepEqual(history(), []);
+    assert.equal(buttonHandlers.length, 0);
+    assert.deepEqual(left(), [700]);
+  });
+
+  it('in cloud mode the group log says what went back', () => {
+    enterCloudMode();
+    const logged = [];
+    fb.collection = (_db, ...p) => p.join('/');
+    fb.doc = (_db, ...p) => p.join('/');
+    fb.addDoc = async (_c, data) => { logged.push(data.action); };
+    fb.setDoc = async () => {};
+    fb.deleteDoc = async () => {};
+    seedSpools({ id: 's1', name: 'Black', remainingGrams: 700 });
+    del(job([row('s1', '100', 100)]));
+    putBack();
+    assert.deepEqual(logged, ['put 100 g back on Black']);
+  });
+});
+
 describe('initArchive wiring', () => {
   it('reset-quote clears the sheet, add-ons and edit mode', async () => {
     wire();

@@ -13,7 +13,7 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 3-18 | imports | all `?v=68` |
+| 3-18 | imports | all `?v=69` |
 | 20-28 | title-block date | sets `#title-date` |
 | 29-37 | tabs | `initTabs`, `onPaneShow`, `hideStickyTotal` 31 |
 | 39-44 | `initPickerOverlay`, `migrateLegacySinglePrinter` | before printer UI |
@@ -70,18 +70,18 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 | 130-148 | `makeCollectionSaver`, `saveSpools/History/Printers/Products` | archive saver is `saveHistory` |
 | 153-160 | `seedGroupCollection(name, data, gid)` | full write for a new group |
 
-**ui.js** (307 lines) — focus trap, errors, toasts, picker overlay, tabs, sync indicator. Imports nothing.
+**ui.js** (317 lines) — focus trap, errors, toasts, picker overlay, tabs, sync indicator. Imports nothing.
 
 | Lines | Symbol | Note |
 |---|---|---|
 | 5-34 | `FOCUSABLE`, `focusables`, `trapFocus` 13, `focusFirstIn` 30 | modal focus handling |
 | 37-56 | `friendlyError` | Firebase codes to plain text |
-| 63-84 | `toast` | |
-| 88-147 | `toastWithUndo` | 5 s window, Alt+Z |
-| 151-154 | `pickerSwatch` | local colour check |
-| 159-227 | `openPicker` 159, `closePicker` 203, `initPickerOverlay` 214 | |
-| 230-267 | `onPaneShow` 231, `initTabs` 233, `activePane` 261, `switchToPane` 265 | arrow-key tablist |
-| 274-307 | `updateSyncIndicator` | Synced flash, error state |
+| 63-83 | `toast` | |
+| 97-157 | `toastWithUndo` | 5 s window and "Undo" unless told otherwise, Alt+Z; closes before it calls `undoFn`, so a toast from there stays |
+| 161-164 | `pickerSwatch` | local colour check |
+| 169-237 | `openPicker` 169, `closePicker` 213, `initPickerOverlay` 224 | |
+| 241-277 | `onPaneShow` 241, `initTabs` 243, `activePane` 271, `switchToPane` 275 | arrow-key tablist |
+| 284-317 | `updateSyncIndicator` | Synced flash, error state |
 
 **utils.js** (199 lines) — pure helpers. Imports nothing.
 
@@ -163,19 +163,20 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 | 800-840 | `localYmd` 800, `exportProductsCsv` 804 | figures cover the units in the last column, `quantity`; labour and shipping once |
 | 842-852 | `initProductsUI` | |
 
-**archive.js** (702 lines) — quote history, B18 dashboard, stamp and archive, CSV, print.
+**archive.js** (785 lines) — quote history, B18 dashboard, stamp and archive, CSV, print.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 14-57 | `lastStampAt` 14 (double-tap debounce), `applyFilter` 27, `rebuildMonthDropdown` 45 | |
-| 93-207 | dashboard: `entryKwh` 93, `entryNet` 99, `summarizeArchive` 109, `monthLabel` 151, `dashboardChart` 157, `renderDashboard` 179 | last 12 local months, kWh = electricity / snapshot $/kWh |
-| 209-313 | `renderHistory` | calls `renderDashboard` before its early returns; per-row Share link button `data-share` calls `copyShareLink` |
-| 315-384 | `applyEntryToSheet` 315, `loadFromHistory` 360, `cloneFromHistory` 369, `deleteFromHistory` 378 | |
-| 386-452 | `initArchive` | save-quote, reset, filters, CSV |
-| 454-613 | `stampAndArchive` | deducts spools, undo toast, low-stock and short-stock warning |
-| 615-621 | `localYm`, `localYmd` | local-time month and day keys |
-| 623-673 | `exportArchiveCsv` | |
-| 675-702 | `printQuote` | popup CSS only; body comes from `quoteBodyHtml(quotePayload(e))` in share.js |
+| 14-60 | `lastStampAt` 14 (double-tap debounce), `applyFilter` 30, `rebuildMonthDropdown` 48 | |
+| 96-227 | dashboard: `entryKwh` 96, `entryNet` 102, `summarizeArchive` 115, `monthLabel` 167, `dashboardChart` 173, `renderDashboard` 195 | last 12 local months, kWh = electricity / snapshot $/kWh; once one of them is won (`isWon`), only won ones count and `open` holds the rest (B41) |
+| 229-336 | `renderHistory` | calls `renderDashboard` before its early returns; per-row Share link button `data-share` calls `copyShareLink` |
+| 338-408 | `applyEntryToSheet` 338, `loadFromHistory` 383, `cloneFromHistory` 392, `deleteFromHistory` 401 | |
+| 417-460 | `gramsToPutBack` 417, `gramsPhrase` 439, `offerGramsBack` 446 | after a delete: "Put it back" toast; `taken` per row, older entries grams × quantity up to a full spool; skips a spool refilled since |
+| 462-528 | `initArchive` | save-quote, reset, filters, CSV |
+| 530-696 | `stampAndArchive` | deducts spools and keeps what it took in `filaments[i].taken`, undo toast, low-stock and short-stock warning |
+| 698-704 | `localYm`, `localYmd` | local-time month and day keys |
+| 706-756 | `exportArchiveCsv` | |
+| 758-785 | `printQuote` | popup CSS only; body comes from `quoteBodyHtml(quotePayload(e))` in share.js |
 
 **share.js** (256 lines) — B20 shareable read-only quote link in the URL fragment (`#quote=` plus base64url JSON,
 never sent to a server, no customer name). `quotePayload` (customer-facing keys only), `encodeQuote`,
@@ -263,9 +264,9 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 
 | Test file | Lines | Tests | Covers |
 |---|---|---|---|
-| `archive.test.js` | 252 | 15 | stamp, CSV, apply entry, short-stock toast |
-| `archive.render.test.js` | 786 | 55 | history list, filters, print quote, archive-double-tap |
-| `archive.dashboard.test.js` | 156 | 11 | `summarizeArchive` months, kWh, net, printers; `renderDashboard` |
+| `archive.test.js` | 352 | 22 | stamp, CSV, apply entry, short-stock toast |
+| `archive.render.test.js` | 905 | 63 | history list, filters, print quote, archive-double-tap |
+| `archive.dashboard.test.js` | 207 | 14 | `summarizeArchive` months, kWh, net, printers, quotes not won yet; `renderDashboard` |
 | `auth-ui.test.js` | 682 | 57 | account modal, group section, busy states |
 | `calc.test.js` | 690 | 73 | `computeCost`, `recalc`, fees, target price, callouts |
 | `filaments.test.js` | 102 | 3 | rows |
@@ -303,7 +304,7 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `spool-details.test.js` | 55 | 5 | B22 detail cleaning, stock value, dried age, CSV vendor/location |
 | `crosscheck.test.js` | 95 | 11 | B33 slicer cost/length/volume lines, `parseWarnings`, red toast |
 | `ui.test.js` | 17 | 1 | toast |
-| `ui.more.test.js` | 504 | 38 | picker, tabs, focus trap, sync indicator |
+| `ui.more.test.js` | 538 | 41 | picker, tabs, focus trap, sync indicator |
 | `utils.test.js` | 285 | 43 | one describe per helper |
 
 Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
@@ -314,7 +315,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
 | Lines | Section | Key ids |
 |---|---|---|
-| 3-16 | head | fonts 10, `styles.css?v=68` (14), JSZip 3.10.2 with SRI, deferred (15) |
+| 3-16 | head | fonts 10, `styles.css?v=69` (14), JSZip 3.10.2 with SRI, deferred (15) |
 | 24-48 | title block, tab bar | `title-date` 31, `account-pill` 32; `.layers` tablist 40, `button.layer[data-pane]` |
 | 51-246 | `pane-calc` (01 Estimate) | `editing-banner` 52, `onboard-card` 57, dropzone 80, Print 89, Filaments 140, Add-ons 150, BOM 181, Breakdown 200, `reset-quote` 237 |
 | 248-335 | `pane-spools` 248, `pane-printers` 277, `pane-products` 306 | `*-count`, `*-form-container`, `*-grid` |
@@ -323,7 +324,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 628 | footer | |
 | 635-710 | account modal, sticky total | `auth-signin` 649, `auth-signedin` 688, `sticky-total` 707 |
 | 712-804 | help modal | static text, formula 759 |
-| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=68` 841 | |
+| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=69` 841 | |
 
 **styles.css** (2556 lines; B20 shared-quote block 2527-2556 at the end; `.backup-note` 669, rows below 668 sit 10 lower; B9 `.spool-short-tag` 449-461, B10 `.spool-toolbar-actions` 971, rows below 448 sit 13 lower)
 

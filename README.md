@@ -135,7 +135,7 @@ The **Spools** layer is a filament library you maintain — each spool tracks:
 - Remaining grams (with low-stock flag below 50 g)
 - Optional notes, vendor, storage location, purchase date and last-dried date
 
-It links into the **Estimate** sheet: type a spool name in the type/color field (or click **Pick from spools**) and the cost auto-fills. When you **Stamp & Archive** the estimate, grams used are deducted from each linked spool's remaining stock; spools that drop below 50 g get a low-stock toast.
+It links into the **Estimate** sheet: type a spool name in the type/color field (or click **Pick from spools**) and the cost auto-fills. When you **Stamp & Archive** the estimate, grams used are deducted from each linked spool's remaining stock; spools that drop below 50 g get a low-stock toast. When you delete the archived estimate, the app says what it took and offers **Put it back**; it never does so on its own, because a printed job really used the filament.
 
 A **Refill** button on the edit form resets a spool's remaining to its full weight when you load a fresh roll.
 
@@ -168,7 +168,7 @@ The app has five numbered layers (tabs):
 - **02 — Spools** — filament inventory: track what you have, what's low, what each cost
 - **03 — Printers** — workshop fleet: per-machine wattage, hourly rate, throughput, multi-color overhead
 - **04 — Defaults** — workspace-wide values: filament cost, electricity rate, failure %, markup %, geometry density / fill fraction
-- **05 — Archive** — saved estimates; click Load to bring one back into the calculator
+- **05 — Archive** — saved estimates; click Load to bring one back into the calculator. The totals count every estimate until you mark one accepted, printed or paid; from then on they count only those and list the rest as not won yet
 
 ---
 

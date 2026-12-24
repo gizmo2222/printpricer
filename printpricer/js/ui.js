@@ -92,9 +92,9 @@ export function openPrintSheet(html) {
   return true;
 }
 
-// A toast with an "Undo" affordance. The undoFn runs on click; auto-dismisses
-// after `windowMs` (default 5000).
-export function toastWithUndo(msg, undoFn, windowMs = 5000) {
+// A toast with a button, "Undo" unless `label` says otherwise. The undoFn runs
+// on click; auto-dismisses after `windowMs` (default 5000).
+export function toastWithUndo(msg, undoFn, windowMs = 5000, label = 'Undo') {
   const t = document.getElementById('toast');
   if (undoCloseFn) undoCloseFn();
   t.classList.remove('error');
@@ -105,7 +105,7 @@ export function toastWithUndo(msg, undoFn, windowMs = 5000) {
   const btn = document.createElement('button');
   btn.className = 'toast-undo-btn';
   btn.type = 'button';
-  btn.textContent = 'Undo';
+  btn.textContent = label;
   t.appendChild(text);
   t.appendChild(btn);
 
@@ -128,7 +128,8 @@ export function toastWithUndo(msg, undoFn, windowMs = 5000) {
     // Nothing focusable may stay behind in the hidden toast.
     t.innerHTML = '';
   };
-  const run = () => { if (undoHandler) undoHandler(); close(); };
+  // Close first: undoFn may show a toast of its own, and close() would wipe it.
+  const run = () => { const fn = undoHandler; close(); if (fn) fn(); };
   function pause() {
     if (!toastTimer) return;
     clearTimeout(toastTimer); toastTimer = null;
@@ -149,7 +150,7 @@ export function toastWithUndo(msg, undoFn, windowMs = 5000) {
   t.addEventListener('mouseleave', resume);
   t.addEventListener('focusout', resume);
   document.addEventListener('keydown', onKey);
-  btn.title = 'Undo (Alt+Z)';
+  btn.title = `${label} (Alt+Z)`;
   btn.setAttribute('aria-keyshortcuts', 'Alt+Z');
 
   toastTimer = setTimeout(close, windowMs);
