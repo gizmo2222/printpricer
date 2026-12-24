@@ -75,9 +75,10 @@ function rebuildCustomerDropdown(allRows) {
 function statusSelectHtml(e) {
   const cur = entryStatus(e);
   const id = escapeHtml(String(e.id));
-  return `<select class="history-status is-${cur}" data-status="${id}" aria-label="Quote status" data-hint="Where this quote stands. Group members can change it.">` +
+  // The hint stands on the box: a browser draws no ::after on a <select>.
+  return `<div class="history-stage" data-hint="Where this quote stands. Group members can change it." data-hint-pos="below"><select class="history-status is-${cur}" data-status="${id}" aria-label="Quote status">` +
     QUOTE_STATUSES.map(s => `<option value="${s}" ${s === cur ? 'selected' : ''}>${STATUS_LABELS[s]}</option>`).join('') +
-    '</select>';
+    '</select></div>';
 }
 
 // Change only `status`: group members may update an entry when nothing else differs.

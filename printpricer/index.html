@@ -158,13 +158,13 @@
             </div>
           </div>
           <div class="input-row">
-            <div class="field">
+            <div class="field" data-hint="Printed on the customer quote under Prepared for. Saved with the archive entry; never put in a share link.">
               <label for="customer-name">Customer <span class="label-muted">(optional)</span></label>
-              <input type="text" id="customer-name" maxlength="200" autocomplete="off" placeholder="e.g. Sam Rivera" data-hint="Printed on the customer quote under Prepared for. Saved with the archive entry; never put in a share link.">
+              <input type="text" id="customer-name" maxlength="200" autocomplete="off" placeholder="e.g. Sam Rivera">
             </div>
-            <div class="field">
+            <div class="field" data-hint="Printed on the customer quote under the customer's name. Saved with the archive entry; never put in a share link.">
               <label for="customer-contact">Customer contact <span class="label-muted">(optional)</span></label>
-              <input type="text" id="customer-contact" maxlength="500" autocomplete="off" placeholder="email, phone or address" data-hint="Printed on the customer quote under the customer's name. Saved with the archive entry; never put in a share link.">
+              <input type="text" id="customer-contact" maxlength="500" autocomplete="off" placeholder="email, phone or address">
             </div>
           </div>
         </div>
@@ -512,10 +512,10 @@
               <span class="suffix"><span class="cur">$</span> / kWh</span>
             </div>
           </div>
-          <div class="field">
+          <div class="field" data-hint="Your time. Setup, supports, post-processing, packaging, customer messaging — all the human minutes that aren't the printer running. Costed per estimate via the 'Labor minutes' field on the Estimate sheet.">
             <label for="s-labor-rate">Labor hourly rate</label>
             <div class="suffix-wrap">
-              <input type="number" id="s-labor-rate" min="0" step="0.01" placeholder="e.g. 20" data-hint="Your time. Setup, supports, post-processing, packaging, customer messaging — all the human minutes that aren't the printer running. Costed per estimate via the 'Labor minutes' field on the Estimate sheet.">
+              <input type="number" id="s-labor-rate" min="0" step="0.01" placeholder="e.g. 20">
               <span class="suffix"><span class="cur">$</span> / hr</span>
             </div>
           </div>
@@ -546,10 +546,10 @@
               <span class="suffix cur">$</span>
             </div>
           </div>
-          <div class="field">
+          <div class="field" data-hint="How many hours your printers usually run in a month, all printers together.">
             <label for="s-overhead-hours">Print hours a month</label>
             <div class="suffix-wrap">
-              <input type="number" id="s-overhead-hours" min="0" step="1" placeholder="e.g. 200" data-hint="How many hours your printers usually run in a month, all printers together.">
+              <input type="number" id="s-overhead-hours" min="0" step="1" placeholder="e.g. 200">
               <span class="suffix">h</span>
             </div>
           </div>
@@ -564,9 +564,9 @@
               <span class="suffix">%</span>
             </div>
           </div>
-          <div class="field">
+          <div class="field" data-hint="Rounds the price per unit the buyer pays (VAT included) up, never down. The difference shows as a Rounding line.">
             <label for="s-round">Round prices</label>
-            <select id="s-round" data-hint="Rounds the price per unit the buyer pays (VAT included) up, never down. The difference shows as a Rounding line.">
+            <select id="s-round">
               <option value="">No rounding</option>
               <option value="whole">Up to a whole unit</option>
               <option value="99">Up to .99</option>
@@ -575,16 +575,16 @@
         </div>
 
         <div class="input-row">
-          <div class="field">
+          <div class="field" data-hint="Added on top of the price, shipping included. Marketplace fees are worked out on the price with tax; the tax itself never counts as yours. Leave blank if you do not charge it.">
             <label for="s-vat">VAT / sales tax</label>
             <div class="suffix-wrap">
-              <input type="number" id="s-vat" min="0" max="100" step="0.1" placeholder="e.g. 20" data-hint="Added on top of the price, shipping included. Marketplace fees are worked out on the price with tax; the tax itself never counts as yours. Leave blank if you do not charge it.">
+              <input type="number" id="s-vat" min="0" max="100" step="0.1" placeholder="e.g. 20">
               <span class="suffix">%</span>
             </div>
           </div>
-          <div class="field">
+          <div class="field" data-hint="Shown on every price, sheet and quote. Up to 4 characters, e.g. €, £, kr. Blank means $.">
             <label for="s-currency">Currency symbol</label>
-            <input type="text" id="s-currency" maxlength="4" placeholder="$" autocomplete="off" data-hint="Shown on every price, sheet and quote. Up to 4 characters, e.g. €, £, kr. Blank means $.">
+            <input type="text" id="s-currency" maxlength="4" placeholder="$" autocomplete="off">
           </div>
         </div>
 
@@ -699,16 +699,16 @@
           <label for="s-biz-notes">Tagline / address / notes</label>
           <input type="text" id="s-biz-notes" placeholder="e.g. Custom 3D prints · Portland, OR">
         </div>
-        <div class="field">
+        <div class="field" data-hint="Days from issue. The printed quote shows the valid-until date. Blank means 14; 0 leaves the line off.">
           <label for="s-quote-valid">Quote valid for</label>
           <div class="suffix-wrap">
-            <input type="number" id="s-quote-valid" min="0" max="3650" step="1" placeholder="14" data-hint="Days from issue. The printed quote shows the valid-until date. Blank means 14; 0 leaves the line off.">
+            <input type="number" id="s-quote-valid" min="0" max="3650" step="1" placeholder="14">
             <span class="suffix">days</span>
           </div>
         </div>
-        <div class="field">
+        <div class="field" data-hint="Printed at the foot of the customer quote. Blank leaves it off.">
           <label for="s-pay-terms">Payment terms</label>
-          <input type="text" id="s-pay-terms" maxlength="1000" placeholder="e.g. 50% deposit, balance before shipping" data-hint="Printed at the foot of the customer quote. Blank leaves it off.">
+          <input type="text" id="s-pay-terms" maxlength="1000" placeholder="e.g. 50% deposit, balance before shipping">
         </div>
         <label class="check" for="s-job-details">
           <input type="checkbox" id="s-job-details" aria-describedby="s-job-details-note">
@@ -776,23 +776,23 @@
         </header>
 
         <div class="archive-filter" id="archive-filter" style="display:none">
-          <input type="search" id="archive-search" aria-label="Search archive by name" placeholder="Search by name…" data-hint="Filter the list by name. Case-insensitive, matches anywhere.">
-          <select id="archive-month" aria-label="Filter by month" data-hint="Filter to a specific month or all-time."><option value="">All months</option></select>
-          <select id="archive-status" aria-label="Filter by status" data-hint="Show only quotes at one stage.">
+          <div class="filter-field" data-hint="Filter the list by name. Case-insensitive, matches anywhere."><input type="search" id="archive-search" aria-label="Search archive by name" placeholder="Search by name…"></div>
+          <div class="filter-field" data-hint="Filter to a specific month or all-time."><select id="archive-month" aria-label="Filter by month"><option value="">All months</option></select></div>
+          <div class="filter-field" data-hint="Show only quotes at one stage."><select id="archive-status" aria-label="Filter by status">
             <option value="">All statuses</option>
             <option value="draft">Draft</option>
             <option value="sent">Sent</option>
             <option value="accepted">Accepted</option>
             <option value="printed">Printed</option>
             <option value="paid">Paid</option>
-          </select>
-          <select id="archive-customer" aria-label="Filter by customer" data-hint="Show only quotes for one customer (from the customer name in Add details)."><option value="">All customers</option></select>
-          <select id="archive-sort" aria-label="Sort archive" data-hint="Reorder the list. Default is newest first.">
+          </select></div>
+          <div class="filter-field" data-hint="Show only quotes for one customer (from the customer name in Add details)."><select id="archive-customer" aria-label="Filter by customer"><option value="">All customers</option></select></div>
+          <div class="filter-field" data-hint="Reorder the list. Default is newest first."><select id="archive-sort" aria-label="Sort archive">
             <option value="date-desc">Newest first</option>
             <option value="date-asc">Oldest first</option>
             <option value="total-desc">Highest $ first</option>
             <option value="total-asc">Lowest $ first</option>
-          </select>
+          </select></div>
           <div class="filter-meta" id="filter-meta"></div>
         </div>
 

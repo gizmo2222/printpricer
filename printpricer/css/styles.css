@@ -834,6 +834,7 @@ select.input {
   align-items: flex-end;
   gap: var(--space-1);
 }
+.history-stage { display: flex; }
 .history-status {
   background: transparent;
   border: none;
@@ -1301,6 +1302,8 @@ body:has(.comma-note:not(:empty)) [data-hint]::before { opacity: 0; }
 }
 .spool-form-row.three { grid-template-columns: 1fr 1fr 1fr; }
 .spool-form-row.two { grid-template-columns: 1fr 1fr; }
+/* A date field does not get narrower than its text: under each other when two do not fit. */
+.spool-form-row.dates { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
 .spool-form-row .field { margin-bottom: 0; }
 /* Weighing a spool, and the log of its count (B50) */
 .spool-weigh-note { margin: calc(-1 * var(--space-1)) 0 var(--space-3); font-size: var(--text-xs); line-height: 1.5; color: var(--ink-mid); }
@@ -1660,6 +1663,7 @@ body:has(.comma-note:not(:empty)) [data-hint]::before { opacity: 0; }
     grid-template-columns: 1fr 1fr 32px;
   }
   .bom-row > :nth-child(1) { grid-column: 1 / 3; }
+  .bom-row .icon-btn { grid-area: 1 / 3; }
 }
 
 /* ---------- editing-product banner (sticky on Estimate sheet) ----------
@@ -2343,6 +2347,8 @@ body:has(.comma-note:not(:empty)) [data-hint]::before { opacity: 0; }
   background: var(--paper-dim);
   border: 1px dashed var(--ink-faint);
 }
+/* The box around each field carries its hint. */
+.archive-filter .filter-field { display: grid; }
 .archive-filter input,
 .archive-filter select {
   background: transparent;
@@ -2585,6 +2591,7 @@ body:has(.comma-note:not(:empty)) [data-hint]::before { opacity: 0; }
 @media (max-width: 720px) {
   .link-btn { min-height: 44px; padding: 0 var(--space-2); }
   .history-actions, .spool-actions .actions-row { gap: var(--space-4); }
+  .spool-actions .actions-row { flex-wrap: wrap; }
   .modal-close { min-width: 44px; min-height: 44px; }
   .btn-print-link { min-height: 44px; }
   .filament-name-line .pick-spool-btn { min-height: 32px; padding: 6px 10px; }
@@ -2617,6 +2624,7 @@ body:has(.comma-note:not(:empty)) [data-hint]::before { opacity: 0; }
   .spool-actions {
     grid-column: 1 / -1;
     flex-direction: row;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
     padding-top: var(--space-2);
@@ -2625,7 +2633,7 @@ body:has(.comma-note:not(:empty)) [data-hint]::before { opacity: 0; }
   .spool-swatch { width: 30px; height: 30px; }
   .onboard-steps { grid-template-columns: 1fr; }
   .archive-filter { grid-template-columns: 1fr 1fr; }
-  .archive-filter input:first-of-type { grid-column: 1 / -1; }
+  .archive-filter .filter-field:first-child { grid-column: 1 / -1; }
   .help-panel { padding: var(--space-5) var(--space-4); }
   .help-grid { grid-template-columns: 1fr; gap: var(--space-1); }
   .help-grid dt { padding-top: var(--space-2); }

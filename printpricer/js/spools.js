@@ -498,7 +498,7 @@ function buildSpoolForm(editing) {
         <input type="text" id="sf-location" maxlength="100" placeholder="optional — e.g. dry box A3" value="${escapeHtml(s.location || '')}">
       </div>
     </div>
-    <div class="spool-form-row two">
+    <div class="spool-form-row dates">
       <div class="field">
         <label for="sf-purchased">Purchased</label>
         <input type="date" id="sf-purchased" value="${escapeHtml(s.purchasedAt || '')}">
