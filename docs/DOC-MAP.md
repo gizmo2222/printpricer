@@ -208,7 +208,7 @@ while `isFirebaseLoading()`), `renderGroupSection` 67-118, `openAccountModal` 12
 `closeAccountModal` 144-153 (focus return and trap release 142-143), `busy` 156-169, `showAuthError` 170-174,
 `initAuthUI` 176-277.
 
-**firestore.rules** (380 lines; B1 optional fields added 2026-12-04)
+**firestore.rules** (388 lines; optional fields added 2026-12-04 for B1 and 2026-12-23 for B38 and B40)
 
 | Lines | Symbol | Note |
 |---|---|---|
@@ -217,16 +217,16 @@ while `isFirebaseLoading()`), `renderGroupSection` 67-118, `openAccountModal` 12
 | 84 | `users/{uid}` | owner only, no anonymous |
 | 96 | `joinCodes/{code}` | get only; create via getAfter |
 | 120-201 | `groups/{gid}` | `changed` 134, `emailsChanged` 137, `wasMember` 141, `ownerUpdate` 148, `memberUpdate` 162, `leaving` 173, `joining` 185 |
-| 202-309 | sub-collections | `okId` 209, spools 213 (`validSpool` 217), printers 239 (`validPrinter` 243), products 257 (`validProduct` 262) |
-| 286-319 | `validArchive` 286, `archive/{id}` 310 | owner-only update |
-| 320-362 | `validSettings` 320, `settings/{id}` 355 | only doc `main` |
-| 363-380 | `activity/{id}` | self-authored create, owner delete |
+| 202-282 | sub-collections | `okId` 209, spools 213 (`validSpool` 217), printers 239 (`validPrinter` 243), products 257 (`validProduct` 262) |
+| 283-321 | `validArchive` 287, `archive/{id}` 312 | owner-only update, except `status` |
+| 323-366 | `validSettings` 327, `settings/{id}` 363 | only doc `main` |
+| 368-384 | `activity/{id}` 371 | self-authored create, owner delete |
 
-**rules-tests/rules.test.js** (703 lines): `seed` 55, `joinBatch` 75, `rotateBatch` 81, describes users 92,
+**rules-tests/rules.test.js** (776 lines): `seed` 55, `joinBatch` 75, `rotateBatch` 81, describes users 92,
 joinCodes 139, groups 195, `crud()` 259, legacy product photo 310, archive 314, settings 349, activity 387,
-hole 1-7 regressions 419-574, phase 4 hardening 575, backlog B1 fields 656. **tests/rules-api.mjs** (171 lines): fixtures 7-25,
-case builder `t()` 28, cases about 35-145, API call 146-171. **docs/RULES-REVIEW.md** (231 lines): findings
-1-9 at 26-135, deploy order 136, automated checks 143, manual 179, phase 4 changes 219.
+hole 1-7 regressions 419-574, phase 4 hardening 575, backlog B1 fields 656, B38 and B40 fields 707, B8 status 747. **tests/rules-api.mjs** (171 lines): fixtures 7-25,
+case builder `t()` 28, cases about 35-145, API call 146-171. **docs/RULES-REVIEW.md** (263 lines): findings
+1-9 at 26-135, deploy order 136, automated checks 143, manual 179, phase 4 changes 219, backlog B1 233, B38 and B40 250.
 
 **docs/research.md** (354 lines, 2026-12-23): summary 16, comparables 33, what customers say 60, makers 97, already ahead 120, ranked features 142 (table 146-179, how to build R19-R34 181-229), do not build 242, pricing 285, open questions 317 (decisions for Nick 333), gaps 343. Evidence in **docs/research/**: `log.md` (one entry per run), `check.md` (verdicts 15, design for the two new stored fields 58, the session's own checks 393), `brief.md`, `previous-report.md` (2026-11-08, R1-R18) and 40 notes files, one per search worker.
 
