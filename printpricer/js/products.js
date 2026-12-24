@@ -14,14 +14,14 @@
 // This module owns the editingProductId state and the catalog list. The
 // Estimate sheet's input wiring + smart save buttons live in main.js.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=71';
-import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId, loadJobDetails } from './storage.js?v=71';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=71';
-import { toast, switchToPane, openPrintSheet } from './ui.js?v=71';
-import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=71';
-import { recalc, computeCost, clampQuantity } from './calc.js?v=71';
-import { updateActivePrinterDisplay } from './printers.js?v=71';
-import { logActivity } from './firebase.js?v=71';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=72';
+import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId, loadJobDetails } from './storage.js?v=72';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader } from './utils.js?v=72';
+import { toast, switchToPane, openPrintSheet } from './ui.js?v=72';
+import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=72';
+import { recalc, computeCost, clampQuantity } from './calc.js?v=72';
+import { updateActivePrinterDisplay } from './printers.js?v=72';
+import { logActivity } from './firebase.js?v=72';
 
 // ---------- edit-mode state (module-private) ----------
 
@@ -725,6 +725,7 @@ function printProductCatalog() {
   const bizNotes = settings.businessNotes || '';
   const issued = new Date();
   // B43: the box in Defaults decides here too, this sheet can go to customers.
+  // B44: so the notes stay off it; they print on the spec sheet only.
   const details = loadJobDetails();
 
   // Sort: sell price desc, then alpha (so a customer skim hits the high-ticket items first)
@@ -742,7 +743,7 @@ function printProductCatalog() {
     const qty = clampQuantity(p.quantity);
     return `
       <tr>
-        <td><strong>${escapeHtml(p.name)}</strong>${qty > 1 ? `<div class="sub">${qty} units</div>` : ''}${p.notes ? `<div class="sub">${escapeHtml(p.notes)}</div>` : ''}</td>
+        <td><strong>${escapeHtml(p.name)}</strong>${qty > 1 ? `<div class="sub">${qty} units</div>` : ''}</td>
         ${details ? `<td>${escapeHtml(printer?.name || '—')}</td>
         <td style="text-align:right;font-variant-numeric:tabular-nums">${p.hours ? formatHours(num(p.hours) * qty) : '—'}</td>
         <td style="text-align:right;font-variant-numeric:tabular-nums">${t.filGrams ? t.filGrams.toFixed(1) + ' g' : '—'}</td>` : ''}

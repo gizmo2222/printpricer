@@ -13,7 +13,7 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 3-18 | imports | all `?v=71` |
+| 3-18 | imports | all `?v=72` |
 | 20-28 | title-block date | sets `#title-date` |
 | 31 | tabs | `initTabs`, `onPaneShow`, `hideStickyTotal` 31 |
 | 39-44 | `initPickerOverlay`, `migrateLegacySinglePrinter` | before printer UI |
@@ -145,7 +145,7 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 | 213-313 | `buildPrinterForm` | uses `PRINTER_PRESETS` |
 | 315-348 | `initPrintersUI` | |
 
-**products.js** (854 lines) — product catalog, edit mode, print sheets, CSV.
+**products.js** (855 lines) — product catalog, edit mode, print sheets, CSV.
 
 | Lines | Symbol | Note |
 |---|---|---|
@@ -159,9 +159,9 @@ Line numbers are as of the phase 9 refresh (2026-11-08), taken from a symbol ind
 | 372-386 | `computeProductBreakdown` | `computeCost` plus printer and target delta; `rush` only comes from the unsaved estimate |
 | 410-452 | `printProduct` 410, `printEstimate` 424 | |
 | 457-666 | `printSpecSheet` | every figure is for the whole order; above quantity 1 the headings name it (B36) |
-| 718-798 | `printProductCatalog` | time, grams and target are for all units; printer, time and grams only when `loadJobDetails()` (B43) |
-| 802-842 | `localYmd` 802, `exportProductsCsv` 806 | figures cover the units in the last column, `quantity`; labour and shipping once |
-| 844-854 | `initProductsUI` | |
+| 718-799 | `printProductCatalog` | time, grams and target are for all units; printer, time and grams only when `loadJobDetails()` (B43) |
+| 803-843 | `localYmd` 803, `exportProductsCsv` 807 | figures cover the units in the last column, `quantity`; labour and shipping once |
+| 845-855 | `initProductsUI` | |
 
 **archive.js** (785 lines) — quote history, B18 dashboard, stamp and archive, CSV, print.
 
@@ -315,7 +315,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
 | Lines | Section | Key ids |
 |---|---|---|
-| 3-16 | head | fonts 10, `styles.css?v=71` (14), JSZip 3.10.2 with SRI, deferred (15) |
+| 3-16 | head | fonts 10, `styles.css?v=72` (14), JSZip 3.10.2 with SRI, deferred (15) |
 | 24-48 | title block, tab bar | `title-date` 31, `account-pill` 32; `.layers` tablist 40, `button.layer[data-pane]` |
 | 51-246 | `pane-calc` (01 Estimate) | `editing-banner` 52, `onboard-card` 57, dropzone 80, Print 89, Filaments 140, Add-ons 150, BOM 181, Breakdown 200, `reset-quote` 237 |
 | 248-335 | `pane-spools` 248, `pane-printers` 277, `pane-products` 306 | `*-count`, `*-form-container`, `*-grid` |
@@ -324,7 +324,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 628 | footer | |
 | 635-710 | account modal, sticky total | `auth-signin` 649, `auth-signedin` 688, `sticky-total` 707 |
 | 712-804 | help modal | static text, formula 759 |
-| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=71` 841 | |
+| 806-820 | toast (role=status), picker overlay 808, `spool-list` datalist 818, `main.js?v=72` 841 | |
 
 **styles.css** (2556 lines; B20 shared-quote block 2527-2556 at the end; `.backup-note` 669, rows below 668 sit 10 lower; B9 `.spool-short-tag` 449-461, B10 `.spool-toolbar-actions` 971, rows below 448 sit 13 lower)
 

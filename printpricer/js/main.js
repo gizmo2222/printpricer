@@ -1,21 +1,21 @@
 // Entry point: wire everything up after the DOM is ready.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=71';
-import { saveSettings, saveJobDetails, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=71';
-import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=71';
-import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=71';
-import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=71';
-import { renderSpools, initSpoolsUI } from './spools.js?v=71';
-import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=71';
-import { renderHistory, initArchive } from './archive.js?v=71';
-import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=71';
-import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=71';
-import { startAuthListener, logActivity } from './firebase.js?v=71';
-import { parseGcode, parse3mf, parseStl, parseWarnings } from './parser.js?v=71';
-import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol, num } from './utils.js?v=71';
-import { initOnboarding } from './onboarding.js?v=71';
-import { initHelp } from './help.js?v=71';
-import { initSharedQuote } from './share.js?v=71';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=72';
+import { saveSettings, saveJobDetails, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=72';
+import { initTabs, onPaneShow, initPickerOverlay, toast, toastWithUndo, friendlyError, activePane } from './ui.js?v=72';
+import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=72';
+import { renderFilaments, resetFilaments, initFilamentsUI } from './filaments.js?v=72';
+import { renderSpools, initSpoolsUI } from './spools.js?v=72';
+import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=72';
+import { renderHistory, initArchive } from './archive.js?v=72';
+import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=72';
+import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=72';
+import { startAuthListener, logActivity } from './firebase.js?v=72';
+import { parseGcode, parse3mf, parseStl, parseWarnings } from './parser.js?v=72';
+import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol, num } from './utils.js?v=72';
+import { initOnboarding } from './onboarding.js?v=72';
+import { initHelp } from './help.js?v=72';
+import { initSharedQuote } from './share.js?v=72';
 
 // ---- title-block date ----
 (function setDate() {

@@ -11,27 +11,27 @@
   <!-- Cache-buster query string is bumped on each meaningful release so
        browsers fetch the new module set instead of stale ES-module copies.
        Bump this when you ship CSS or JS changes. -->
-  <link rel="stylesheet" href="css/styles.css?v=71">
+  <link rel="stylesheet" href="css/styles.css?v=72">
   <!-- B26: fetch the whole module graph in parallel instead of import by import.
        Each href must carry the same ?v= as the imports or the module loads twice.
        The Firebase SDK is left out on purpose: it loads lazily after first paint. -->
-  <link rel="modulepreload" href="js/state.js?v=71">
-  <link rel="modulepreload" href="js/utils.js?v=71">
-  <link rel="modulepreload" href="js/ui.js?v=71">
-  <link rel="modulepreload" href="js/storage.js?v=71">
-  <link rel="modulepreload" href="js/calc.js?v=71">
-  <link rel="modulepreload" href="js/filaments.js?v=71">
-  <link rel="modulepreload" href="js/firebase.js?v=71">
-  <link rel="modulepreload" href="js/auth-ui.js?v=71">
-  <link rel="modulepreload" href="js/activity.js?v=71">
-  <link rel="modulepreload" href="js/spools.js?v=71">
-  <link rel="modulepreload" href="js/printers.js?v=71">
-  <link rel="modulepreload" href="js/products.js?v=71">
-  <link rel="modulepreload" href="js/archive.js?v=71">
-  <link rel="modulepreload" href="js/share.js?v=71">
-  <link rel="modulepreload" href="js/parser.js?v=71">
-  <link rel="modulepreload" href="js/onboarding.js?v=71">
-  <link rel="modulepreload" href="js/help.js?v=71">
+  <link rel="modulepreload" href="js/state.js?v=72">
+  <link rel="modulepreload" href="js/utils.js?v=72">
+  <link rel="modulepreload" href="js/ui.js?v=72">
+  <link rel="modulepreload" href="js/storage.js?v=72">
+  <link rel="modulepreload" href="js/calc.js?v=72">
+  <link rel="modulepreload" href="js/filaments.js?v=72">
+  <link rel="modulepreload" href="js/firebase.js?v=72">
+  <link rel="modulepreload" href="js/auth-ui.js?v=72">
+  <link rel="modulepreload" href="js/activity.js?v=72">
+  <link rel="modulepreload" href="js/spools.js?v=72">
+  <link rel="modulepreload" href="js/printers.js?v=72">
+  <link rel="modulepreload" href="js/products.js?v=72">
+  <link rel="modulepreload" href="js/archive.js?v=72">
+  <link rel="modulepreload" href="js/share.js?v=72">
+  <link rel="modulepreload" href="js/parser.js?v=72">
+  <link rel="modulepreload" href="js/onboarding.js?v=72">
+  <link rel="modulepreload" href="js/help.js?v=72">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js" defer integrity="sha512-/ICos1xr6gGjsbC2d7Z6D0hmKAnNbkCv5Pp803Q75xgHowbEcgI4CVOHMHUux/ZorCuod6dzuJOjfNoCKV0tRw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
@@ -133,9 +133,9 @@
             <input type="file" id="photo-input" accept="image/*" multiple hidden>
           </div>
           <div class="input-row">
-            <div class="field">
-              <label for="print-notes">Notes <span class="label-muted">(optional)</span></label>
-              <input type="text" id="print-notes" placeholder="deadline · special instructions" data-hint="Free-form note attached to this estimate. Saved with archive entries and product templates. Useful for a deadline or special instructions.">
+            <div class="field" data-hint="Free-form note attached to this estimate, such as a deadline or special instructions. Saved with archive entries and products. It prints on the estimate and the spec sheet, never on the quote, the quote link or the printed catalog.">
+              <label for="print-notes">Notes <span class="label-muted">(optional · not shown to customers)</span></label>
+              <input type="text" id="print-notes" placeholder="deadline · special instructions">
             </div>
             <div class="field">
               <label for="print-target-price">Target sell price <span class="label-muted">(optional)</span></label>
@@ -226,13 +226,13 @@
           <h2 class="block-title">Bill of Materials</h2>
           <div class="block-detail" id="block-detail-bom">Hardware · consumables<span class="id">D</span></div>
         </header>
-        <button type="button" class="bom-expand" id="bom-expand-btn" data-hint="Adds a bill of materials line to this estimate. Useful when the listing includes hardware, magnets, mailers — anything that isn't filament. BOM total adds to subtotal, so the failure markup and your markup apply.">
+        <button type="button" class="bom-expand" id="bom-expand-btn" data-hint="Adds a bill of materials line to this estimate. Useful when the listing includes hardware, magnets, mailers or a license fee for the design — anything that isn't filament. For a monthly license, type the monthly fee divided by the pieces you expect to sell in a month. BOM total adds to subtotal, so the failure markup and your markup apply.">
           <span class="bom-expand-cta">+ Add hardware</span>
-          <span class="bom-expand-sub">bill of materials · magnets, screws, mailers</span>
+          <span class="bom-expand-sub">bill of materials · magnets, screws, mailers, license fee</span>
         </button>
         <div class="bom-expanded">
           <p class="note-xs">
-            Hardware, magnets, screws, mailers — anything the listing includes that isn't filament. Adds to subtotal so the failure markup and your markup apply.
+            Hardware, magnets, screws, mailers, a license fee for the design — anything the listing includes that isn't filament. For a monthly license, type the monthly fee divided by the pieces you expect to sell in a month. Adds to subtotal so the failure markup and your markup apply.
           </p>
           <div id="bom-rows"></div>
           <button class="btn btn-add mt-14" id="add-bom-row">+ Add item</button>
@@ -993,6 +993,6 @@
 
   <datalist id="spool-list"></datalist>
 
-  <script type="module" src="js/main.js?v=71"></script>
+  <script type="module" src="js/main.js?v=72"></script>
 </body>
 </html>

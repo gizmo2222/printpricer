@@ -42,7 +42,7 @@ Takes the inputs that determine the real cost of a 3D print and gives you a quot
 - **Electricity** — printer wattage × time × your $/kWh rate.
 - **Machine time** — the printer's hourly rate × print time.
 - **Labour** — minutes of hands-on work × your labour rate.
-- **Packaging and bill of materials** — packaging cost plus Σ (qty × unit cost) for hardware, inserts and the like.
+- **Packaging and bill of materials** — packaging cost plus Σ (qty × unit cost) for hardware, inserts and the like. A license fee for the design goes here too; for a monthly license, type the monthly fee divided by the pieces you expect to sell in a month.
 - **Failure markup** — % of the subtotal added to cover failed prints.
 - **Markup on cost** — % added on top of subtotal plus failure. It is not the share of the price: 30% on cost is 23% of the price, before fees. The sheet shows the profit in money and as a share of the price, and what a typed target price would earn.
 - **Shipping** — added to the price after the markup.
@@ -178,6 +178,8 @@ The printed quote, the quote link and the printed product catalog leave out the 
 To show them, tick **Show printer, grams and print time to customers** in Defaults, under Business Info, and save the
 defaults. The choice stays on this device: it is not shared with a group and not in the backup. Links already sent stay as
 they are.
+
+Notes never go on these three. They print on the estimate and the spec sheet, which also show your cost and markup.
 
 ## Backup and restore
 

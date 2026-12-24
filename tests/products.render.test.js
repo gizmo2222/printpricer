@@ -648,7 +648,7 @@ describe('printProductCatalog', () => {
     setPrinters([{ id: 1, name: 'Prusa' }]);
     putProducts([
       { id: 1, name: 'Zed', sellPrice: '10' },
-      { id: 2, name: 'Alpha', sellPrice: '10', printerId: '1', hours: 1, notes: 'note',
+      { id: 2, name: 'Alpha', sellPrice: '10', printerId: '1', hours: 1, notes: 'ask 20 next time',
         filaments: [{ grams: '12.5' }], bom: [{}] },
       { id: 3, name: 'Top', sellPrice: '50.5' },
       { id: 4, name: 'Free' },
@@ -663,7 +663,7 @@ describe('printProductCatalog', () => {
     assert.match(h, /Catalog total \(target prices\)<\/td><td[^>]*>\$70\.50/);
     assert.match(h, /\$50\.50/);
     assert.match(h, /12\.5 g/);
-    assert.match(h, /<div class="sub">note<\/div>/);
+    assert.doesNotMatch(h, /ask 20 next time/, 'B44: notes are private');
     assert.match(h, /<div class="biz-name">Acme &lt;Co&gt;<\/div>/);
     assert.match(h, /Hi &amp; bye/);
     assert.match(h, /a@b\.c/);
