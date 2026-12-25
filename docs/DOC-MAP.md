@@ -13,7 +13,7 @@ Line numbers are as of the refresh after the older faults (2026-12-24, cache-bus
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 3-18 | imports | all `?v=81` |
+| 3-18 | imports | all `?v=82` |
 | 20-28 | title-block date | sets `#title-date` |
 | 30-37 | tabs | `initTabs` 30, `hideStickyTotal` 31 |
 | 39-46 | `initPickerOverlay` 40, `initCommaNote` 43, `migrateLegacySinglePrinter` 46 | before printer UI |
@@ -73,33 +73,33 @@ Line numbers are as of the refresh after the older faults (2026-12-24, cache-bus
 | 175-188 | `saveHistoryAndSpools` | stamp, its undo, "Put it back": both lists or neither; pushes to the group after both writes |
 | 193-200 | `seedGroupCollection(name, data, gid)` | full write for a new group |
 
-**ui.js** (373 lines) — focus trap, errors, toasts, picker overlay, tabs, sync indicator. Imports nothing.
+**ui.js** (374 lines) — focus trap, errors, toasts, picker overlay, tabs, sync indicator. Imports nothing.
 
 | Lines | Symbol | Note |
 |---|---|---|
 | 5-34 | `FOCUSABLE`, `focusables`, `trapFocus` 13, `focusFirstIn` 30 | modal focus handling |
 | 37-56 | `friendlyError` | Firebase codes to plain text |
-| 63-83 | `toast` | |
-| 96-98 | `closeUndo` | exported; ends an open Undo offer without a word, for a change that would make it wrong (a plate tick) |
-| 102-162 | `toastWithUndo` | 5 s window and "Undo" unless told otherwise, Alt+Z; closes before it calls `undoFn`, so a toast from there stays |
-| 166-169 | `pickerSwatch` | local colour check |
-| 174-242 | `openPicker` 174, `closePicker` 218, `initPickerOverlay` 229 | |
-| 274-292 | `initCommaNote` | note at a number field when a typed comma does not work (B46); the key after the comma decides, the value is never changed; `hideCommaNote` also runs on a tab switch |
-| 296-333 | `onPaneShow` 296, `initTabs` 298, `activePane` 327, `switchToPane` 331 | arrow-key tablist |
-| 340-373 | `updateSyncIndicator` | Synced flash, error state |
+| 63-84 | `toast` | goes after 1.8 s or the `ms` given; an error stays until it is clicked |
+| 97-99 | `closeUndo` | exported; ends an open Undo offer without a word, for a change that would make it wrong (a plate tick) |
+| 103-163 | `toastWithUndo` | 5 s window and "Undo" unless told otherwise, Alt+Z; closes before it calls `undoFn`, so a toast from there stays |
+| 167-170 | `pickerSwatch` | local colour check |
+| 175-243 | `openPicker` 175, `closePicker` 219, `initPickerOverlay` 230 | |
+| 275-293 | `initCommaNote` | note at a number field when a typed comma does not work (B46); the key after the comma decides, the value is never changed; `hideCommaNote` also runs on a tab switch |
+| 297-334 | `onPaneShow` 297, `initTabs` 299, `activePane` 328, `switchToPane` 332 | arrow-key tablist |
+| 341-374 | `updateSyncIndicator` | Synced flash, error state |
 
-**utils.js** (276 lines) — pure helpers. Imports nothing.
+**utils.js** (285 lines) — pure helpers. Imports nothing.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 3-36 | `num`, `fmt` | |
-| 38-58 | `escapeHtml` 38, `safeColor` 49, `safeImageSrc` 55 | output sanitising |
-| 60-77 | `formatHours`, `parseTimeStr` | |
-| 83-102 | `rafDebounce`, `splitHours` 99 | |
-| 107-113 | `SPOOL_LOG_MAX`, `logSpoolChange` | adds a dated line to a spool's `refillHistory`, last 200 kept (B50) |
-| 118-129 | `generateJoinCode` | |
-| 133-163 | `toCsv`, `downloadFile` 154 | formula-escaped cells |
-| 216-258 | `resizeImageToDataUrl` | JPEG, 800 px default |
+| 3-45 | `num`, `toCents` 22, `fmt` 33 | `toCents` is the one rounding rule for money, half up on the decimals as written (B52) |
+| 47-67 | `escapeHtml` 47, `safeColor` 58, `safeImageSrc` 64 | output sanitising |
+| 69-86 | `formatHours`, `parseTimeStr` | |
+| 92-111 | `rafDebounce`, `splitHours` 108 | |
+| 116-122 | `SPOOL_LOG_MAX`, `logSpoolChange` | adds a dated line to a spool's `refillHistory`, last 200 kept (B50) |
+| 127-138 | `generateJoinCode` | |
+| 142-172 | `toCsv`, `downloadFile` 163 | formula-escaped cells |
+| 225-267 | `resizeImageToDataUrl` | JPEG, 800 px default |
 
 **calc.js** (497 lines) — cost pipeline and breakdown.
 
@@ -154,25 +154,25 @@ Line numbers are as of the refresh after the older faults (2026-12-24, cache-bus
 | 292-466 | `buildPrinterForm` | uses `PRINTER_PRESETS` |
 | 468-500 | `initPrintersUI` | |
 
-**products.js** (859 lines) — product catalog, edit mode, print sheets, CSV.
+**products.js** (873 lines) — product catalog, edit mode, print sheets, CSV.
 
 | Lines | Symbol | Note |
 |---|---|---|
 | 30-52 | edit-mode state and UI | `findProduct` 30, `getEditingProductId` 34, `clearEditingMode` 38, `setEditingMode` 45, banner 54, buttons 67 |
 | 82-89 | `productDisplayPrice` | a target price is what the buyer pays; an estimate says "before VAT" when a rate is set |
 | 91-185 | `renderProducts` | |
-| 189-264 | `spoolIdByName`, `loadProductIntoEstimate` 197 | |
-| 273-288 | `checkProductSize` | 700 KB warn, 950 KB cloud limit |
-| 293-350 | `saveEstimateAsProduct` | update or create |
-| 357-360 | `computeProductTotals` | via `computeCost` |
-| 372-382 | `computeProductBreakdown` | `computeCost` plus printer and target price; `rush` only comes from the unsaved estimate |
-| 406-448 | `printProduct` 406, `printEstimate` 420 | |
-| 453-669 | `printSpecSheet` | every figure is for the whole order; above quantity 1 the headings name it (B36) |
-| 722-803 | `printProductCatalog` | time, grams and target are for all units; printer, time and grams only when `loadJobDetails()` (B43) |
-| 807-847 | `localYmd` 807, `exportProductsCsv` 811 | figures cover the units in the last column, `quantity`; labour and shipping once |
-| 849-859 | `initProductsUI` | |
+| 189-278 | `spoolIdByName`, `loadProductIntoEstimate` 197 | clears rush and the customer of the job before (B51) |
+| 287-302 | `checkProductSize` | 700 KB warn, 950 KB cloud limit |
+| 307-364 | `saveEstimateAsProduct` | update or create |
+| 371-374 | `computeProductTotals` | via `computeCost` |
+| 386-396 | `computeProductBreakdown` | `computeCost` plus printer and target price; `rush` only comes from the unsaved estimate |
+| 420-462 | `printProduct` 420, `printEstimate` 434 | |
+| 467-683 | `printSpecSheet` | every figure is for the whole order; above quantity 1 the headings name it (B36) |
+| 736-817 | `printProductCatalog` | time, grams and target are for all units; printer, time and grams only when `loadJobDetails()` (B43) |
+| 821-861 | `localYmd` 821, `exportProductsCsv` 825 | figures cover the units in the last column, `quantity`; labour and shipping once |
+| 863-873 | `initProductsUI` | |
 
-**archive.js** (820 lines) — quote history, B18 dashboard, stamp and archive, CSV, print.
+**archive.js** (824 lines) — quote history, B18 dashboard, stamp and archive, CSV, print.
 
 | Lines | Symbol | Note |
 |---|---|---|
@@ -184,13 +184,13 @@ Line numbers are as of the refresh after the older faults (2026-12-24, cache-bus
 | 488-554 | `initArchive` | save-quote, reset, filters, CSV |
 | 556-731 | `stampAndArchive` | deducts spools, logs it on each (B50) and keeps what it took in `filaments[i].taken`, undo toast, low-stock and short-stock warning |
 | 733-739 | `localYm`, `localYmd` | local-time month and day keys |
-| 741-791 | `exportArchiveCsv` | |
-| 793-820 | `printQuote` | popup CSS only; body comes from `quoteBodyHtml(quotePayload(e))` in share.js |
+| 741-795 | `exportArchiveCsv` | hours, grams, filaments and parts are for one unit; the last two columns, `order_hours` and `order_grams`, for the order (B53) |
+| 797-824 | `printQuote` | popup CSS only; body comes from `quoteBodyHtml(quotePayload(e))` in share.js |
 
-**share.js** (292 lines) — B20 shareable read-only quote link in the URL fragment (`#quote=` plus base64url JSON,
+**share.js** (298 lines) — B20 shareable read-only quote link in the URL fragment (`#quote=` plus base64url JSON,
 never sent to a server, no customer name). `quotePayload` (customer-facing keys only; no printer, hours or grams unless `loadJobDetails()`, B43), `encodeQuote`,
 `decodeQuote` (validates untrusted input, null on anything malformed, 16 KB cap), `shareLink`, `quoteBodyHtml`
-(one builder for the print popup and the link view; the payload holds one unit's hours and grams, so it multiplies by `qty`), `copyShareLink` (clipboard, prompt fallback),
+(one builder for the print popup and the link view; the payload holds one unit's hours and grams, so it multiplies by `qty`; the item line is the printed total less the printed shipping and tax, B52), `copyShareLink` (clipboard, prompt fallback),
 `initSharedQuote` (on load and `hashchange`; fills `#shared-quote-body`, toggles `body.is-shared-quote`), `nameAddress` (B48: the canonical link, only on the `www` host and only while no quote is open).
 Tests: `tests/share.test.js`, XSS case in `security.sheet.test.js`. Nothing is stored, so no rules change.
 
@@ -292,11 +292,11 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `bambu-raw.test.js` | 188 | 15 | B35 raw Bambu and QIDI Studio headers, what a file without time or weight clears |
 | `bgcode.test.js` | 206 | 16 | B45 binary G-code built from the published layout, cut and damaged files |
 | `backup.test.js` | 136 | 12 | build, parse, restore, cloud push |
-| `main.ui.test.js` | 834 | 74 | photos, BOM, shortcuts, defaults form, a new default filament cost, backup buttons |
+| `main.ui.test.js` | 846 | 75 | photos, BOM, shortcuts, defaults form, a new default filament cost, backup buttons |
 | `parser.test.js` | 461 | 56 | gcode, figures in object names, sliced 3mf, geometry, bad input |
 | `printers.test.js` | 157 | 13 | migration, normalise, active display |
 | `printers.render.test.js` | 533 | 38 | list and form |
-| `products.test.js` | 333 | 31 | totals, breakdown, parity with `recalc`, size check |
+| `products.test.js` | 385 | 34 | loading a product after another job (B51), totals, breakdown, parity with `recalc`, size check |
 | `products.render.test.js` | 959 | 67 | catalog, edit mode, print sheets, CSV |
 | `security.cloud.test.js` | 104 | 7 | listener errors, activity limit |
 | `security.inventory.test.js` | 234 | 19 | XSS in spool/printer/product cards |
@@ -315,15 +315,15 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `spool-details.test.js` | 49 | 5 | B22 detail cleaning, stock value, dried age, CSV vendor/location |
 | `crosscheck.test.js` | 94 | 11 | B33 slicer cost/length/volume lines, `parseWarnings`, red toast |
 | `ui.test.js` | 17 | 1 | toast |
-| `ui.more.test.js` | 688 | 51 | picker, tabs, focus trap, sync indicator |
-| `utils.test.js` | 439 | 56 | one describe per helper |
+| `ui.more.test.js` | 696 | 52 | picker, tabs, focus trap, sync indicator |
+| `utils.test.js` | 453 | 58 | one describe per helper |
 | `bump-cachebust.test.js` | 56 | 3 | the `tools/bump-cachebust.ps1` script on a scratch copy |
 | `deploy.test.js` | 27 | 3 | `deploy.yml`: actions pinned to a commit, read-only token, every app file uploaded |
 | `inline-style.test.js` | 15 | 1 | B32 no `style=` in `index.html` |
 | `layout.test.js` | 105 | 9 | B28 page frame, wrapping breakdown labels, one filled button, no hint on a field itself, wraps for narrow phones |
 | `modulepreload.test.js` | 37 | 4 | B26 one `modulepreload` per module, same `?v=`, before the entry script |
 | `pricing.test.js` | 179 | 19 | `roundPrice`, rush surcharge, rounding, overhead per print hour |
-| `vat.test.js` | 220 | 16 | currency symbol, VAT in `computeCost`, on the Estimate sheet and on the quote |
+| `vat.test.js` | 267 | 20 | currency symbol, VAT in `computeCost`, on the Estimate sheet and on the quote; the quote's lines add up (B52) |
 
 Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
@@ -333,7 +333,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
 | Lines | Section | Key ids |
 |---|---|---|
-| 3-43 | head | title, description and `og:` tags 7-14 (B48, no `og:url` on purpose), fonts 17, `styles.css?v=81` (21), modulepreload links (B26) 25-41, JSZip 3.10.2 with SRI, deferred (42) |
+| 3-43 | head | title, description and `og:` tags 7-14 (B48, no `og:url` on purpose), fonts 17, `styles.css?v=82` (21), modulepreload links (B26) 25-41, JSZip 3.10.2 with SRI, deferred (42) |
 | 51-75 | title block, tab bar | `title-date` 58, `account-pill` 59; `.layers` tablist 67, `button.layer[data-pane]`, `help-btn-top` 74 |
 | 78-314 | `pane-calc` (01 Estimate) | `editing-banner` 79, `onboard-card` 84, `dropzone` 107, `plates` 116 (B49), Print 125, Filaments 197, Add-ons 207, BOM 238, Breakdown 257, `reset-quote` 306 |
 | 317-410 | `pane-spools` 317, `pane-printers` 351, `pane-products` 381 | `*-count`, `*-form-container`, `*-grid`; `.spool-toolbar` 324, 358, 388 |
@@ -343,7 +343,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 814-884 | account modal | `auth-signin` 828, `auth-signedin` 867 |
 | 886-897 | B20 `shared-quote` 886, `sticky-total` 894 | |
 | 899-995 | `help-modal` | static text |
-| 997-1012 | `toast` (role=status) 997, `comma-note` 998 (B46), `picker-overlay` 1000, `spool-list` datalist 1010, `main.js?v=81` 1012 | |
+| 997-1012 | `toast` (role=status) 997, `comma-note` 998 (B46), `picker-overlay` 1000, `spool-list` datalist 1010, `main.js?v=82` 1012 | |
 
 **styles.css** (2743 lines; `grep -n "^/\* ------" printpricer/css/styles.css` lists every section line)
 
