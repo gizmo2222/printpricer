@@ -5,7 +5,7 @@ import { el, fire, docHandlers } from './helpers/env.js';
 // Elements main.js captures at import time must stay the same objects, so this
 // file never calls resetEnv/resetApp (they would orphan those captures).
 const { handleFile } = await import('../printpricer/js/main.js');
-const { settings, defaultSettings, filaments, addons, SETTINGS_KEY, JOB_DETAILS_KEY } = await import('../printpricer/js/state.js');
+const { settings, defaultSettings, filaments, addons, SETTINGS_KEY, PRODUCTS_KEY, JOB_DETAILS_KEY } = await import('../printpricer/js/state.js');
 const { loadJobDetails, buildBackup } = await import('../printpricer/js/storage.js');
 const { loadSettingsToForm, recalc } = await import('../printpricer/js/calc.js');
 const { resetFilaments } = await import('../printpricer/js/filaments.js');
@@ -341,6 +341,18 @@ describe('photos', () => {
     assert.equal(wrap.classList.contains('collapsed'), false);
     addons.sellPrice = '';
     await render();
+    assert.ok(wrap.classList.contains('collapsed'));
+  });
+  it('B51: loading a product closes the details block that only the last customer kept open', async t => {
+    const { loadProductIntoEstimate } = await import('../printpricer/js/products.js');
+    t.mock.method(document, 'dispatchEvent', e => { for (const h of docHandlers(e.type)) h(e); return true; });
+    localStorage.setItem(PRODUCTS_KEY, JSON.stringify([{ id: 1, name: 'Prod', hours: 1 }]));
+    const wrap = el('print-details');
+    addons.customerName = 'Ann';
+    await render();
+    assert.equal(wrap.classList.contains('collapsed'), false);
+    loadProductIntoEstimate(1);
+    assert.equal(addons.customerName, '');
     assert.ok(wrap.classList.contains('collapsed'));
   });
   it('the Add details button expands the disclosure', async () => {

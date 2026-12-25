@@ -198,6 +198,18 @@ export function loadProductIntoEstimate(id) {
   const p = findProduct(id);
   if (!p) return;
 
+  // B51: rush and customer belong to the job before; a product stores neither.
+  // Cleared ahead of `photo:render`, which opens or folds the details section.
+  const cleared = [];
+  if (addons.rush) cleared.push('rush');
+  if ([addons.customerName, addons.customerContact].some(v => String(v || '').trim())) cleared.push('customer');
+  addons.rush = false;
+  addons.customerName = '';
+  addons.customerContact = '';
+  document.getElementById('rush-job').value = '';
+  document.getElementById('customer-name').value = '';
+  document.getElementById('customer-contact').value = '';
+
   // Description, notes, target sell price, photo
   document.getElementById('print-name').value = p.name;
   const notesEl = document.getElementById('print-notes');
@@ -260,7 +272,9 @@ export function loadProductIntoEstimate(id) {
   recalc();
   setEditingMode(p.id, p.name);
   switchToPane('calc');
-  toast(`Editing "${p.name}"`);
+  // The name may have been typed for this job, so leave time to read that it went.
+  if (cleared.length) toast(`Editing "${p.name}". Cleared: ${cleared.join(' and ')}.`, false, 4000);
+  else toast(`Editing "${p.name}"`);
 }
 
 // ---------- save current Estimate as a product ----------

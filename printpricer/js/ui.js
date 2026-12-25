@@ -60,7 +60,8 @@ let toastClickHandler = null;
 let undoHandler = null;
 let undoCloseFn = null;
 
-export function toast(msg, isError) {
+// A plain toast goes after `ms`; an error stays until it is clicked.
+export function toast(msg, isError, ms = 1800) {
   const t = document.getElementById('toast');
   if (undoCloseFn) undoCloseFn();
   t.textContent = msg;
@@ -78,7 +79,7 @@ export function toast(msg, isError) {
     toastClickHandler = () => { t.classList.remove('show'); };
     t.addEventListener('click', toastClickHandler, { once: true });
   } else {
-    toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+    toastTimer = setTimeout(() => t.classList.remove('show'), ms);
   }
 }
 

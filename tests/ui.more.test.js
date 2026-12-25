@@ -61,6 +61,14 @@ describe('toast', () => {
     assert.ok(!has('toast', 'show'));
   });
 
+  test('B51: a plain toast can be given more time', () => {
+    toast('Saved', false, 4000);
+    mock.timers.tick(3999);
+    assert.ok(has('toast', 'show'));
+    mock.timers.tick(1);
+    assert.ok(!has('toast', 'show'));
+  });
+
   test('a second toast restarts the hide timer', () => {
     toast('one');
     mock.timers.tick(1500);
