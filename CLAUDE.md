@@ -52,7 +52,7 @@ One file:
 node --import ./tests/setup.js --test tests/parser.test.js
 ```
 
-Expected: 1174 tests, 247 suites, all pass, in about 5 s.
+Expected: 1195 tests, 249 suites, all pass, in about 5 s.
 `tests/setup.js` is preloaded via `--import`: it maps Firebase CDN imports to `tests/stubs/firebase.js`,
 strips the `?v=N` cache-bust from app imports so every test shares one module instance, installs a stub
 `JSZip`, and loads `tests/helpers/env.js` (fake `document`, `localStorage`, `requestAnimationFrame`).
@@ -78,14 +78,14 @@ CI: deploy it by hand, after the matching client is live (order in `docs/RULES-R
 
 ## Conventions
 
-- Cache-bust: every relative import in `js/*.js` and both entry references in `index.html` (`styles.css?v=82`
-  line 21, `main.js?v=82` line 1012) carry `?v=82` (111 references, 17 of them the B26 `modulepreload` links in the `index.html` head). Bump the number everywhere at once when JS
+- Cache-bust: every relative import in `js/*.js` and both entry references in `index.html` (`styles.css?v=83`
+  line 21, `main.js?v=83` line 1012) carry `?v=83` (111 references, 17 of them the B26 `modulepreload` links in the `index.html` head). Bump the number everywhere at once when JS
   or CSS changes; mismatched queries load a module twice with separate state. `help.js`, `state.js`, `ui.js`,
   `utils.js` import nothing, so they have no `?v=` of their own. Keep it that way (`ui.js` has its own swatch
   check rather than importing `safeColor`). Bump with `tools/bump-cachebust.ps1`.
 - `state.js` holds singletons (`settings`, `state`, `filaments`, `addons`) that are mutated in place and never
   reassigned. Update `settings` with `Object.assign`.
-- `storage.js` savers write `localStorage` first (`writeLocal`), then push a per-document diff to Firestore
+- `storage.js` savers write `localStorage` first (`writeAll`: all of a change or nothing), then push a per-document diff to Firestore
   only when `isInCloudMode()` and not `state.isApplyingRemote`. Failed pushes are tracked per id and shown by
   the sync indicator (`state.syncError`).
 - Modules talk through document events `photo:render` and `bom:render` (dispatched after a loader replaces

@@ -5,6 +5,7 @@ import { resetApp, enterCloudMode } from './helpers/reset.js';
 import { SPOOLS_KEY, HISTORY_KEY, settings } from '../printpricer/js/state.js';
 import { fb, loadFirebase } from '../printpricer/js/firebase.js';
 import { renderSpools, initSpoolsUI, getEditingSpoolId, daysSince } from '../printpricer/js/spools.js';
+import { setCurrencySymbol } from '../printpricer/js/utils.js';
 
 // firebase.js loads the SDK lazily (B23); load it so `fb` is set.
 await loadFirebase();
@@ -253,6 +254,16 @@ describe('edit form', () => {
     assert.match(f.innerHTML, /Save changes/);
     assert.match(f.innerHTML, /Refill to 750g/);
     assert.doesNotMatch(f.className, /adding/);
+  });
+
+  it('names the chosen currency beside the cost', async t => {
+    setCurrencySymbol('€');
+    t.after(() => setCurrencySymbol(''));
+    put([S()]);
+    renderSpools();
+    await btn('edit', 1).fire('click');
+    assert.match(form().innerHTML, /<span class="suffix"><span class="cur">€<\/span> \/ kg<\/span>/);
+    assert.doesNotMatch(form().innerHTML, /\$/);
   });
 
   it('refill button sets remaining to the spool weight field', async () => {

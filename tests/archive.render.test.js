@@ -10,6 +10,7 @@ import { setEditingMode, getEditingProductId } from '../printpricer/js/products.
 import { onboardingComplete } from '../printpricer/js/onboarding.js';
 import { saveJobDetails } from '../printpricer/js/storage.js';
 import { fb, loadFirebase } from '../printpricer/js/firebase.js';
+import { setCurrencySymbol } from '../printpricer/js/utils.js';
 
 // firebase.js loads the SDK lazily (B23); load it so `fb` is set.
 await loadFirebase();
@@ -616,6 +617,27 @@ describe('stampAndArchive', () => {
     assert.equal(el('save-quote').classList.contains('busy'), false);
   });
 
+  it('names the chosen currency when there is nothing to stamp', async t => {
+    settings.currencySymbol = '€';
+    t.after(() => setCurrencySymbol(''));
+    wire();
+    await fire('save-quote', 'click');
+    assert.equal(toastEl().textContent, 'Nothing to stamp yet: the price is €0.00. Add print time, filament grams and €/kg, or set rates in 05 Defaults.');
+  });
+
+  it('names the chosen currency when no printer is selected', async t => {
+    settings.currencySymbol = '€';
+    t.after(() => setCurrencySymbol(''));
+    wire();
+    seedSheet();
+    localStorage.removeItem(PRINTERS_KEY);
+    localStorage.removeItem(ACTIVE_PRINTER_KEY);
+    let msg = '';
+    globalThis.confirm = m => { msg = m; return false; };
+    await fire('save-quote', 'click');
+    assert.match(msg, /electricity and machine time are €0\.00 in this quote/);
+  });
+
   it('with no printer, a declined confirm archives nothing', async () => {
     wire();
     seedSheet();
@@ -777,6 +799,22 @@ describe('stampAndArchive', () => {
     assert.deepEqual(history().map(h => h.id), [1]);
     assert.equal(spools()[0].remainingGrams, 500);
     assert.equal(toastEl().textContent, 'Stamp undone');
+  });
+
+  it('undo takes the entry off the screen at once when the Archive pane is open', async () => {
+    wire();
+    seedSheet();
+    seed([entry(1, 'Earlier', '2026-01-10T10:00:00')]);
+    await fire('save-quote', 'click');
+    items.length = 0;
+    renderHistory();
+    assert.deepEqual(names(), ['Widget', 'Earlier']);
+    items.length = 0;
+    filaments.length = 0; // the undo draws the filament rows too; without any, `items` holds archive rows only
+    document.querySelector = () => ({ dataset: { pane: 'history' } });
+    buttonHandlers[0]({ stopPropagation() {} });
+    assert.deepEqual(names(), ['Earlier']);
+    assert.match(el('block-detail-archive').innerHTML, /^1 · /);
   });
 
   it('B50: a stamp logs on each spool what it really took', async () => {

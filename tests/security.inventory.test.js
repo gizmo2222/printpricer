@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { el, fire, resetElListeners } from './helpers/env.js';
 import { resetApp, setPrinters } from './helpers/reset.js';
 import { SPOOLS_KEY, settings, filaments } from '../printpricer/js/state.js';
-import { renderFilaments, updateSpoolDatalist, initFilamentsUI } from '../printpricer/js/filaments.js';
+import { newFilament, renderFilaments, updateSpoolDatalist, initFilamentsUI } from '../printpricer/js/filaments.js';
 import { renderSpools, initSpoolsUI } from '../printpricer/js/spools.js';
 import { renderPrinters, initPrintersUI } from '../printpricer/js/printers.js';
 import { openPicker } from '../printpricer/js/ui.js';
@@ -71,13 +71,16 @@ describe('filaments.js', () => {
 
   it('xss-filaments-row-attrs-2 / xss-filament-grams-1 / xss-settings-filamentcost-1: row attributes are escaped', () => {
     settings.filamentCost = ATTR;
-    filaments.push({ name: 'x', grams: ATTR, costPerKg: IMG, spoolId: null });
+    filaments.push({ name: 'x', grams: ATTR, costPerKg: IMG, spoolId: null }, newFilament());
     renderFilaments();
     const h = boxes.filaments.kids[0].innerHTML;
     assert.ok(!h.includes('" onfocus'));
     assert.ok(!h.includes('<img'));
     assert.match(h, /value="&quot; onfocus=alert\(1\) x=&quot;"/);
-    assert.match(h, /placeholder="&quot; onfocus/);
+    // The default cost reaches a row as the cost of a new one.
+    const fresh = boxes.filaments.kids[1].innerHTML;
+    assert.ok(!fresh.includes('" onfocus'));
+    assert.match(fresh, /value="&quot; onfocus=alert\(1\) x=&quot;" data-i="1" data-k="costPerKg"/);
   });
 
   it('xss-filament-grams-1: normal numbers still render unchanged', () => {

@@ -7,9 +7,9 @@
 import {
   SETTINGS_KEY, HISTORY_KEY, SPOOLS_KEY, PRINTERS_KEY, PRODUCTS_KEY, ACTIVE_PRINTER_KEY, JOB_DETAILS_KEY,
   settings, defaultSettings, state, isInCloudMode,
-} from './state.js?v=82';
-import { updateSyncIndicator, toast } from './ui.js?v=82';
-import { fb } from './firebase.js?v=82';
+} from './state.js?v=83';
+import { updateSyncIndicator, toast } from './ui.js?v=83';
+import { fb } from './firebase.js?v=83';
 
 // ---------- read helpers ----------
 
@@ -40,8 +40,7 @@ export function loadJobDetails() {
   return localStorage.getItem(JOB_DETAILS_KEY) === '1';
 }
 export function saveJobDetails(on) {
-  if (on) writeLocal(JOB_DETAILS_KEY, '1');
-  else localStorage.removeItem(JOB_DETAILS_KEY);
+  commit([{ key: JOB_DETAILS_KEY, text: on ? '1' : null }]);
 }
 export function getActivePrinter() {
   const id = loadActivePrinterId();
@@ -64,15 +63,50 @@ function syncFailText(what, err) {
   return `Saved in this browser, but could not sync ${what} to your group${why}.`;
 }
 
-// localStorage write that tells the user when the browser quota is hit
+// A change is { key, text, push }: what to store under `key` (null removes it)
+// and, for data the group shares, the function that pushes it.
+
+/**
+ * Store all of these changes, or none of them and throw. A change that does not
+ * fit is tried again after the others, because a list that gets shorter makes
+ * room for one that grows. Putting back runs in reverse, so each step returns to
+ * a state that was stored before and cannot run out of room itself.
+ */
+function writeAll(changes) {
+  const put = (key, text) => (text == null ? localStorage.removeItem(key) : localStorage.setItem(key, text));
+  const old = [];
+  let left = changes;
+  while (left.length) {
+    let full;
+    const waiting = left.filter(({ key, text }) => {
+      const before = localStorage.getItem(key);
+      try { put(key, text); } catch (err) { full = err; return true; }
+      old.unshift([key, before]);
+      return false;
+    });
+    if (waiting.length === left.length) {
+      for (const [key, before] of old) put(key, before);
+      throw full;
+    }
+    left = waiting;
+  }
+}
+
+function pushAll(changes) {
+  if (!isInCloudMode() || state.isApplyingRemote) return;
+  for (const c of changes) c.push?.();
+}
+
+// Store changes, then push them. Tells the user when the browser quota is hit
 // (photos are the usual cause) and rethrows so callers stop.
-function writeLocal(key, value) {
+function commit(changes) {
   try {
-    localStorage.setItem(key, value);
+    writeAll(changes);
   } catch (err) {
     toast('Browser storage is full: remove photos or old archive entries.', true);
     throw err;
   }
+  pushAll(changes);
 }
 
 // Per-collection ids whose last Firestore push failed; retried on next save.
@@ -89,12 +123,15 @@ function failedSet(name) {
 }
 
 // settings — single doc.
+const settingsChange = next => ({
+  key: SETTINGS_KEY,
+  text: JSON.stringify(next),
+  push: () => pushInBackground('settings',
+    fb.setDoc(fb.doc(fb.db, 'groups', state.groupId, 'settings', 'main'), { ...next }),
+    ok => { settingsFailed = !ok; }),
+});
 export function saveSettings() {
-  writeLocal(SETTINGS_KEY, JSON.stringify(settings));
-  if (!isInCloudMode() || state.isApplyingRemote) return;
-  pushInBackground('settings',
-    fb.setDoc(fb.doc(fb.db, 'groups', state.groupId, 'settings', 'main'), { ...settings }),
-    ok => { settingsFailed = !ok; });
+  commit([settingsChange(settings)]);
 }
 
 // Track one background push on the sync indicator; toast on failure.
@@ -147,16 +184,16 @@ async function pushDiff(collectionName, before, after) {
   if (anyFailed) throw firstErr;
 }
 
-// Save a collection: localStorage write + diff push to Firestore. `save.write`
-// does the first half and returns the second.
+// Save a collection: localStorage write + diff push to Firestore. `save.change`
+// gives the change without storing it, to go in with others.
 function makeCollectionSaver(key, collectionName, kind) {
-  const save = after => save.write(after)();
-  save.write = after => {
+  const save = after => commit([save.change(after)]);
+  save.change = after => {
     const before = readJson(key, []);
-    writeLocal(key, JSON.stringify(after));
-    return () => {
-      if (!isInCloudMode() || state.isApplyingRemote) return;
-      pushInBackground(kind, pushDiff(collectionName, before, after));
+    return {
+      key,
+      text: JSON.stringify(after),
+      push: () => pushInBackground(kind, pushDiff(collectionName, before, after)),
     };
   };
   return save;
@@ -173,18 +210,7 @@ export const saveProducts = makeCollectionSaver(PRODUCTS_KEY, 'products', 'produ
  * and this throws like the other savers.
  */
 export function saveHistoryAndSpools(history, spools) {
-  const before = localStorage.getItem(HISTORY_KEY);
-  const pushHistory = saveHistory.write(history);
-  let pushSpools;
-  try {
-    pushSpools = saveSpools.write(spools);
-  } catch (err) {
-    if (before == null) localStorage.removeItem(HISTORY_KEY);
-    else localStorage.setItem(HISTORY_KEY, before);
-    throw err;
-  }
-  pushHistory();
-  pushSpools();
+  commit([saveHistory.change(history), saveSpools.change(spools)]);
 }
 
 // Used by firebase.js to seed a freshly-created group with the user's
@@ -201,7 +227,7 @@ export async function seedGroupCollection(collectionName, data, gid = state.grou
 
 // ---------- backup and restore ----------
 // One JSON file with the settings, every collection and the active printer.
-// Restore goes through the savers, so in a group it pushes per-doc diffs
+// Restore uses the savers' changes, so in a group it pushes per-doc diffs
 // like any other edit (and members' archive edits are refused as usual).
 
 export const BACKUP_FORMAT = 'printpricer-backup';
@@ -219,7 +245,7 @@ const backupIdOk = id => (typeof id === 'number' || typeof id === 'string') && B
 export function buildBackup() {
   const out = { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), settings: { ...settings } };
   for (const [name, , load] of BACKUP_PARTS) out[name] = load();
-  out.activePrinterId = loadActivePrinterId();
+  out.activePrinterId = getActivePrinter() && loadActivePrinterId();
   return out;
 }
 
@@ -263,13 +289,25 @@ export function describeBackup(b) {
   return bits.join(', ');
 }
 
-/** Replace settings and each collection present in a parsed backup. */
+/**
+ * Replace settings and each collection present in a parsed backup. When the
+ * browser has no room for all of it, nothing changes, nothing is pushed, and
+ * this throws an Error with a user-facing message.
+ */
 export function restoreBackup(b) {
-  if (b.settings) {
-    Object.assign(settings, defaultSettings, b.settings);
-    saveSettings();
-  }
-  for (const [name, , , save] of BACKUP_PARTS) if (b[name]) save(b[name]);
+  const changes = BACKUP_PARTS.filter(([name]) => b[name]).map(([name, , , save]) => save.change(b[name]));
+  const next = b.settings && { ...settings, ...defaultSettings, ...b.settings };
+  if (next) changes.unshift(settingsChange(next));
+  // null comes from buildBackup() only, for the undo: no printer was active then.
   const id = b.activePrinterId;
-  if (id && loadPrinters().some(p => String(p.id) === id)) saveActivePrinterId(id);
+  if (id === null || (b.printers || loadPrinters()).some(p => String(p.id) === id)) {
+    changes.push({ key: ACTIVE_PRINTER_KEY, text: id });
+  }
+  try {
+    writeAll(changes);
+  } catch (err) {
+    throw new Error('Browser storage is full: this backup does not fit, so nothing was changed.', { cause: err });
+  }
+  if (next) Object.assign(settings, next);
+  pushAll(changes);
 }

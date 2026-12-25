@@ -189,8 +189,9 @@ Notes never go on these three. They print on the estimate and the spec sheet, wh
 
 Defaults (tab 05) has a Backup block. **Download backup** saves one JSON file with your defaults, spools,
 printers, products and archive. **Restore from file** reads such a file, asks first, then replaces those
-collections; an Undo toast puts the old data back for five seconds. In a group the restore goes through the
-normal sync, so it changes the data for every member (archive edits by non-owners may be refused).
+collections; an Undo toast puts the old data back for five seconds. A backup that does not fit into the
+browser's storage changes nothing. In a group the restore goes through the normal sync, so it changes the
+data for every member (archive edits by non-owners may be refused).
 
 ## Spool CSV import
 

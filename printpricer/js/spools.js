@@ -5,12 +5,12 @@
 // note. `op` is refill, weigh (with the empty weight as `tare`), edit (typed),
 // print (a stamp, with the archive entry's id as `entry`) or return (put back).
 
-import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=82';
-import { loadSpools, saveSpools, loadHistory } from './storage.js?v=82';
-import { escapeHtml, num, safeColor, fmt, logSpoolChange } from './utils.js?v=82';
-import { toast, toastWithUndo, friendlyError } from './ui.js?v=82';
-import { renderFilaments } from './filaments.js?v=82';
-import { logActivity } from './firebase.js?v=82';
+import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=83';
+import { loadSpools, saveSpools, loadHistory } from './storage.js?v=83';
+import { escapeHtml, num, safeColor, fmt, getCurrencySymbol, logSpoolChange } from './utils.js?v=83';
+import { toast, toastWithUndo, friendlyError } from './ui.js?v=83';
+import { renderFilaments } from './filaments.js?v=83';
+import { logActivity } from './firebase.js?v=83';
 
 /** Clamp raw spool form strings to non-negative numbers. */
 export function normalizeSpoolInput(f) {
@@ -453,7 +453,7 @@ function buildSpoolForm(editing) {
         <label for="sf-cost">Cost</label>
         <div class="suffix-wrap">
           <input type="number" id="sf-cost" min="0" step="0.01" value="${escapeHtml(s.costPerKg)}">
-          <span class="suffix">$ / kg</span>
+          <span class="suffix"><span class="cur">${getCurrencySymbol()}</span> / kg</span>
         </div>
       </div>
       <div class="field">

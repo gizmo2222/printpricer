@@ -5,12 +5,12 @@
 // On delete, if the deleted printer was active, the next remaining printer
 // becomes active automatically.
 
-import { settings, PRINTER_PRESETS } from './state.js?v=82';
-import { loadPrinters, savePrinters, loadActivePrinterId, saveActivePrinterId, getActivePrinter, saveSettings, loadHistory } from './storage.js?v=82';
-import { escapeHtml, num, fmt, getCurrencySymbol, formatHours } from './utils.js?v=82';
-import { toast, openPicker } from './ui.js?v=82';
-import { recalc, clampQuantity } from './calc.js?v=82';
-import { logActivity } from './firebase.js?v=82';
+import { settings, PRINTER_PRESETS } from './state.js?v=83';
+import { loadPrinters, savePrinters, loadActivePrinterId, saveActivePrinterId, getActivePrinter, saveSettings, loadHistory } from './storage.js?v=83';
+import { escapeHtml, num, fmt, getCurrencySymbol, formatHours } from './utils.js?v=83';
+import { toast, openPicker } from './ui.js?v=83';
+import { recalc, clampQuantity } from './calc.js?v=83';
+import { logActivity } from './firebase.js?v=83';
 
 let editingPrinterId = null;
 let isAddingPrinter = false;
@@ -326,7 +326,7 @@ function buildPrinterForm(editing) {
         <label for="pf-rate">Hourly rate</label>
         <div class="suffix-wrap">
           <input type="number" id="pf-rate" min="0" step="0.01" value="${escapeHtml(p.hourlyRate)}">
-          <span class="suffix">$ / hr</span>
+          <span class="suffix"><span class="cur">${getCurrencySymbol()}</span> / hr</span>
         </div>
       </div>
       <div class="field">
@@ -342,7 +342,7 @@ function buildPrinterForm(editing) {
       <div class="rate-helper-grid">
         <div class="field">
           <label for="pf-dep-price">Printer price</label>
-          <div class="suffix-wrap"><input type="number" id="pf-dep-price" min="0" step="1" placeholder="1200"><span class="suffix">${getCurrencySymbol()}</span></div>
+          <div class="suffix-wrap"><input type="number" id="pf-dep-price" min="0" step="1" placeholder="1200"><span class="suffix cur">${getCurrencySymbol()}</span></div>
         </div>
         <div class="field">
           <label for="pf-dep-life">Lifetime</label>
@@ -350,7 +350,7 @@ function buildPrinterForm(editing) {
         </div>
         <div class="field">
           <label for="pf-dep-repairs">Repairs</label>
-          <div class="suffix-wrap"><input type="number" id="pf-dep-repairs" min="0" step="1" placeholder="100"><span class="suffix">$ / yr</span></div>
+          <div class="suffix-wrap"><input type="number" id="pf-dep-repairs" min="0" step="1" placeholder="100"><span class="suffix"><span class="cur">${getCurrencySymbol()}</span> / yr</span></div>
         </div>
         <div class="field">
           <label for="pf-dep-yearly">Printing</label>

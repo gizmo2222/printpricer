@@ -14,14 +14,14 @@
 // This module owns the editingProductId state and the catalog list. The
 // Estimate sheet's input wiring + smart save buttons live in main.js.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=82';
-import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId, loadJobDetails } from './storage.js?v=82';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol } from './utils.js?v=82';
-import { toast, switchToPane, openPrintSheet } from './ui.js?v=82';
-import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=82';
-import { recalc, computeCost, clampQuantity, targetLine } from './calc.js?v=82';
-import { updateActivePrinterDisplay } from './printers.js?v=82';
-import { logActivity } from './firebase.js?v=82';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=83';
+import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId, loadJobDetails } from './storage.js?v=83';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol } from './utils.js?v=83';
+import { toast, switchToPane, openPrintSheet } from './ui.js?v=83';
+import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=83';
+import { recalc, computeCost, clampQuantity, targetLine } from './calc.js?v=83';
+import { updateActivePrinterDisplay } from './printers.js?v=83';
+import { logActivity } from './firebase.js?v=83';
 
 // ---------- edit-mode state (module-private) ----------
 
@@ -725,7 +725,7 @@ ${targetCompare}
 ${marketplacePanel}
 
 <div class="footer">
-  ${biz ? escapeHtml(biz) + ' · ' : ''}Printed ${issued.toLocaleDateString()} ${issued.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · Print Pricer ${r.printer ? '' : '· No printer set — electricity & machine time shown as $0.00'}
+  ${biz ? escapeHtml(biz) + ' · ' : ''}Printed ${issued.toLocaleDateString()} ${issued.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · Print Pricer ${r.printer ? '' : `· No printer set — electricity & machine time shown as ${fmt(0)}`}
 </div>
 
 ` }));
