@@ -6,7 +6,7 @@
 
 import { settings } from './state.js?v=81';
 import { loadHistory, loadJobDetails } from './storage.js?v=81';
-import { num, fmt, escapeHtml, formatHours, printBizHeader, cleanSymbol } from './utils.js?v=81';
+import { num, fmt, toCents, escapeHtml, formatHours, printBizHeader, cleanSymbol } from './utils.js?v=81';
 import { toast } from './ui.js?v=81';
 
 const MAX_ENCODED = 16384;
@@ -65,6 +65,7 @@ export function quotePayload(e, { customer = false, details = loadJobDetails() }
     filaments: details
       ? rows.slice(0, MAX_FILAMENTS).map(f => ({ name: clip(f.name || 'Filament', 200), grams: num(f.grams) }))
       : names.slice(0, MAX_FILAMENTS).map(name => ({ name })),
+    // B52: only copies of the app from before B52 print this amount.
     goods: num(b.total) - shipping,
     shipping,
     // B4: tax on top; entries from before B4 have no vat or gross.
@@ -173,12 +174,17 @@ export function quoteBodyHtml(p) {
   const job = [];
   if (num(p.hours) > 0) job.push(`Print time${forAll}: ${formatHours(num(p.hours) * qty)}`);
   if (num(p.grams) > 0) job.push(`Total filament${job.length ? '' : forAll}: ${(num(p.grams) * qty).toFixed(1)} g`);
-  const shipping = num(p.shipping);
+  const shipping = Math.max(0, num(p.shipping));
+  const vat = Math.max(0, num(p.vat));
   // The symbol is cleaned (no HTML characters), escaped anyway.
   const money = n => escapeHtml(fmt(num(n), p.cur || '$'));
-  const lines = [`<tr><td>3D printed item</td><td>${money(p.goods)}</td></tr>`];
+  // B52: the item line is the printed total less the printed shipping and VAT,
+  // so the lines add up to the cent. Worked out here and not in the payload,
+  // so links already sent add up too.
+  const item = Math.max(0, toCents(num(p.total)) - toCents(shipping) - toCents(vat)) / 100;
+  const lines = [`<tr><td>3D printed item</td><td>${money(item)}</td></tr>`];
   if (shipping > 0) lines.push(`<tr><td>Shipping</td><td>${money(shipping)}</td></tr>`);
-  if (num(p.vat) > 0) lines.push(`<tr><td>VAT / sales tax (${num(p.vatPct)}%)</td><td>${money(p.vat)}</td></tr>`);
+  if (vat > 0) lines.push(`<tr><td>VAT / sales tax (${num(p.vatPct)}%)</td><td>${money(vat)}</td></tr>`);
   const biz = p.biz || {};
   const days = validDays(p.valid);
   const until = new Date(num(p.date));

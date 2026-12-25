@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  num, fmt, escapeHtml, formatHours, parseTimeStr, rafDebounce,
+  num, fmt, toCents, escapeHtml, formatHours, parseTimeStr, rafDebounce,
   generateJoinCode, toCsv, resizeImageToDataUrl, printShell, printBizHeader,
   logSpoolChange, SPOOL_LOG_MAX,
 } from '../printpricer/js/utils.js';
@@ -67,11 +67,25 @@ describe('fmt', () => {
   it('never shows a negative zero', () => {
     assert.equal(fmt(-0), '$0.00');
     assert.equal(fmt(-0.004), '$0.00');
+    assert.equal(fmt(-1e-17), '$0.00');
   });
 
   it('leaves NaN and Infinity as before', () => {
     assert.equal(fmt(NaN), '$NaN');
     assert.equal(fmt(Infinity), '$Infinity');
+  });
+});
+
+describe('toCents', () => {
+  it('B52: gives the cents fmt prints', () => {
+    for (const n of [0, 0.004, 0.125, 1.005, 2.675, 12.345678, 1234567.891, -0.45, -1.005]) {
+      assert.equal(toCents(n), Number(fmt(n).replace(/[$.]/g, '')), String(n));
+    }
+  });
+
+  it('B52: takes numbers written with an exponent', () => {
+    assert.equal(toCents(1e-7), 0);
+    assert.equal(toCents(1e21), 1e23);
   });
 });
 
