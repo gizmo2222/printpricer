@@ -52,7 +52,7 @@ One file:
 node --import ./tests/setup.js --test tests/parser.test.js
 ```
 
-Expected: 1163 tests, 245 suites, all pass, in about 5 s.
+Expected: 1184 tests, 247 suites, all pass, in about 5 s.
 `tests/setup.js` is preloaded via `--import`: it maps Firebase CDN imports to `tests/stubs/firebase.js`,
 strips the `?v=N` cache-bust from app imports so every test shares one module instance, installs a stub
 `JSZip`, and loads `tests/helpers/env.js` (fake `document`, `localStorage`, `requestAnimationFrame`).
@@ -85,7 +85,7 @@ CI: deploy it by hand, after the matching client is live (order in `docs/RULES-R
   check rather than importing `safeColor`). Bump with `tools/bump-cachebust.ps1`.
 - `state.js` holds singletons (`settings`, `state`, `filaments`, `addons`) that are mutated in place and never
   reassigned. Update `settings` with `Object.assign`.
-- `storage.js` savers write `localStorage` first (`writeLocal`), then push a per-document diff to Firestore
+- `storage.js` savers write `localStorage` first (`writeAll`: all of a change or nothing), then push a per-document diff to Firestore
   only when `isInCloudMode()` and not `state.isApplyingRemote`. Failed pushes are tracked per id and shown by
   the sync indicator (`state.syncError`).
 - Modules talk through document events `photo:render` and `bom:render` (dispatched after a loader replaces
