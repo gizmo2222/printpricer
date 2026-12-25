@@ -13,7 +13,7 @@ Line numbers are as of the refresh after the older faults (2026-12-24, cache-bus
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 3-18 | imports | all `?v=81` |
+| 3-18 | imports | all `?v=83` |
 | 20-28 | title-block date | sets `#title-date` |
 | 30-37 | tabs | `initTabs` 30, `hideStickyTotal` 31 |
 | 39-46 | `initPickerOverlay` 40, `initCommaNote` 43, `migrateLegacySinglePrinter` 46 | before printer UI |
@@ -333,7 +333,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
 | Lines | Section | Key ids |
 |---|---|---|
-| 3-43 | head | title, description and `og:` tags 7-14 (B48, no `og:url` on purpose), fonts 17, `styles.css?v=81` (21), modulepreload links (B26) 25-41, JSZip 3.10.2 with SRI, deferred (42) |
+| 3-43 | head | title, description and `og:` tags 7-14 (B48, no `og:url` on purpose), fonts 17, `styles.css?v=83` (21), modulepreload links (B26) 25-41, JSZip 3.10.2 with SRI, deferred (42) |
 | 51-75 | title block, tab bar | `title-date` 58, `account-pill` 59; `.layers` tablist 67, `button.layer[data-pane]`, `help-btn-top` 74 |
 | 78-314 | `pane-calc` (01 Estimate) | `editing-banner` 79, `onboard-card` 84, `dropzone` 107, `plates` 116 (B49), Print 125, Filaments 197, Add-ons 207, BOM 238, Breakdown 257, `reset-quote` 306 |
 | 317-410 | `pane-spools` 317, `pane-printers` 351, `pane-products` 381 | `*-count`, `*-form-container`, `*-grid`; `.spool-toolbar` 324, 358, 388 |
@@ -343,7 +343,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 814-884 | account modal | `auth-signin` 828, `auth-signedin` 867 |
 | 886-897 | B20 `shared-quote` 886, `sticky-total` 894 | |
 | 899-995 | `help-modal` | static text |
-| 997-1012 | `toast` (role=status) 997, `comma-note` 998 (B46), `picker-overlay` 1000, `spool-list` datalist 1010, `main.js?v=81` 1012 | |
+| 997-1012 | `toast` (role=status) 997, `comma-note` 998 (B46), `picker-overlay` 1000, `spool-list` datalist 1010, `main.js?v=83` 1012 | |
 
 **styles.css** (2743 lines; `grep -n "^/\* ------" printpricer/css/styles.css` lists every section line)
 

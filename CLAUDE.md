@@ -78,8 +78,8 @@ CI: deploy it by hand, after the matching client is live (order in `docs/RULES-R
 
 ## Conventions
 
-- Cache-bust: every relative import in `js/*.js` and both entry references in `index.html` (`styles.css?v=81`
-  line 21, `main.js?v=81` line 1012) carry `?v=81` (111 references, 17 of them the B26 `modulepreload` links in the `index.html` head). Bump the number everywhere at once when JS
+- Cache-bust: every relative import in `js/*.js` and both entry references in `index.html` (`styles.css?v=83`
+  line 21, `main.js?v=83` line 1012) carry `?v=83` (111 references, 17 of them the B26 `modulepreload` links in the `index.html` head). Bump the number everywhere at once when JS
   or CSS changes; mismatched queries load a module twice with separate state. `help.js`, `state.js`, `ui.js`,
   `utils.js` import nothing, so they have no `?v=` of their own. Keep it that way (`ui.js` has its own swatch
   check rather than importing `safeColor`). Bump with `tools/bump-cachebust.ps1`.

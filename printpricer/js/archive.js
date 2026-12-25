@@ -1,16 +1,16 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
-import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=81';
-import { loadHistory, saveHistory, loadSpools, saveSpools, saveHistoryAndSpools, getActivePrinter } from './storage.js?v=81';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol, logSpoolChange, SPOOL_LOG_MAX } from './utils.js?v=81';
-import { toast, toastWithUndo, switchToPane, openPrintSheet, activePane } from './ui.js?v=81';
-import { markOnboardingComplete } from './onboarding.js?v=81';
-import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=81';
-import { renderSpools } from './spools.js?v=81';
-import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=81';
-import { logActivity } from './firebase.js?v=81';
-import { clearEditingMode } from './products.js?v=81';
-import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=81';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=83';
+import { loadHistory, saveHistory, loadSpools, saveSpools, saveHistoryAndSpools, getActivePrinter } from './storage.js?v=83';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol, logSpoolChange, SPOOL_LOG_MAX } from './utils.js?v=83';
+import { toast, toastWithUndo, switchToPane, openPrintSheet, activePane } from './ui.js?v=83';
+import { markOnboardingComplete } from './onboarding.js?v=83';
+import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=83';
+import { renderSpools } from './spools.js?v=83';
+import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=83';
+import { logActivity } from './firebase.js?v=83';
+import { clearEditingMode } from './products.js?v=83';
+import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=83';
 
 let lastStampAt = 0; // double-tap guard: taps within STAMP_DEBOUNCE_MS of the last stamp are ignored
 let lastEntryId = 0; // keeps archive ids unique even within one millisecond
