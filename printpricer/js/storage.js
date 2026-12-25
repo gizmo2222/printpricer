@@ -7,9 +7,9 @@
 import {
   SETTINGS_KEY, HISTORY_KEY, SPOOLS_KEY, PRINTERS_KEY, PRODUCTS_KEY, ACTIVE_PRINTER_KEY, JOB_DETAILS_KEY,
   settings, defaultSettings, state, isInCloudMode,
-} from './state.js?v=83';
-import { updateSyncIndicator, toast } from './ui.js?v=83';
-import { fb } from './firebase.js?v=83';
+} from './state.js?v=84';
+import { updateSyncIndicator, toast } from './ui.js?v=84';
+import { fb } from './firebase.js?v=84';
 
 // ---------- read helpers ----------
 
@@ -232,11 +232,23 @@ export async function seedGroupCollection(collectionName, data, gid = state.grou
 
 export const BACKUP_FORMAT = 'printpricer-backup';
 export const BACKUP_VERSION = 1;
+// The app reads these names, lists and maps without a check, so one of the wrong
+// kind would stop the redraw after the data was replaced. A missing one is fine
+// (older versions lack some), except a spool's name: every spool lookup reads it.
+const isText = v => typeof v === 'string';
+const isMap = v => typeof v === 'object' && !Array.isArray(v);
+const fits = (x, shape) => Object.entries(shape).every(([key, ok]) => x[key] == null || ok(x[key]));
+const isRows = v => Array.isArray(v) && v.every(r => r && isMap(r) && fits(r, { name: isText }));
 const BACKUP_PARTS = [
-  ['spools',   'spools',          loadSpools,   saveSpools],
-  ['printers', 'printers',        loadPrinters, savePrinters],
-  ['products', 'products',        loadProducts, saveProducts],
-  ['archive',  'archive entries', loadHistory,  saveHistory],
+  ['spools',   'spools',          loadSpools,   saveSpools,
+    x => isText(x.name) && fits(x, { refillHistory: isRows })],
+  ['printers', 'printers',        loadPrinters, savePrinters,
+    x => fits(x, { name: isText, preset: isText })],
+  ['products', 'products',        loadProducts, saveProducts,
+    x => fits(x, { name: isText, filaments: isRows, bom: isRows, photos: Array.isArray })],
+  ['archive',  'archive entries', loadHistory,  saveHistory,
+    x => fits(x, { name: isText, customerName: isText, printerName: isText, filaments: isRows, breakdown: isMap,
+      settingsSnapshot: isMap, addons: a => isMap(a) && fits(a, { bom: isRows, photos: Array.isArray }) })],
 ];
 const BACKUP_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const backupIdOk = id => (typeof id === 'number' || typeof id === 'string') && BACKUP_ID.test(String(id));
@@ -269,11 +281,11 @@ export function parseBackup(text) {
       if (known.has(k) && (typeof v === 'string' || typeof v === 'number')) out.settings[k] = v;
     }
   }
-  for (const [name, label] of BACKUP_PARTS) {
+  for (const [name, label, , , shapeOk] of BACKUP_PARTS) {
     const arr = data[name];
     if (arr == null) continue;
     const ok = Array.isArray(arr)
-      && arr.every(x => x && typeof x === 'object' && !Array.isArray(x) && backupIdOk(x.id))
+      && arr.every(x => x && isMap(x) && backupIdOk(x.id) && shapeOk(x))
       && new Set(arr.map(x => String(x.id))).size === arr.length;
     if (!ok) throw new Error(`The ${label} in this backup are damaged.`);
     out[name] = arr;

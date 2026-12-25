@@ -1,16 +1,17 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
-import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=83';
-import { loadHistory, saveHistory, loadSpools, saveSpools, saveHistoryAndSpools, getActivePrinter } from './storage.js?v=83';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol, logSpoolChange, SPOOL_LOG_MAX } from './utils.js?v=83';
-import { toast, toastWithUndo, switchToPane, openPrintSheet, activePane } from './ui.js?v=83';
-import { markOnboardingComplete } from './onboarding.js?v=83';
-import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=83';
-import { renderSpools } from './spools.js?v=83';
-import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=83';
-import { logActivity } from './firebase.js?v=83';
-import { clearEditingMode } from './products.js?v=83';
-import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=83';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=84';
+import { loadHistory, saveHistory, loadSpools, saveSpools, saveHistoryAndSpools, getActivePrinter } from './storage.js?v=84';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol, logSpoolChange, SPOOL_LOG_MAX } from './utils.js?v=84';
+import { toast, toastWithUndo, switchToPane, openPrintSheet, activePane } from './ui.js?v=84';
+import { markOnboardingComplete } from './onboarding.js?v=84';
+import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=84';
+import { renderSpools } from './spools.js?v=84';
+import { renderPrinters } from './printers.js?v=84';
+import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=84';
+import { logActivity } from './firebase.js?v=84';
+import { clearEditingMode } from './products.js?v=84';
+import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=84';
 
 let lastStampAt = 0; // double-tap guard: taps within STAMP_DEBOUNCE_MS of the last stamp are ignored
 let lastEntryId = 0; // keeps archive ids unique even within one millisecond
@@ -709,6 +710,7 @@ async function stampAndArchive() {
       renderFilaments();
       if (activePane() === 'spools') renderSpools();
       if (activePane() === 'history') renderHistory();
+      if (activePane() === 'printers') renderPrinters(); // the service line counts archive hours
       recalc();
       logActivity(`undid archive of "${name}"`);
       toast('Stamp undone' + (kept.length ? `. Counted by hand since, so left as is: ${kept.join(', ')}` : ''));

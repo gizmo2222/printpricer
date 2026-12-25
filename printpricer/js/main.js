@@ -1,21 +1,21 @@
 // Entry point: wire everything up after the DOM is ready.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=83';
-import { saveSettings, saveJobDetails, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=83';
-import { initTabs, onPaneShow, initPickerOverlay, initCommaNote, toast, toastWithUndo, closeUndo, friendlyError, activePane } from './ui.js?v=83';
-import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=83';
-import { renderFilaments, resetFilaments, initFilamentsUI, applyDefaultCost } from './filaments.js?v=83';
-import { renderSpools, initSpoolsUI } from './spools.js?v=83';
-import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=83';
-import { renderHistory, initArchive } from './archive.js?v=83';
-import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=83';
-import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=83';
-import { startAuthListener, logActivity } from './firebase.js?v=83';
-import { parseGcode, parseBgcode, parse3mf, parseStl, parseWarnings, plateMassG, sumPlates } from './parser.js?v=83';
-import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol, num } from './utils.js?v=83';
-import { initOnboarding } from './onboarding.js?v=83';
-import { initHelp } from './help.js?v=83';
-import { initSharedQuote } from './share.js?v=83';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=84';
+import { saveSettings, saveJobDetails, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=84';
+import { initTabs, onPaneShow, initPickerOverlay, initCommaNote, initFieldHints, toast, toastWithUndo, closeUndo, friendlyError, activePane } from './ui.js?v=84';
+import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=84';
+import { renderFilaments, resetFilaments, initFilamentsUI, applyDefaultCost, updateSpoolDatalist } from './filaments.js?v=84';
+import { renderSpools, initSpoolsUI } from './spools.js?v=84';
+import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=84';
+import { renderHistory, initArchive } from './archive.js?v=84';
+import { renderProducts, initProductsUI, saveEstimateAsProduct, printEstimate, clearEditingMode, getEditingProductId } from './products.js?v=84';
+import { initAuthUI, updateAccountUI, renderGroupSection } from './auth-ui.js?v=84';
+import { startAuthListener, logActivity } from './firebase.js?v=84';
+import { parseGcode, parseBgcode, parse3mf, parseStl, parseWarnings, plateMassG, sumPlates } from './parser.js?v=84';
+import { formatHours, escapeHtml, safeImageSrc, resizeImageToDataUrl, splitHours, downloadFile, cleanSymbol, num } from './utils.js?v=84';
+import { initOnboarding } from './onboarding.js?v=84';
+import { initHelp } from './help.js?v=84';
+import { initSharedQuote } from './share.js?v=84';
 
 // ---- title-block date ----
 (function setDate() {
@@ -41,6 +41,9 @@ initPickerOverlay();
 
 // ---- note beside a number field when a typed comma does not work ----
 initCommaNote();
+
+// ---- hints on fields, with the keyboard ----
+initFieldHints();
 
 // ---- migration (legacy settings → first printer) before any printer UI ----
 migrateLegacySinglePrinter();
@@ -282,18 +285,24 @@ document.getElementById('save-settings').addEventListener('click', () => {
     roundTo:        document.getElementById('s-round').value,
   });
   saveJobDetails(document.getElementById('s-job-details').checked);
-  loadSettingsToForm();
+  showSettings();
   applyDefaultCost();
   saveSettings();
   recalc();
   toast('Settings committed');
 });
+/** Fill the form, and redraw the two texts elsewhere that hold a price in the currency from Defaults. */
+function showSettings() {
+  loadSettingsToForm();
+  updateActivePrinterDisplay();
+  updateSpoolDatalist();
+}
 document.getElementById('reset-settings').addEventListener('click', () => {
   if (!confirm('Reset all defaults to blank?')) return;
   Object.keys(settings).forEach(k => settings[k] = '');
   saveJobDetails(false);
   saveSettings();
-  loadSettingsToForm();
+  showSettings();
   applyDefaultCost();
   recalc();
   toast('Settings reset');
@@ -302,9 +311,10 @@ document.getElementById('reset-settings').addEventListener('click', () => {
 // ---- backup and restore ----
 const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
 
-function todayYmd() {
-  const d = new Date(), p = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+/** The day in this browser's time zone, blank for a date that cannot be read. */
+function localYmd(d) {
+  const p = n => String(n).padStart(2, '0');
+  return isNaN(d) ? '' : `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
 function refreshAfterRestore() {
@@ -326,7 +336,8 @@ export async function restoreFromFile(file) {
   try {
     if (file.size > MAX_BACKUP_BYTES) throw new Error('This file is too large to be a Print Pricer backup.');
     const backup = parseBackup(await file.text());
-    const when = backup.exportedAt ? ` from ${backup.exportedAt.slice(0, 10)}` : '';
+    const day = localYmd(new Date(backup.exportedAt));
+    const when = day ? ` from ${day}` : '';
     const where = isInCloudMode() ? 'in this browser and in your group, for every member' : 'in this browser';
     if (!confirm(`Restore the backup${when}? It holds ${describeBackup(backup) || 'nothing'}.
 
@@ -352,7 +363,7 @@ export async function restoreFromFile(file) {
 }
 
 document.getElementById('backup-download').addEventListener('click', () => {
-  downloadFile(`printpricer-backup-${todayYmd()}.json`, JSON.stringify(buildBackup()), 'application/json');
+  downloadFile(`printpricer-backup-${localYmd(new Date())}.json`, JSON.stringify(buildBackup()), 'application/json');
   toast('Backup downloaded');
 });
 const backupFile = document.getElementById('backup-file');

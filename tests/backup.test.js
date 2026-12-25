@@ -84,6 +84,29 @@ describe('parseBackup', () => {
     bad(file({ spools: [[1]] }), /spools/);
     bad(file({ settings: [] }), /defaults/);
   });
+  // Each of these used to be accepted: the data was replaced, then the redraw threw.
+  it('refuses names, lists and maps of the wrong kind', () => {
+    const wrong = {
+      spools:   [{ name: 5 }, { name: null }, { refillHistory: 'x' }, { refillHistory: [null] }],
+      printers: [{ name: {} }, { preset: 5 }, { preset: ['a|b'] }],
+      products: [{ name: 5 }, { filaments: 'PLA' }, { filaments: {} }, { filaments: [null] }, { filaments: [{ name: 5 }] },
+        { bom: 3 }, { bom: [['Magnet']] }, { photos: 'data:image/jpeg;base64,AAA' }],
+      archive:  [{ name: 5 }, { customerName: 5 }, { printerName: {} }, { filaments: 'PLA' }, { filaments: [null] }, { breakdown: 'x' },
+        { settingsSnapshot: [] }, { addons: [] }, { addons: { bom: {} } }, { addons: { bom: [{ name: 5 }] } }, { addons: { photos: 'x' } }],
+    };
+    const good = { spools: SPOOL, printers: PRINTER, products: PRODUCT, archive: ENTRY };
+    const label = { spools: 'spools', printers: 'printers', products: 'products', archive: 'archive entries' };
+    for (const [part, cases] of Object.entries(wrong)) for (const c of cases) {
+      const text = file({ [part]: [good[part], { ...good[part], id: 77, ...c }] });
+      assert.throws(() => parseBackup(text), { message: `The ${label[part]} in this backup are damaged.` }, `${part} ${JSON.stringify(c)}`);
+    }
+  });
+  it('accepts items without those fields, as older versions wrote them', () => {
+    const old = { spools: [{ id: 1, name: '' }], printers: [{ id: 2 }], products: [{ id: 3, photo: 'x', filaments: null }],
+      archive: [{ id: 4 }, { id: 5, printerName: null, addons: null, breakdown: null }, { id: 6, addons: {}, filaments: [{ grams: '5' }] }] };
+    const b = parseBackup(file(old));
+    for (const part of Object.keys(old)) assert.deepEqual(b[part], old[part], part);
+  });
   it('keeps only known settings keys with string or number values', () => {
     const b = parseBackup(file({ settings: { kwh: '0.2', marginPct: 30, evil: 'x', businessName: { a: 1 } } }));
     assert.deepEqual(b.settings, { kwh: '0.2', marginPct: 30 });

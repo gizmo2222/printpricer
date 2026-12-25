@@ -420,17 +420,38 @@ describe('saveEstimateAsProduct edge paths', () => {
 });
 
 describe('loadProductIntoEstimate missing printer', () => {
-  it('warns first, then still loads the product and keeps the current printer', () => {
-    setPrinters([{ id: 1, name: 'Here' }]);
+  // Every message shown while the product loads: a second one would replace the first at once.
+  const load = () => {
     putProducts([{ id: 8, name: 'P', printerId: '42' }]);
     const toasts = [];
     const t = el('toast');
-    Object.defineProperty(t, 'textContent', { set: v => toasts.push(v), get: () => toasts.at(-1) ?? '' });
+    Object.defineProperty(t, 'textContent', { set: v => toasts.push(v), get: () => toasts.at(-1) ?? '', configurable: true });
     loadProductIntoEstimate(8);
-    assert.match(toasts[0], /printer no longer exists/);
-    assert.equal(toasts.at(-1), 'Editing "P"');
     assert.equal(getEditingProductId(), 8);
+    return toasts;
+  };
+  it('says so in the one message that stays, loads the product and keeps the current printer', () => {
+    setPrinters([{ id: 1, name: 'Here' }]);
+    assert.deepEqual(load(), ['Editing "P". Its printer no longer exists; keeping the current printer.']);
+    assert.equal(toastIsError(), true, 'stays until it is clicked');
     assert.equal(localStorage.getItem(ACTIVE_PRINTER_KEY), '1');
+  });
+  it('says as well what was cleared', () => {
+    setPrinters([{ id: 1, name: 'Here' }]);
+    addons.rush = true;
+    addons.customerName = 'Ann';
+    assert.deepEqual(load(),
+      ['Editing "P". Its printer no longer exists; keeping the current printer. Cleared: rush and customer.']);
+    assert.equal(toastIsError(), true);
+  });
+  it('says that no printer is selected when there is none to keep', () => {
+    assert.deepEqual(load(), ['Editing "P". Its printer no longer exists and no printer is selected.']);
+  });
+  it('is a plain message when the printer is there', () => {
+    setPrinters([{ id: 1, name: 'Here' }, { id: 42, name: 'Its own' }]);
+    assert.deepEqual(load(), ['Editing "P"']);
+    assert.equal(toastIsError(), false);
+    assert.equal(localStorage.getItem(ACTIVE_PRINTER_KEY), '42');
   });
 });
 
@@ -797,6 +818,25 @@ describe('quantity and rush on the outputs (B36)', () => {
     assert.match(card(five()), /\$25\.50<span class="unit">est\. before VAT for 5<\/span>/);
     assert.match(card(five({ quantity: 1 })), /<span class="unit">est\. before VAT<\/span>/);
     assert.match(card(five({ sellPrice: '40' })), /\$40\.00<span class="unit">target for 5<\/span>/);
+  });
+
+  it('the sum counts what the buyer pays: a target price as it is, an estimate with VAT on top (B54)', () => {
+    const show = () => {
+      setupGrid();
+      putProducts([five(), five({ id: 8, sellPrice: '40' })]);
+      renderProducts();
+      return el('block-detail-products').innerHTML.replace(/<.*/, '');
+    };
+    assert.equal(show(), '2 · $65.50 CATALOG');
+    settings.vatPct = '20';
+    assert.equal(show(), '2 · $70.60 incl. VAT · CATALOG');
+    // The cards keep their own figures.
+    assert.match(items[0].innerHTML, /\$25\.50<span class="unit">est\. before VAT for 5<\/span>/);
+    assert.match(items[1].innerHTML, /\$40\.00<span class="unit">target for 5<\/span>/);
+    for (const none of ['0', '', 'x', undefined]) {
+      settings.vatPct = none;
+      assert.equal(show(), '2 · $65.50 CATALOG', String(none));
+    }
   });
 
   it('a card for one unit, or with no or a broken quantity, is as before', () => {

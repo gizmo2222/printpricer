@@ -6,7 +6,7 @@ import { fullFor } from './helpers/quota.js';
 // Elements main.js captures at import time must stay the same objects, so this
 // file never calls resetEnv/resetApp (they would orphan those captures).
 const { handleFile } = await import('../printpricer/js/main.js');
-const { settings, defaultSettings, filaments, addons, SETTINGS_KEY, PRODUCTS_KEY, SPOOLS_KEY, HISTORY_KEY, JOB_DETAILS_KEY } = await import('../printpricer/js/state.js');
+const { settings, defaultSettings, filaments, addons, SETTINGS_KEY, PRODUCTS_KEY, SPOOLS_KEY, HISTORY_KEY, PRINTERS_KEY, ACTIVE_PRINTER_KEY, JOB_DETAILS_KEY } = await import('../printpricer/js/state.js');
 const { loadJobDetails, buildBackup } = await import('../printpricer/js/storage.js');
 const { loadSettingsToForm, recalc } = await import('../printpricer/js/calc.js');
 const { resetFilaments } = await import('../printpricer/js/filaments.js');
@@ -205,6 +205,22 @@ describe('settings buttons', () => {
     assert.equal(el('s-filament-cost').value, '');
     assert.equal(JSON.parse(localStorage.getItem(SETTINGS_KEY)).filamentCost, '');
     assert.equal(toastEl().textContent, 'Settings reset');
+  });
+  it('a new currency symbol reaches the active printer and the spool suggestions', async () => {
+    localStorage.setItem(PRINTERS_KEY, JSON.stringify([{ id: 1, name: 'P', hourlyRate: '2' }]));
+    localStorage.setItem(ACTIVE_PRINTER_KEY, '1');
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 1, name: 'PLA', material: 'PLA', costPerKg: 20, remainingGrams: 500 }]));
+    loadSettingsToForm();
+    const shown = () => [el('active-printer-meta').textContent, el('spool-list').innerHTML];
+    el('s-currency').value = '€';
+    await fire('save-settings', 'click');
+    assert.match(shown()[0], /€2\.00/);
+    assert.match(shown()[1], /€20\.00\/kg/);
+    const realConfirm = globalThis.confirm;
+    globalThis.confirm = () => true;
+    try { await fire('reset-settings', 'click'); } finally { globalThis.confirm = realConfirm; }
+    assert.match(shown()[0], /\$2\.00/);
+    assert.match(shown()[1], /\$20\.00\/kg/);
   });
   describe('a new default filament cost', () => {
     // The rows as the app starts with them, under the default that is stored.
@@ -814,6 +830,24 @@ describe('backup and restore (Defaults pane)', async () => {
     assert.match(toastEl().textContent, /Restore undone/);
   });
 
+  it('names the day in this time zone, and no day when the date cannot be read', async () => {
+    const ask = async exportedAt => {
+      asked.length = 0;
+      await restoreFromFile(backupFile({ exportedAt, spools: [SPOOL] }));
+      return asked[0];
+    };
+    const prevTz = process.env.TZ;
+    try {
+      process.env.TZ = 'America/New_York';
+      assert.match(await ask('2026-12-01T02:00:00.000Z'), /^Restore the backup from 2026-11-30\? /);
+      process.env.TZ = 'Pacific/Auckland';
+      assert.match(await ask('2026-12-01T20:00:00.000Z'), /^Restore the backup from 2026-12-02\? /);
+    } finally {
+      if (prevTz === undefined) delete process.env.TZ; else process.env.TZ = prevTz;
+    }
+    for (const none of ['', 'soon']) assert.match(await ask(none), /^Restore the backup\? /);
+  });
+
   it('gives the default filament cost of the backup to the blank first row, and undo takes it back', async () => {
     loadSettingsToForm();
     resetFilaments();
@@ -858,6 +892,15 @@ describe('backup and restore (Defaults pane)', async () => {
     assert.ok(toastEl().classList.contains('error'));
     await restoreFromFile({ size: 60 * 1024 * 1024, text: async () => '{}' });
     assert.match(toastEl().textContent, /too large/);
+    assert.equal(asked.length, 0);
+  });
+
+  it('refuses a damaged file before anything is asked or changed', async () => {
+    saveSpools([{ ...SPOOL, name: 'Keep' }]);
+    await restoreFromFile(backupFile({ spools: [SPOOL], products: [{ id: 2, name: 'Vase', filaments: 'PLA' }] }));
+    assert.match(toastEl().textContent, /The products in this backup are damaged/);
+    assert.ok(toastEl().classList.contains('error'));
+    assert.equal(loadSpools()[0].name, 'Keep');
     assert.equal(asked.length, 0);
   });
 

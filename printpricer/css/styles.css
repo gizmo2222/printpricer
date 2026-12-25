@@ -2496,7 +2496,8 @@ body:has(.comma-note:not(:empty)) [data-hint]::before { opacity: 0; }
 /* ---------- custom drafting-style tooltip ----------
    Uses data-hint="..." on any element. Renders an absolutely-positioned
    note above the element on hover/focus. Falls back gracefully (the
-   data-hint attribute is also harmless if not styled). */
+   data-hint attribute is also harmless if not styled).
+   .hint-open: the box or label of a field that Tab reached (ui.js). */
 [data-hint] { position: relative; }
 [data-hint]::after {
   content: attr(data-hint);
@@ -2539,13 +2540,15 @@ body:has(.comma-note:not(:empty)) [data-hint]::before { opacity: 0; }
 }
 [data-hint]:hover::after,
 [data-hint]:focus::after,
-[data-hint]:focus-visible::after {
+[data-hint]:focus-visible::after,
+[data-hint].hint-open::after {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
 }
 [data-hint]:hover::before,
 [data-hint]:focus::before,
-[data-hint]:focus-visible::before { opacity: 1; }
+[data-hint]:focus-visible::before,
+[data-hint].hint-open::before { opacity: 1; }
 [data-hint][data-hint-pos="below"]::after {
   bottom: auto;
   top: calc(100% + 8px);
@@ -2556,6 +2559,15 @@ body:has(.comma-note:not(:empty)) [data-hint]::before { opacity: 0; }
 #help-btn-top::before { left: auto; right: 12px; transform: none; }
 @media (hover: none), (max-width: 720px) {
   [data-hint]::before, [data-hint]::after { display: none; }
+}
+/* What Tab or Shift+Tab reaches stops far enough from the window's edge for its hint to be read. */
+@media (hover: hover) and (min-width: 721px) {
+  [data-hint],
+  [data-hint] :is(input, select, textarea),
+  label[data-hint] ~ :is(input, select, textarea),
+  label[data-hint] ~ * :is(input, select, textarea) { scroll-margin-top: 200px; }
+  [data-hint-pos="below"],
+  [data-hint-pos="below"] select { scroll-margin: 0 0 60px; }
 }
 [data-hint][data-hint-pos="below"]::before {
   bottom: auto;

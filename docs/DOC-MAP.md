@@ -4,43 +4,43 @@
 
 ## Doc map
 
-Line numbers are as of the refresh after the older faults (2026-12-24, cache-bust 81), taken from a symbol index of the code. Ranges are
+Line numbers are as of 2026-12-25 (cache-bust 84), checked against a symbol index of the code. Ranges are
 `start-end` for top-level functions; single numbers are where a symbol or block starts.
 
 ### Core: `printpricer/js/`
 
-**main.js** (764 lines) — entry point; imports every module, wires the Estimate sheet, initial render.
+**main.js** (775 lines) — entry point; imports every module, wires the Estimate sheet, initial render.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 3-18 | imports | all `?v=83` |
+| 3-18 | imports | all `?v=84` |
 | 20-28 | title-block date | sets `#title-date` |
 | 30-37 | tabs | `initTabs` 30, `hideStickyTotal` 31 |
-| 39-46 | `initPickerOverlay` 40, `initCommaNote` 43, `migrateLegacySinglePrinter` 46 | before printer UI |
-| 48-61 | file dropzone | `fileGen` 53, `MAX_FILE_BYTES` 54, `MAX_FILAMENTS` 55, `fileGrams` 60 and `fileTime` 61 (what the last file put on the sheet, B35) |
-| 63-146 | `handleFile` | exported; parses gcode/3mf/stl, fills filaments and time, says what the file did not hold |
-| 148-229 | `platesList` 153, `plateSet` 154, `showPlates` 156, `countPlates` 173 | B49: line and ticks under the drop zone; a tick recounts only what the file put on the sheet |
-| 231-253 | `fileInput` change 231, `dropzone` drop 242 | a file dropped anywhere else is ignored |
-| 255-300 | defaults form | `save-settings` 258, `reset-settings` 291; both call `applyDefaultCost` |
-| 302-364 | backup and restore | `todayYmd` 305, `refreshAfterRestore` 310, `restoreFromFile` 325, `backup-download` 354, `backup-restore` 359 |
-| 366-394 | time fields, quantity, rush, notes, target price, customer | write `addons`, recalc |
-| 396-583 | photos | `addons.photos` is source of truth |
-| 405-432 | `renderPhotos` | thumbnails plus add cell; `photo:render` listeners 437 |
-| 440-463 | Add details disclosure | `expandDetails` 448, `collapseDetails` 452, `maybeExpandDetails` 456 |
-| 466-472 | `movePhoto` | reorder |
-| 475-580 | photo click 475, keys 506, drag 532 | delegated on `#photo-row` |
-| 585-594 | add-ons inputs | `addon-labor` 586, `addon-packaging` 589, `addon-shipping` 592 |
-| 596-677 | BOM rows | `addons.bom` is source of truth; `bom:render` 672 |
-| 606-611 | `updateBomCollapseState` | collapses when empty |
-| 613-629 | `renderBomRows` | |
-| 631-653 | `wireBomEvents` | delegated input/remove |
-| 655-664 | `addBomRowAndFocus` | |
-| 679-688 | sheet buttons | `save-as-product` 680, `update-product` 683, `print-estimate` 686 |
-| 690-694 | marketplace dropdown | toggles `#marketplace-custom` |
-| 696-699 | `initAuthUI` 697, `updateAccountUI` 698, `renderGroupSection` 699 | pill reads "Connecting…" until the SDK settles |
-| 701-711 | module inits | `initSpoolsUI` 702 to `initProductsUI` 706, `initOnboarding` 709, `initHelp` 710, `initSharedQuote` 711 |
-| 713-746 | keyboard shortcuts | Ctrl+P print, Ctrl+Enter save quote, 1-6 tabs, Alt+Z undo |
-| 748-764 | initial render, deferred `startAuthListener` 764 | `resetFilaments` 752, `initStickyTotal` 757; B23: SDK loads after first paint (rAF, then timeout 0) |
+| 39-49 | `initPickerOverlay` 40, `initCommaNote` 43, `initFieldHints` 46 (B55), `migrateLegacySinglePrinter` 49 | before printer UI |
+| 51-64 | file dropzone | `fileGen` 56, `MAX_FILE_BYTES` 57, `MAX_FILAMENTS` 58, `fileGrams` 63 and `fileTime` 64 (what the last file put on the sheet, B35) |
+| 66-149 | `handleFile` | exported; parses gcode/3mf/stl, fills filaments and time, says what the file did not hold |
+| 151-232 | `platesList` 156, `plateSet` 157, `showPlates` 159, `countPlates` 176 | B49: line and ticks under the drop zone; a tick recounts only what the file put on the sheet |
+| 234-256 | `fileInput` change 234, `dropzone` drop 245 | a file dropped anywhere else is ignored |
+| 258-309 | defaults form | `save-settings` 261, `reset-settings` 300; both call `applyDefaultCost` and `showSettings` 295 (form, printer line, spool suggestions) |
+| 311-375 | backup and restore | `localYmd` 315, `refreshAfterRestore` 320, `restoreFromFile` 335, `backup-download` 365, `backup-restore` 370 |
+| 377-405 | time fields, quantity, rush, notes, target price, customer | write `addons`, recalc |
+| 407-594 | photos | `addons.photos` is source of truth |
+| 416-443 | `renderPhotos` | thumbnails plus add cell; `photo:render` listeners 448 |
+| 451-474 | Add details disclosure | `expandDetails` 459, `collapseDetails` 463, `maybeExpandDetails` 467 |
+| 477-483 | `movePhoto` | reorder |
+| 486-591 | photo click 486, keys 517, drag 543 | delegated on `#photo-row` |
+| 596-605 | add-ons inputs | `addon-labor` 597, `addon-packaging` 600, `addon-shipping` 603 |
+| 607-688 | BOM rows | `addons.bom` is source of truth; `bom:render` 683 |
+| 617-622 | `updateBomCollapseState` | collapses when empty |
+| 624-640 | `renderBomRows` | |
+| 642-664 | `wireBomEvents` | delegated input/remove |
+| 666-675 | `addBomRowAndFocus` | |
+| 690-699 | sheet buttons | `save-as-product` 691, `update-product` 694, `print-estimate` 697 |
+| 701-705 | marketplace dropdown | toggles `#marketplace-custom` |
+| 707-710 | `initAuthUI` 708, `updateAccountUI` 709, `renderGroupSection` 710 | pill reads "Connecting…" until the SDK settles |
+| 712-722 | module inits | `initSpoolsUI` 713 to `initProductsUI` 717, `initOnboarding` 720, `initHelp` 721, `initSharedQuote` 722 |
+| 724-757 | keyboard shortcuts | Ctrl+P print, Ctrl+Enter save quote, 1-6 tabs, Alt+Z undo |
+| 759-775 | initial render, deferred `startAuthListener` 775 | `resetFilaments` 763, `initStickyTotal` 768; B23: SDK loads after first paint (rAF, then timeout 0) |
 
 **state.js** (188 lines) — keys, constants, defaults, presets, shared mutable state.
 
@@ -56,8 +56,8 @@ Line numbers are as of the refresh after the older faults (2026-12-24, cache-bus
 | 138-155 | `state`, `isInCloudMode` | user, groupId, syncGen, pending, syncError, isApplyingRemote |
 | 158-188 | `filaments`, `addons` | per-estimate rows and add-ons |
 
-**storage.js** (313 lines) — localStorage per collection plus diff push to Firestore, JSON backup (233-313:
-`BACKUP_PARTS` 235, `buildBackup` 245, `parseBackup` 253, `describeBackup` 286, `restoreBackup` 297, all of it or nothing).
+**storage.js** (325 lines) — localStorage per collection plus diff push to Firestore, JSON backup (233-313:
+`BACKUP_PARTS` 242, `buildBackup` 257, `parseBackup` 265 (refuses a name, list or map of the wrong kind, `fits` 240), `describeBackup` 298, `restoreBackup` 309, all of it or nothing).
 
 | Lines | Symbol | Note |
 |---|---|---|
@@ -73,7 +73,7 @@ Line numbers are as of the refresh after the older faults (2026-12-24, cache-bus
 | 212-214 | `saveHistoryAndSpools` | stamp, its undo, "Put it back": both lists or neither; pushes to the group after both writes |
 | 219-226 | `seedGroupCollection(name, data, gid)` | full write for a new group |
 
-**ui.js** (374 lines) — focus trap, errors, toasts, picker overlay, tabs, sync indicator. Imports nothing.
+**ui.js** (404 lines) — focus trap, errors, toasts, picker overlay, tabs, sync indicator. Imports nothing.
 
 | Lines | Symbol | Note |
 |---|---|---|
@@ -85,8 +85,9 @@ Line numbers are as of the refresh after the older faults (2026-12-24, cache-bus
 | 167-170 | `pickerSwatch` | local colour check |
 | 175-243 | `openPicker` 175, `closePicker` 219, `initPickerOverlay` 230 | |
 | 275-293 | `initCommaNote` | note at a number field when a typed comma does not work (B46); the key after the comma decides, the value is never changed; `hideCommaNote` also runs on a tab switch |
-| 297-334 | `onPaneShow` 297, `initTabs` 299, `activePane` 328, `switchToPane` 332 | arrow-key tablist |
-| 341-374 | `updateSyncIndicator` | Synced flash, error state |
+| 300-323 | `initFieldHints` | B55: Tab opens the hint of a field (`.hint-open` on its box or label); the first character, Escape or leaving closes it, and that Escape does nothing else |
+| 327-364 | `onPaneShow` 327, `initTabs` 329, `activePane` 358, `switchToPane` 362 | arrow-key tablist |
+| 371-404 | `updateSyncIndicator` | Synced flash, error state |
 
 **utils.js** (285 lines) — pure helpers. Imports nothing.
 
@@ -154,38 +155,39 @@ Line numbers are as of the refresh after the older faults (2026-12-24, cache-bus
 | 292-466 | `buildPrinterForm` | uses `PRINTER_PRESETS` |
 | 468-500 | `initPrintersUI` | |
 
-**products.js** (873 lines) — product catalog, edit mode, print sheets, CSV.
+**products.js** (888 lines) — product catalog, edit mode, print sheets, CSV.
 
 | Lines | Symbol | Note |
 |---|---|---|
 | 30-52 | edit-mode state and UI | `findProduct` 30, `getEditingProductId` 34, `clearEditingMode` 38, `setEditingMode` 45, banner 54, buttons 67 |
 | 82-89 | `productDisplayPrice` | a target price is what the buyer pays; an estimate says "before VAT" when a rate is set |
-| 91-185 | `renderProducts` | |
-| 189-278 | `spoolIdByName`, `loadProductIntoEstimate` 197 | clears rush and the customer of the job before (B51) |
-| 287-302 | `checkProductSize` | 700 KB warn, 950 KB cloud limit |
-| 307-364 | `saveEstimateAsProduct` | update or create |
-| 371-374 | `computeProductTotals` | via `computeCost` |
-| 386-396 | `computeProductBreakdown` | `computeCost` plus printer and target price; `rush` only comes from the unsaved estimate |
-| 420-462 | `printProduct` 420, `printEstimate` 434 | |
-| 467-683 | `printSpecSheet` | every figure is for the whole order; above quantity 1 the headings name it (B36) |
-| 736-817 | `printProductCatalog` | time, grams and target are for all units; printer, time and grams only when `loadJobDetails()` (B43) |
-| 821-861 | `localYmd` 821, `exportProductsCsv` 825 | figures cover the units in the last column, `quantity`; labour and shipping once |
-| 863-873 | `initProductsUI` | |
+| 93-97 | `productBuyerPrice` | B54: for the sum above the list: a target price as it is, an estimate with VAT on top |
+| 99-194 | `renderProducts` | |
+| 198-293 | `spoolIdByName`, `loadProductIntoEstimate` 206 | clears rush and the customer of the job before (B51); one message, which also says when the printer is gone |
+| 302-317 | `checkProductSize` | 700 KB warn, 950 KB cloud limit |
+| 322-379 | `saveEstimateAsProduct` | update or create |
+| 386-389 | `computeProductTotals` | via `computeCost` |
+| 401-411 | `computeProductBreakdown` | `computeCost` plus printer and target price; `rush` only comes from the unsaved estimate |
+| 435-477 | `printProduct` 435, `printEstimate` 449 | |
+| 482-698 | `printSpecSheet` | every figure is for the whole order; above quantity 1 the headings name it (B36) |
+| 751-832 | `printProductCatalog` | time, grams and target are for all units; printer, time and grams only when `loadJobDetails()` (B43) |
+| 836-876 | `localYmd` 836, `exportProductsCsv` 840 | figures cover the units in the last column, `quantity`; labour and shipping once |
+| 878-888 | `initProductsUI` | |
 
-**archive.js** (825 lines) — quote history, B18 dashboard, stamp and archive, CSV, print.
+**archive.js** (827 lines) — quote history, B18 dashboard, stamp and archive, CSV, print.
 
 | Lines | Symbol | Note |
 |---|---|---|
-| 15-61 | `lastStampAt` 15 (double-tap debounce), `applyFilter` 31, `rebuildMonthDropdown` 49 | |
-| 98-229 | dashboard: `entryKwh` 98, `entryNet` 104, `summarizeArchive` 117, `monthLabel` 169, `dashboardChart` 175, `renderDashboard` 197 | last 12 local months, kWh = electricity / snapshot $/kWh; once one of them is won (`isWon`), only won ones count and `open` holds the rest (B41) |
-| 231-338 | `renderHistory` | calls `renderDashboard` before its early returns; per-row Share link button `data-share` calls `copyShareLink` |
-| 340-410 | `applyEntryToSheet` 340, `loadFromHistory` 385, `cloneFromHistory` 394, `deleteFromHistory` 403 | |
-| 422-486 | `gramsToPutBack` 422, `gramsPhrase` 448, `putGramsBack` 456 (also for the undo of a stamp), `offerGramsBack` 466 | after a delete: "Put it back" toast; `taken` per row, older entries grams × quantity up to a full spool; skips a spool refilled, weighed or typed since, one that has its grams back already, and one whose log no longer shows the stamp |
-| 488-554 | `initArchive` | save-quote, reset, filters, CSV |
-| 556-732 | `stampAndArchive` | deducts spools, logs it on each (B50) and keeps what it took in `filaments[i].taken`, undo toast, low-stock and short-stock warning |
-| 734-740 | `localYm`, `localYmd` | local-time month and day keys |
-| 742-796 | `exportArchiveCsv` | hours, grams, filaments and parts are for one unit; the last two columns, `order_hours` and `order_grams`, for the order (B53) |
-| 798-825 | `printQuote` | popup CSS only; body comes from `quoteBodyHtml(quotePayload(e))` in share.js |
+| 16-62 | `lastStampAt` 16 (double-tap debounce), `applyFilter` 32, `rebuildMonthDropdown` 50 | |
+| 99-230 | dashboard: `entryKwh` 99, `entryNet` 105, `summarizeArchive` 118, `monthLabel` 170, `dashboardChart` 176, `renderDashboard` 198 | last 12 local months, kWh = electricity / snapshot $/kWh; once one of them is won (`isWon`), only won ones count and `open` holds the rest (B41) |
+| 232-339 | `renderHistory` | calls `renderDashboard` before its early returns; per-row Share link button `data-share` calls `copyShareLink` |
+| 341-411 | `applyEntryToSheet` 341, `loadFromHistory` 386, `cloneFromHistory` 395, `deleteFromHistory` 404 | |
+| 423-487 | `gramsToPutBack` 423, `gramsPhrase` 449, `putGramsBack` 457 (also for the undo of a stamp), `offerGramsBack` 467 | after a delete: "Put it back" toast; `taken` per row, older entries grams × quantity up to a full spool; skips a spool refilled, weighed or typed since, one that has its grams back already, and one whose log no longer shows the stamp |
+| 489-555 | `initArchive` | save-quote, reset, filters, CSV |
+| 557-734 | `stampAndArchive` | deducts spools, logs it on each (B50) and keeps what it took in `filaments[i].taken`, undo toast (the undo redraws an open Printers tab), low-stock and short-stock warning |
+| 736-742 | `localYm`, `localYmd` | local-time month and day keys |
+| 744-798 | `exportArchiveCsv` | hours, grams, filaments and parts are for one unit; the last two columns, `order_hours` and `order_grams`, for the order (B53) |
+| 800-827 | `printQuote` | popup CSS only; body comes from `quoteBodyHtml(quotePayload(e))` in share.js |
 
 **share.js** (298 lines) — B20 shareable read-only quote link in the URL fragment (`#quote=` plus base64url JSON,
 never sent to a server, no customer name). `quotePayload` (customer-facing keys only; no printer, hours or grams unless `loadJobDetails()`, B43), `encodeQuote`,
@@ -200,19 +202,19 @@ Tests: `tests/share.test.js`, XSS case in `security.sheet.test.js`. Nothing is s
 
 ### Cloud
 
-**firebase.js** (513 lines) — lazy SDK load (13.4.0, `FIREBASE_SDK` 29, `openFirestore` 73), listeners, auth, groups, activity.
+**firebase.js** (515 lines) — lazy SDK load (13.4.0, `FIREBASE_SDK` 29, `openFirestore` 73), listeners, auth, groups, activity.
 
 | Lines | Symbol | Note |
 |---|---|---|
 | 25-69 | `fb`, `cloudLoadFailed` 26, `isFirebaseLoading` 37, `loadFirebase` 40, `importSdk` 51 | B23: memoized lazy load, never rejects, refreshes account UI when settled; `fb` null until then, and when cloud off or load fails |
 | 86-120 | `withGen` 86, `applyRemote` 100, `clearListeners` 105, `resetGroupState` 111, `refreshGroupUI` 117 | generation guard for stale snapshots |
 | 126-159 | `membersFromGroup`, `ensureUserDoc` 134, `loadUserGroup` 149 | |
-| 149-250 | `subscribeToGroup` | `listen` with error callback 171, collections 189, activity (limit 50) 239; the settings listener calls `applyDefaultCost` |
-| 268-290 | `cloudUnavailableText`, `doSignIn` 273, `doSignUp` 278, `doSignOut` 283 | each awaits `loadFirebase()` first |
-| 294-347 | `createGroup`, `registerJoinCode` 335 | seeds before setting `state.groupId`; awaits `loadFirebase()` |
-| 352-400 | `normalizeJoinCode` (private), `joinGroupByCode` 359 | backs up local data to `printpricer:prejoin:*` |
-| 405-474 | `rotateJoinCode`, `leaveGroup` 435 | both await `loadFirebase()` |
-| 478-513 | `logActivity`, `startAuthListener` 493 | async; awaits `loadFirebase()` |
+| 149-252 | `subscribeToGroup` | `listen` with error callback 171, collections 189, activity (limit 50) 239; the settings listener calls `applyDefaultCost` and redraws the printer line and the spool suggestions |
+| 270-292 | `cloudUnavailableText`, `doSignIn` 275, `doSignUp` 280, `doSignOut` 285 | each awaits `loadFirebase()` first |
+| 296-349 | `createGroup`, `registerJoinCode` 337 | seeds before setting `state.groupId`; awaits `loadFirebase()` |
+| 354-402 | `normalizeJoinCode` (private), `joinGroupByCode` 361 | backs up local data to `printpricer:prejoin:*` |
+| 407-476 | `rotateJoinCode`, `leaveGroup` 437 | both await `loadFirebase()` |
+| 480-515 | `logActivity`, `startAuthListener` 495 | async; awaits `loadFirebase()` |
 
 **auth-ui.js** (285 lines): `sdkWaitDisabled` 8, `updateAccountUI` 9-65 ("Connecting…" and sign-in/sign-up disabled
 while `isFirebaseLoading()`), `renderGroupSection` 72-126, `openAccountModal` 128-149,
@@ -274,7 +276,7 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 
 | Test file | Lines | Tests | Covers |
 |---|---|---|---|
-| `archive.test.js` | 439 | 27 | stamp, its undo after a later count, full storage, CSV, apply entry, short-stock toast |
+| `archive.test.js` | 465 | 28 | stamp, its undo after a later count or with the Printers tab open, full storage, CSV, apply entry, short-stock toast |
 | `archive.render.test.js` | 1096 | 76 | history list, filters, print quote, archive-double-tap |
 | `archive.dashboard.test.js` | 207 | 14 | `summarizeArchive` months, kWh, net, printers, quotes not won yet; `renderDashboard` |
 | `auth-ui.test.js` | 713 | 63 | account modal, group section, busy states |
@@ -287,17 +289,17 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `dropzone.test.js` | 41 | 5 | B24 privacy line inside the dropzone label; B47 the file field is reachable by Tab and rings the zone |
 | `jszip.cdn.test.js` | 21 | 2 | B25 JSZip 3.10.2 tag and SRI hash |
 | `firebase.sdk.test.js` | 45 | 3 | B23 step 2: SDK pinned to 13.x, multi-tab offline cache, memory-cache fallback |
-| `firebase.sync.test.js` | 717 | 50 | fake `onSnapshot` registry, groups, join, rotate, leave |
-| `main.test.js` | 96 | 8 | `handleFile` |
+| `firebase.sync.test.js` | 730 | 51 | fake `onSnapshot` registry, groups, join, rotate, leave, a new currency symbol |
+| `main.test.js` | 109 | 9 | `handleFile`, hints wired at the start |
 | `bambu-raw.test.js` | 188 | 15 | B35 raw Bambu and QIDI Studio headers, what a file without time or weight clears |
 | `bgcode.test.js` | 206 | 16 | B45 binary G-code built from the published layout, cut and damaged files |
-| `backup.test.js` | 206 | 21 | build, parse, restore, cloud push, a restore without room changes nothing |
-| `main.ui.test.js` | 875 | 78 | photos, BOM, shortcuts, defaults form, a new default filament cost, backup buttons |
+| `backup.test.js` | 229 | 23 | build, parse, damaged items, restore, cloud push, a restore without room changes nothing |
+| `main.ui.test.js` | 918 | 81 | photos, BOM, shortcuts, defaults form, a new default filament cost or currency, backup buttons, the day in the restore question |
 | `parser.test.js` | 461 | 56 | gcode, figures in object names, sliced 3mf, geometry, bad input |
 | `printers.test.js` | 157 | 13 | migration, normalise, active display |
 | `printers.render.test.js` | 547 | 39 | list and form |
 | `products.test.js` | 385 | 34 | loading a product after another job (B51), totals, breakdown, parity with `recalc`, size check |
-| `products.render.test.js` | 969 | 68 | catalog, edit mode, print sheets, CSV |
+| `products.render.test.js` | 1009 | 72 | catalog and its sum (B54), edit mode, print sheets, CSV |
 | `security.cloud.test.js` | 104 | 7 | listener errors, activity limit |
 | `security.inventory.test.js` | 237 | 19 | XSS in spool/printer/product cards |
 | `security.parser.test.js` | 149 | 24 | ReDoS, unclosed 3MF tags in linear time, DAG, zip-bomb and STL caps |
@@ -315,12 +317,12 @@ query/orderBy/limit). `stubs/jszip.js` (95, class at 61). `fixtures/` holds 30 `
 | `spool-details.test.js` | 49 | 5 | B22 detail cleaning, stock value, dried age, CSV vendor/location |
 | `crosscheck.test.js` | 94 | 11 | B33 slicer cost/length/volume lines, `parseWarnings`, red toast |
 | `ui.test.js` | 17 | 1 | toast |
-| `ui.more.test.js` | 696 | 52 | picker, tabs, focus trap, sync indicator |
+| `ui.more.test.js` | 805 | 60 | picker, tabs, focus trap, sync indicator, hints with Tab (B55) |
 | `utils.test.js` | 453 | 58 | one describe per helper |
 | `bump-cachebust.test.js` | 56 | 3 | the `tools/bump-cachebust.ps1` script on a scratch copy |
 | `deploy.test.js` | 27 | 3 | `deploy.yml`: actions pinned to a commit, read-only token, every app file uploaded |
 | `inline-style.test.js` | 15 | 1 | B32 no `style=` in `index.html` |
-| `layout.test.js` | 105 | 9 | B28 page frame, wrapping breakdown labels, one filled button, no hint on a field itself, wraps for narrow phones |
+| `layout.test.js` | 125 | 11 | B28 page frame, wrapping breakdown labels, one filled button, no hint on a field itself, hints that Tab opens (B55), wraps for narrow phones |
 | `modulepreload.test.js` | 37 | 4 | B26 one `modulepreload` per module, same `?v=`, before the entry script |
 | `pricing.test.js` | 179 | 19 | `roundPrice`, rush surcharge, rounding, overhead per print hour |
 | `currency.test.js` | 34 | 2 | no "$" written out in `index.html` or the modules, apart from the places that mean dollars |
@@ -334,7 +336,7 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 
 | Lines | Section | Key ids |
 |---|---|---|
-| 3-43 | head | title, description and `og:` tags 7-14 (B48, no `og:url` on purpose), fonts 17, `styles.css?v=83` (21), modulepreload links (B26) 25-41, JSZip 3.10.2 with SRI, deferred (42) |
+| 3-43 | head | title, description and `og:` tags 7-14 (B48, no `og:url` on purpose), fonts 17, `styles.css?v=84` (21), modulepreload links (B26) 25-41, JSZip 3.10.2 with SRI, deferred (42) |
 | 51-75 | title block, tab bar | `title-date` 58, `account-pill` 59; `.layers` tablist 67, `button.layer[data-pane]`, `help-btn-top` 74 |
 | 78-314 | `pane-calc` (01 Estimate) | `editing-banner` 79, `onboard-card` 84, `dropzone` 107, `plates` 116 (B49), Print 125, Filaments 197, Add-ons 207, BOM 238, Breakdown 257, `reset-quote` 306 |
 | 317-410 | `pane-spools` 317, `pane-printers` 351, `pane-products` 381 | `*-count`, `*-form-container`, `*-grid`; `.spool-toolbar` 324, 358, 388 |
@@ -344,9 +346,9 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 814-884 | account modal | `auth-signin` 828, `auth-signedin` 867 |
 | 886-897 | B20 `shared-quote` 886, `sticky-total` 894 | |
 | 899-995 | `help-modal` | static text |
-| 997-1012 | `toast` (role=status) 997, `comma-note` 998 (B46), `picker-overlay` 1000, `spool-list` datalist 1010, `main.js?v=83` 1012 | |
+| 997-1012 | `toast` (role=status) 997, `comma-note` 998 (B46), `picker-overlay` 1000, `spool-list` datalist 1010, `main.js?v=84` 1012 | |
 
-**styles.css** (2743 lines; `grep -n "^/\* ------" printpricer/css/styles.css` lists every section line)
+**styles.css** (2755 lines; `grep -n "^/\* ------" printpricer/css/styles.css` lists every section line)
 
 | Lines | Section |
 |---|---|
@@ -361,8 +363,8 @@ Line coverage is about 99%, branches about 90% (`--experimental-test-coverage`).
 | 1588-1785 | BOM 1588 (700 px media 1661), editing banner 1669, target compare 1728, edit hint 1760 |
 | 1786-2015 | modal, account/group 1873, activity feed 1988 |
 | 2016-2245 | footer, printer pick row 2034, sticky total 2126, flash 2183, callouts 2198, account cell 2208 |
-| 2246-2578 | onboarding, archive filter 2340, help modal 2380, tooltip 2496, pick chip 2567 |
-| 2579-2681 | responsive: 721-1200 px (2580), 720 px (2591), 420 px (2648) |
-| 2682-2743 | B20 shared quote (print media 2710), B32 former inline styles 2715 |
+| 2246-2590 | onboarding, archive filter 2340, help modal 2380, tooltip 2496 (`.hint-open` 2544, room at the window's edge 2563, B55), pick chip 2579 |
+| 2591-2693 | responsive: 721-1200 px (2592), 720 px (2603), 420 px (2660) |
+| 2694-2755 | B20 shared quote (print media 2722), B32 former inline styles 2727 |
 
 **deploy.yml** (52 lines): triggers 3-5, SFTP step 19, the hand-maintained put list 29-48 (20 files, incl. `share.js`).

@@ -2,11 +2,11 @@
 // Supports linking to a saved Spool (auto-fills $/kg, shows color swatch),
 // undoable row delete, and is the input source for cost calculation.
 
-import { settings, filaments, addons, LOW_STOCK_THRESHOLD } from './state.js?v=83';
-import { loadSpools } from './storage.js?v=83';
-import { escapeHtml, num, safeColor, fmt, getCurrencySymbol } from './utils.js?v=83';
-import { recalc, clampQuantity } from './calc.js?v=83';
-import { toastWithUndo, openPicker } from './ui.js?v=83';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD } from './state.js?v=84';
+import { loadSpools } from './storage.js?v=84';
+import { escapeHtml, num, safeColor, fmt, getCurrencySymbol } from './utils.js?v=84';
+import { recalc, clampQuantity } from './calc.js?v=84';
+import { toastWithUndo, openPicker } from './ui.js?v=84';
 
 const defaultCost = () => settings.filamentCost || '';
 let givenDefault = ''; // the default cost the rows know

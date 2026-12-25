@@ -14,14 +14,14 @@
 // This module owns the editingProductId state and the catalog list. The
 // Estimate sheet's input wiring + smart save buttons live in main.js.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=83';
-import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId, loadJobDetails } from './storage.js?v=83';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol } from './utils.js?v=83';
-import { toast, switchToPane, openPrintSheet } from './ui.js?v=83';
-import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=83';
-import { recalc, computeCost, clampQuantity, targetLine } from './calc.js?v=83';
-import { updateActivePrinterDisplay } from './printers.js?v=83';
-import { logActivity } from './firebase.js?v=83';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=84';
+import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId, loadJobDetails } from './storage.js?v=84';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol } from './utils.js?v=84';
+import { toast, switchToPane, openPrintSheet } from './ui.js?v=84';
+import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=84';
+import { recalc, computeCost, clampQuantity, targetLine } from './calc.js?v=84';
+import { updateActivePrinterDisplay } from './printers.js?v=84';
+import { logActivity } from './firebase.js?v=84';
 
 // ---------- edit-mode state (module-private) ----------
 
@@ -88,6 +88,14 @@ function productDisplayPrice(p) {
   return { value: est, label: (num(settings.vatPct) > 0 ? 'est. before VAT' : 'est.') + forAll };
 }
 
+// B54: what the buyer pays, for the sum above the list: a target price as it
+// is, an estimate with VAT on top.
+function productBuyerPrice(p) {
+  const target = num(p.sellPrice);
+  if (target > 0) return target;
+  try { return computeProductBreakdown(p).gross || 0; } catch (e) { return 0; }
+}
+
 export function renderProducts() {
   const container = document.getElementById('products-grid');
   const count = document.getElementById('product-count');
@@ -100,9 +108,10 @@ export function renderProducts() {
   const callout = document.getElementById('block-detail-products');
   if (callout) {
     if (products.length > 0) {
-      const totalCatalogValue = products.reduce((s, p) => s + productDisplayPrice(p).value, 0);
+      const totalCatalogValue = products.reduce((s, p) => s + productBuyerPrice(p), 0);
+      const vat = num(settings.vatPct) > 0 ? ' incl. VAT ·' : '';
       callout.classList.add('active-info');
-      callout.innerHTML = `${products.length} · ${fmt(totalCatalogValue)} CATALOG<span class="id">A</span>`;
+      callout.innerHTML = `${products.length} · ${fmt(totalCatalogValue)}${vat} CATALOG<span class="id">A</span>`;
     } else {
       callout.classList.remove('active-info');
       callout.innerHTML = `Saved templates<span class="id">A</span>`;
@@ -243,13 +252,10 @@ export function loadProductIntoEstimate(id) {
   renderFilaments();
 
   // Active printer (if specified on product)
-  if (p.printerId) {
-    if (loadPrinters().some(x => String(x.id) === String(p.printerId))) {
-      saveActivePrinterId(p.printerId);
-      updateActivePrinterDisplay();
-    } else {
-      toast("This product's printer no longer exists; keeping the current printer.", true);
-    }
+  const printerGone = !!p.printerId && !loadPrinters().some(x => String(x.id) === String(p.printerId));
+  if (p.printerId && !printerGone) {
+    saveActivePrinterId(p.printerId);
+    updateActivePrinterDisplay();
   }
 
   // Add-ons (labor / packaging / shipping)
@@ -272,9 +278,18 @@ export function loadProductIntoEstimate(id) {
   recalc();
   setEditingMode(p.id, p.name);
   switchToPane('calc');
+  // One message for all of it: a second toast replaces the first at once.
+  const notes = [];
+  if (printerGone) {
+    notes.push(getActivePrinter()
+      ? 'Its printer no longer exists; keeping the current printer'
+      : 'Its printer no longer exists and no printer is selected');
+  }
+  if (cleared.length) notes.push(`Cleared: ${cleared.join(' and ')}`);
+  const editing = `Editing "${p.name}"`;
   // The name may have been typed for this job, so leave time to read that it went.
-  if (cleared.length) toast(`Editing "${p.name}". Cleared: ${cleared.join(' and ')}.`, false, 4000);
-  else toast(`Editing "${p.name}"`);
+  if (notes.length) toast(`${[editing, ...notes].join('. ')}.`, printerGone, 4000);
+  else toast(editing);
 }
 
 // ---------- save current Estimate as a product ----------
