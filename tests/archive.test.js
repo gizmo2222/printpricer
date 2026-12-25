@@ -422,18 +422,18 @@ describe('quantity on the archive (B7)', () => {
     assert.equal(el('quantity').value, 1);
   });
 
-  it('appends a quantity column to the CSV', async () => {
+  it('appends the quantity to the CSV, and hours and grams for the whole order (B53)', async () => {
     localStorage.setItem(HISTORY_KEY, JSON.stringify([
-      { id: 2, name: 'Many', date: new Date().toISOString(), hours: 1, grams: 10, quantity: 5, breakdown: { total: 5 } },
-      { id: 1, name: 'One', date: new Date().toISOString(), hours: 1, grams: 10, breakdown: { total: 5 } },
+      { id: 2, name: 'Many', date: new Date().toISOString(), hours: 1.25, grams: 10.5, quantity: 5, breakdown: { total: 5 } },
+      { id: 1, name: 'One', date: new Date().toISOString(), hours: 1.25, grams: 10.5, breakdown: { total: 5 } },
     ]));
     let blob;
     const origUrl = URL.createObjectURL;
     URL.createObjectURL = b => { blob = b; return 'blob:x'; };
     try { exportArchiveCsv(); } finally { URL.createObjectURL = origUrl; }
     const [head, many, one] = (await blob.text()).split(/\r?\n/);
-    assert.match(head, /^date,name,notes,.*,customer,customer_contact,quantity,status,rush,rounding,overhead$/);
-    assert.match(many, /,5,draft,0.00,0.00,0.00$/);
-    assert.match(one, /,1,draft,0.00,0.00,0.00$/);
+    assert.match(head, /^date,name,notes,printer,hours,grams,.*,customer,customer_contact,quantity,status,rush,rounding,overhead,order_hours,order_grams$/);
+    assert.match(many, /,Many,,,1\.250,10\.50,.*,5,draft,0\.00,0\.00,0\.00,6\.250,52\.50$/);
+    assert.match(one, /,One,,,1\.250,10\.50,.*,1,draft,0\.00,0\.00,0\.00,1\.250,10\.50$/);
   });
 });

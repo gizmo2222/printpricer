@@ -5,6 +5,7 @@ import { resetApp, setPrinters, enterCloudMode } from './helpers/reset.js';
 import { PRINTERS_KEY, ACTIVE_PRINTER_KEY, PRINTER_PRESETS, settings, HISTORY_KEY } from '../printpricer/js/state.js';
 import { fb, loadFirebase } from '../printpricer/js/firebase.js';
 import { renderPrinters, initPrintersUI, getEditingPrinterId, depreciationRate } from '../printpricer/js/printers.js';
+import { setCurrencySymbol } from '../printpricer/js/utils.js';
 
 // firebase.js loads the SDK lazily (B23); load it so `fb` is set.
 await loadFirebase();
@@ -235,6 +236,19 @@ describe('edit form', () => {
     assert.equal(f.byId['pf-swap'].value, '25');
     assert.match(f.innerHTML, /Save changes/);
     assert.doesNotMatch(f.className, /adding/);
+  });
+
+  it('names the chosen currency beside the rate, the price and the repairs', async t => {
+    setCurrencySymbol('€');
+    t.after(() => setCurrencySymbol(''));
+    setPrinters([P()]);
+    renderPrinters();
+    await btn('edit-printer', 1).fire('click');
+    const h = form().innerHTML;
+    assert.match(h, /id="pf-rate"[^>]*>\s*<span class="suffix"><span class="cur">€<\/span> \/ hr<\/span>/);
+    assert.match(h, /id="pf-dep-price"[^>]*><span class="suffix cur">€<\/span>/);
+    assert.match(h, /id="pf-dep-repairs"[^>]*><span class="suffix"><span class="cur">€<\/span> \/ yr<\/span>/);
+    assert.doesNotMatch(h, /\$/);
   });
 
   it('lists every preset item as an option', async () => {

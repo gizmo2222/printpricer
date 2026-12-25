@@ -183,6 +183,58 @@ describe('loadProductIntoEstimate', () => {
     loadProductIntoEstimate(1);
     assert.equal(localStorage.getItem(ACTIVE_PRINTER_KEY), 'p2');
   });
+
+  it('B51: rush and the customer of the job before do not carry over', () => {
+    settings.rushPct = '50';
+    localStorage.setItem(PRODUCTS_KEY, JSON.stringify([prod()]));
+    loadProductIntoEstimate(1);
+    const own = recalc().total;
+    assert.ok(own > 0);
+
+    Object.assign(addons, { rush: true, customerName: 'Ann', customerContact: 'ann@example.com' });
+    el('rush-job').value = 'rush';
+    el('customer-name').value = 'Ann';
+    el('customer-contact').value = 'ann@example.com';
+    assert.ok(recalc().total > own, 'the rush surcharge is on before the load');
+    loadProductIntoEstimate(1);
+    assert.equal(recalc().total, own);
+    assert.deepEqual([addons.rush, addons.customerName, addons.customerContact], [false, '', '']);
+    assert.deepEqual(['rush-job', 'customer-name', 'customer-contact'].map(id => el(id).value), ['', '', '']);
+    assert.equal(el('toast').textContent, 'Editing "Prod". Cleared: rush and customer.');
+  });
+
+  it('B51: the message names only what was there to clear', () => {
+    localStorage.setItem(PRODUCTS_KEY, JSON.stringify([prod()]));
+    const said = before => {
+      Object.assign(addons, before);
+      loadProductIntoEstimate(1);
+      return el('toast').textContent;
+    };
+    assert.equal(said({ rush: true }), 'Editing "Prod". Cleared: rush.');
+    assert.equal(said({ customerName: 'Ann' }), 'Editing "Prod". Cleared: customer.');
+    assert.equal(said({ customerContact: 'ann@example.com' }), 'Editing "Prod". Cleared: customer.');
+    assert.equal(said({ customerName: '  ' }), 'Editing "Prod"');
+    assert.equal(said({}), 'Editing "Prod"');
+  });
+
+  it('B51: the message stays long enough to read when something was cleared', () => {
+    localStorage.setItem(PRODUCTS_KEY, JSON.stringify([prod()]));
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      const shown = () => el('toast').classList.contains('show');
+      addons.customerName = 'Ann';
+      loadProductIntoEstimate(1);
+      mock.timers.tick(3999);
+      assert.equal(shown(), true);
+      mock.timers.tick(1);
+      assert.equal(shown(), false);
+      loadProductIntoEstimate(1); // nothing left to clear: the usual 1800 ms
+      mock.timers.tick(1800);
+      assert.equal(shown(), false);
+    } finally {
+      mock.timers.reset();
+    }
+  });
 });
 
 describe('saveEstimateAsProduct', () => {

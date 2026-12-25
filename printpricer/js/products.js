@@ -14,14 +14,14 @@
 // This module owns the editingProductId state and the catalog list. The
 // Estimate sheet's input wiring + smart save buttons live in main.js.
 
-import { settings, filaments, addons, isInCloudMode } from './state.js?v=81';
-import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId, loadJobDetails } from './storage.js?v=81';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol } from './utils.js?v=81';
-import { toast, switchToPane, openPrintSheet } from './ui.js?v=81';
-import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=81';
-import { recalc, computeCost, clampQuantity, targetLine } from './calc.js?v=81';
-import { updateActivePrinterDisplay } from './printers.js?v=81';
-import { logActivity } from './firebase.js?v=81';
+import { settings, filaments, addons, isInCloudMode } from './state.js?v=83';
+import { loadProducts, saveProducts, loadPrinters, loadSpools, getActivePrinter, saveActivePrinterId, loadJobDetails } from './storage.js?v=83';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol } from './utils.js?v=83';
+import { toast, switchToPane, openPrintSheet } from './ui.js?v=83';
+import { setFilaments, newFilament, renderFilaments } from './filaments.js?v=83';
+import { recalc, computeCost, clampQuantity, targetLine } from './calc.js?v=83';
+import { updateActivePrinterDisplay } from './printers.js?v=83';
+import { logActivity } from './firebase.js?v=83';
 
 // ---------- edit-mode state (module-private) ----------
 
@@ -198,6 +198,18 @@ export function loadProductIntoEstimate(id) {
   const p = findProduct(id);
   if (!p) return;
 
+  // B51: rush and customer belong to the job before; a product stores neither.
+  // Cleared ahead of `photo:render`, which opens or folds the details section.
+  const cleared = [];
+  if (addons.rush) cleared.push('rush');
+  if ([addons.customerName, addons.customerContact].some(v => String(v || '').trim())) cleared.push('customer');
+  addons.rush = false;
+  addons.customerName = '';
+  addons.customerContact = '';
+  document.getElementById('rush-job').value = '';
+  document.getElementById('customer-name').value = '';
+  document.getElementById('customer-contact').value = '';
+
   // Description, notes, target sell price, photo
   document.getElementById('print-name').value = p.name;
   const notesEl = document.getElementById('print-notes');
@@ -260,7 +272,9 @@ export function loadProductIntoEstimate(id) {
   recalc();
   setEditingMode(p.id, p.name);
   switchToPane('calc');
-  toast(`Editing "${p.name}"`);
+  // The name may have been typed for this job, so leave time to read that it went.
+  if (cleared.length) toast(`Editing "${p.name}". Cleared: ${cleared.join(' and ')}.`, false, 4000);
+  else toast(`Editing "${p.name}"`);
 }
 
 // ---------- save current Estimate as a product ----------
@@ -711,7 +725,7 @@ ${targetCompare}
 ${marketplacePanel}
 
 <div class="footer">
-  ${biz ? escapeHtml(biz) + ' · ' : ''}Printed ${issued.toLocaleDateString()} ${issued.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · Print Pricer ${r.printer ? '' : '· No printer set — electricity & machine time shown as $0.00'}
+  ${biz ? escapeHtml(biz) + ' · ' : ''}Printed ${issued.toLocaleDateString()} ${issued.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · Print Pricer ${r.printer ? '' : `· No printer set — electricity & machine time shown as ${fmt(0)}`}
 </div>
 
 ` }));

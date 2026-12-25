@@ -171,7 +171,7 @@ The app has five numbered layers (tabs):
 - **02 — Spools** — filament inventory: track what you have, what's low, what each cost
 - **03 — Printers** — workshop fleet: per-machine wattage, hourly rate, throughput, multi-color overhead
 - **04 — Defaults** — workspace-wide values: filament cost, electricity rate, failure %, markup %, geometry density / fill fraction
-- **05 — Archive** — saved estimates; click Load to bring one back into the calculator. The totals count every estimate until you mark one accepted, printed or paid; from then on they count only those and list the rest as not won yet. In the CSV, hours, grams, filaments and parts are for one unit, the quantity has its own column, and the amounts of money are for the whole order
+- **05 — Archive** — saved estimates; click Load to bring one back into the calculator. The totals count every estimate until you mark one accepted, printed or paid; from then on they count only those and list the rest as not won yet. In the CSV, hours, grams, filaments and parts are for one unit and the quantity has its own column. The amounts of money, `order_hours` and `order_grams` are for the whole order
 
 ---
 
@@ -189,8 +189,9 @@ Notes never go on these three. They print on the estimate and the spec sheet, wh
 
 Defaults (tab 05) has a Backup block. **Download backup** saves one JSON file with your defaults, spools,
 printers, products and archive. **Restore from file** reads such a file, asks first, then replaces those
-collections; an Undo toast puts the old data back for five seconds. In a group the restore goes through the
-normal sync, so it changes the data for every member (archive edits by non-owners may be refused).
+collections; an Undo toast puts the old data back for five seconds. A backup that does not fit into the
+browser's storage changes nothing. In a group the restore goes through the normal sync, so it changes the
+data for every member (archive edits by non-owners may be refused).
 
 ## Spool CSV import
 

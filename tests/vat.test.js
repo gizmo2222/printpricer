@@ -5,7 +5,7 @@ import { el } from './helpers/env.js';
 import { resetApp, setPrinters } from './helpers/reset.js';
 import { settings, filaments, addons, HISTORY_KEY } from '../printpricer/js/state.js';
 import { recalc, computeCost, breakEvenPrice, displayedTotal, loadSettingsToForm } from '../printpricer/js/calc.js';
-import { fmt, cleanSymbol, setCurrencySymbol, getCurrencySymbol } from '../printpricer/js/utils.js';
+import { fmt, toCents, cleanSymbol, setCurrencySymbol, getCurrencySymbol } from '../printpricer/js/utils.js';
 import { initArchive, exportArchiveCsv } from '../printpricer/js/archive.js';
 import { quotePayload, quoteBodyHtml, encodeQuote, decodeQuote } from '../printpricer/js/share.js';
 
@@ -216,5 +216,52 @@ describe('VAT on the customer quote', () => {
     assert.equal(p.vatPct, 100);
     assert.equal(p.vat, 0);
     assert.doesNotMatch(quoteBodyHtml(p), /<img/);
+  });
+});
+
+describe('B52: the lines of a quote add up to its total', () => {
+  // The amounts in the totals table in cents, top to bottom; the total is last.
+  const cents = html => [...html.split('<table class="totals">')[1].split('</table>')[0]
+    .matchAll(/<td>(-?)\$(\d+)\.(\d\d)<\/td>/g)].map(m => Number(m[1] + m[2] + m[3]));
+  const payload = (breakdown, vatPct) =>
+    quotePayload({ id: 1, name: 'Vase', date: '2026-12-01T10:00:00Z', vatPct, breakdown });
+
+  it('$17.97 with $3.00 shipping leaves $14.97 for the item', () => {
+    const p = payload({ total: 17.972, shipping: 2.996 });
+    assert.equal(fmt(p.goods), '$14.98');
+    assert.deepEqual(cents(quoteBodyHtml(p)), [1497, 300, 1797]);
+  });
+
+  it('a link sent before the change adds up too', () => {
+    const sent = { v: 1, name: 'Vase', date: 1, no: '1', filaments: [], goods: 14.976, shipping: 2.996, vatPct: 0, vat: 0, total: 17.972, cur: '$' };
+    assert.deepEqual(cents(quoteBodyHtml(decodeQuote(encodeQuote(sent)))), [1497, 300, 1797]);
+  });
+
+  it('holds for priced jobs with and without tax and shipping, close to the exact amount', () => {
+    for (const vatPct of [0, 8.25, 19, 20]) {
+      settings.vatPct = vatPct;
+      for (let i = 1; i <= 60; i++) {
+        const c = computeCost({
+          hours: i * 0.37, filaments: [{ grams: i * 7.3, costPerKg: 21.99 }],
+          shippingCost: i % 3 ? i * 0.335 : 0, quantity: 1 + i % 4,
+        });
+        const p = payload({ total: c.total, shipping: c.shippingCost, vat: c.vatAmt, gross: c.gross }, vatPct);
+        const lines = cents(quoteBodyHtml(p));
+        const total = lines.pop();
+        const at = `job ${i} at ${vatPct}%`;
+        assert.equal(lines.length, 1 + (c.shippingCost > 0) + (vatPct > 0), at);
+        assert.equal(total, toCents(c.gross), at);
+        assert.equal(lines.reduce((a, b) => a + b), total, at);
+        // Three amounts are rounded, each by half a cent at most.
+        assert.ok(Math.abs(lines[0] - p.goods * 100) < 1.5 + 1e-6, at);
+      }
+    }
+  });
+
+  it('never shows a negative item', () => {
+    // A free item: $4.002 in all, of which 3.335 shipping and 0.667 VAT.
+    const p = payload({ total: 3.335, shipping: 3.335, vat: 0.667, gross: 4.002 }, 20);
+    assert.deepEqual(cents(quoteBodyHtml(p)), [0, 334, 67, 400]);
+    assert.equal(cents(quoteBodyHtml(decodeQuote(encodeQuote({ ...p, shipping: 99 }))))[0], 0);
   });
 });

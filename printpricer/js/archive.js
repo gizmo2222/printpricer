@@ -1,16 +1,16 @@
 // Archive (saved estimates) — list, load, clone, delete, CSV export, print.
 
-import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=81';
-import { loadHistory, saveHistory, loadSpools, saveSpools, saveHistoryAndSpools, getActivePrinter } from './storage.js?v=81';
-import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol, logSpoolChange, SPOOL_LOG_MAX } from './utils.js?v=81';
-import { toast, toastWithUndo, switchToPane, openPrintSheet, activePane } from './ui.js?v=81';
-import { markOnboardingComplete } from './onboarding.js?v=81';
-import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=81';
-import { renderSpools } from './spools.js?v=81';
-import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=81';
-import { logActivity } from './firebase.js?v=81';
-import { clearEditingMode } from './products.js?v=81';
-import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=81';
+import { settings, filaments, addons, LOW_STOCK_THRESHOLD, isInCloudMode } from './state.js?v=83';
+import { loadHistory, saveHistory, loadSpools, saveSpools, saveHistoryAndSpools, getActivePrinter } from './storage.js?v=83';
+import { num, fmt, escapeHtml, safeImageSrc, formatHours, toCsv, downloadFile, splitHours, printShell, printBizHeader, getCurrencySymbol, cleanSymbol, logSpoolChange, SPOOL_LOG_MAX } from './utils.js?v=83';
+import { toast, toastWithUndo, switchToPane, openPrintSheet, activePane } from './ui.js?v=83';
+import { markOnboardingComplete } from './onboarding.js?v=83';
+import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=83';
+import { renderSpools } from './spools.js?v=83';
+import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=83';
+import { logActivity } from './firebase.js?v=83';
+import { clearEditingMode } from './products.js?v=83';
+import { quotePayload, quoteBodyHtml, copyShareLink } from './share.js?v=83';
 
 let lastStampAt = 0; // double-tap guard: taps within STAMP_DEBOUNCE_MS of the last stamp are ignored
 let lastEntryId = 0; // keeps archive ids unique even within one millisecond
@@ -566,7 +566,7 @@ async function stampAndArchive() {
     const inputs = sheetInputs();
     const order = computeCost(inputs);
     if (result.total <= 0) {
-      toast(`Nothing to stamp yet: the price is ${fmt(0)}. Add print time, filament grams and $/kg, or set rates in 05 Defaults.`, true);
+      toast(`Nothing to stamp yet: the price is ${fmt(0)}. Add print time, filament grams and ${getCurrencySymbol()}/kg, or set rates in 05 Defaults.`, true);
       return;
     }
     const printer = getActivePrinter();
@@ -575,7 +575,7 @@ async function stampAndArchive() {
     if (!printer) {
       const ok = confirm(
         'No printer selected.\n\n' +
-        'Without a printer, electricity and machine time are $0 in this quote. ' +
+        `Without a printer, electricity and machine time are ${fmt(0)} in this quote. ` +
         'Stamp anyway?'
       );
       if (!ok) return;
@@ -708,6 +708,7 @@ async function stampAndArchive() {
       }
       renderFilaments();
       if (activePane() === 'spools') renderSpools();
+      if (activePane() === 'history') renderHistory();
       recalc();
       logActivity(`undid archive of "${name}"`);
       toast('Stamp undone' + (kept.length ? `. Counted by hand since, so left as is: ${kept.join(', ')}` : ''));
@@ -778,11 +779,15 @@ export function exportArchiveCsv() {
     rush: num(e.breakdown?.rush).toFixed(2),
     rounding: num(e.breakdown?.rounding).toFixed(2),
     overhead: num(e.breakdown?.overhead).toFixed(2),
+    // B53: hours and grams above are for one unit; these are for the order.
+    order_hours: (num(e.hours) * clampQuantity(e.quantity)).toFixed(3),
+    order_grams: (num(e.grams) * clampQuantity(e.quantity)).toFixed(2),
   }));
   const cols = ['date','name','notes','printer','hours','grams','filaments',
     'filament_cost','electricity_cost','machine_time','labor','packaging','bom_cost','bom_items','shipping',
     'subtotal','failure_markup','margin','total','vat_pct','vat','total_incl_vat','currency',
-    'target_price','marketplace_fees','net','customer','customer_contact','quantity','status','rush','rounding','overhead'];
+    'target_price','marketplace_fees','net','customer','customer_contact','quantity','status','rush','rounding','overhead',
+    'order_hours','order_grams'];
   const csv = toCsv(rows, cols);
   const filename = `printpricer-archive-${localYmd(new Date())}.csv`;
   downloadFile(filename, csv, 'text/csv;charset=utf-8');

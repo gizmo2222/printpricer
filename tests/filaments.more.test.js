@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { el, fire, resetElListeners } from './helpers/env.js';
 import { resetApp } from './helpers/reset.js';
 import { filaments, settings, addons, SPOOLS_KEY } from '../printpricer/js/state.js';
-import { renderFilaments, initFilamentsUI, spoolShortfalls } from '../printpricer/js/filaments.js';
+import { renderFilaments, setFilaments, initFilamentsUI, spoolShortfalls } from '../printpricer/js/filaments.js';
+import { recalc } from '../printpricer/js/calc.js';
+import { setCurrencySymbol } from '../printpricer/js/utils.js';
 
 const realCreate = document.createElement;
 const tick = () => new Promise(r => setTimeout(r, 5));
@@ -189,10 +191,21 @@ describe('renderFilaments markup', () => {
     assert.match(row(1).innerHTML, /value="B"/);
   });
 
-  it('uses settings.filamentCost as the $/kg placeholder', () => {
+  it('does not show the default cost in grey in a field emptied by hand, which counts as 0', () => {
     settings.filamentCost = 31;
+    setFilaments([{ name: 'A', grams: '100', costPerKg: '', spoolId: null }]);
     renderFilaments();
-    assert.match(row().innerHTML, /placeholder="31"/);
+    assert.match(row().innerHTML, /placeholder="e\.g\. 25" value="" data-i="0" data-k="costPerKg"/);
+    assert.equal(recalc().filamentCost, 0);
+  });
+
+  it('names the chosen currency above the cost column', t => {
+    setCurrencySymbol('€');
+    t.after(() => setCurrencySymbol(''));
+    renderFilaments();
+    assert.match(row().innerHTML, /<label><span class="cur">€<\/span>\/kg<\/label>/);
+    assert.match(row().innerHTML, /aria-label="Filament 1 cost per kg"/);
+    assert.doesNotMatch(row().innerHTML, /\$/);
   });
 
   it('fills the datalist with one option per spool', () => {

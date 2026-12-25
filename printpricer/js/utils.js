@@ -17,6 +17,15 @@ export function cleanSymbol(s) {
 export function setCurrencySymbol(s) { currencySymbol = cleanSymbol(s); }
 export function getCurrencySymbol() { return currencySymbol; }
 
+// Whole cents, rounded half up on the decimal representation: 1.005 gives 101,
+// where 1.005 * 100 falls just short of 100.5. These are the cents fmt prints.
+export function toCents(n) {
+  const abs = Math.abs(n);
+  const cents = Math.round(Number(abs + 'e2'));
+  // Tiny and huge numbers read as 1e-7 or 1e+21 and take no second exponent.
+  return (n < 0 ? -1 : 1) * (isFinite(cents) ? cents : Math.round(abs * 100));
+}
+
 // Money with 2 decimals, rounding half up on the decimal representation
 // (1.005 → $1.01, where toFixed gives $1.00). Negative amounts render as
 // "-$0.45". Callers must not add their own sign in front of a negative value.
@@ -25,8 +34,8 @@ export function fmt(n, sym) {
   const c = sym === undefined ? currencySymbol : cleanSymbol(sym);
   if (!isFinite(n)) return c + n.toFixed(2);
   const abs = Math.abs(n);
-  const cents = Math.round(Number(abs + 'e2'));
-  // Exponent forms (tiny or huge magnitudes) fall back to toFixed.
+  const cents = toCents(abs);
+  // Huge amounts, whose cents read as an exponent, fall back to toFixed.
   if (!isFinite(cents) || String(cents).includes('e')) {
     return (n < 0 ? '-' : '') + c + abs.toFixed(2);
   }
