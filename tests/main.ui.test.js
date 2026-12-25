@@ -861,6 +861,15 @@ describe('backup and restore (Defaults pane)', async () => {
     assert.equal(asked.length, 0);
   });
 
+  it('refuses a damaged file before anything is asked or changed', async () => {
+    saveSpools([{ ...SPOOL, name: 'Keep' }]);
+    await restoreFromFile(backupFile({ spools: [SPOOL], products: [{ id: 2, name: 'Vase', filaments: 'PLA' }] }));
+    assert.match(toastEl().textContent, /The products in this backup are damaged/);
+    assert.ok(toastEl().classList.contains('error'));
+    assert.equal(loadSpools()[0].name, 'Keep');
+    assert.equal(asked.length, 0);
+  });
+
   it('the restore button opens the file picker and a chosen file is restored', async () => {
     let clicked = false;
     el('backup-file').click = () => { clicked = true; };
