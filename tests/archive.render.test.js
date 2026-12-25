@@ -779,6 +779,22 @@ describe('stampAndArchive', () => {
     assert.equal(toastEl().textContent, 'Stamp undone');
   });
 
+  it('undo takes the entry off the screen at once when the Archive pane is open', async () => {
+    wire();
+    seedSheet();
+    seed([entry(1, 'Earlier', '2026-01-10T10:00:00')]);
+    await fire('save-quote', 'click');
+    items.length = 0;
+    renderHistory();
+    assert.deepEqual(names(), ['Widget', 'Earlier']);
+    items.length = 0;
+    filaments.length = 0; // the undo draws the filament rows too; without any, `items` holds archive rows only
+    document.querySelector = () => ({ dataset: { pane: 'history' } });
+    buttonHandlers[0]({ stopPropagation() {} });
+    assert.deepEqual(names(), ['Earlier']);
+    assert.match(el('block-detail-archive').innerHTML, /^1 · /);
+  });
+
   it('B50: a stamp logs on each spool what it really took', async () => {
     const refill = { date: 5, grams: 100, afterGrams: 500, op: 'refill' };
     localStorage.setItem(SPOOLS_KEY, JSON.stringify([

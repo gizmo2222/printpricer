@@ -708,6 +708,7 @@ async function stampAndArchive() {
       }
       renderFilaments();
       if (activePane() === 'spools') renderSpools();
+      if (activePane() === 'history') renderHistory();
       recalc();
       logActivity(`undid archive of "${name}"`);
       toast('Stamp undone' + (kept.length ? `. Counted by hand since, so left as is: ${kept.join(', ')}` : ''));
