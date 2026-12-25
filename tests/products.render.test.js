@@ -510,6 +510,16 @@ describe('spec sheet (printProduct / printEstimate)', () => {
     assert.doesNotMatch(popup.html, /\$/);
   });
 
+  it('names the chosen currency in the note about a missing printer', async t => {
+    settings.currencySymbol = '€';
+    setCurrencySymbol('€');
+    t.after(() => setCurrencySymbol(''));
+    putProducts([{ id: 21, name: 'Plain', hours: 1, filaments: [{ name: 'PLA', grams: '10', costPerKg: '20' }] }]);
+    await print();
+    assert.match(popup.html, /No printer set — electricity & machine time shown as €0\.00/);
+    assert.doesNotMatch(popup.html, /\$/);
+  });
+
   it('shows a target price that loses money as a loss', async () => {
     ready({ sellPrice: '30' });
     await print();

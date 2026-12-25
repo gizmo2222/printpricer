@@ -326,7 +326,7 @@ function buildPrinterForm(editing) {
         <label for="pf-rate">Hourly rate</label>
         <div class="suffix-wrap">
           <input type="number" id="pf-rate" min="0" step="0.01" value="${escapeHtml(p.hourlyRate)}">
-          <span class="suffix">$ / hr</span>
+          <span class="suffix"><span class="cur">${getCurrencySymbol()}</span> / hr</span>
         </div>
       </div>
       <div class="field">
@@ -342,7 +342,7 @@ function buildPrinterForm(editing) {
       <div class="rate-helper-grid">
         <div class="field">
           <label for="pf-dep-price">Printer price</label>
-          <div class="suffix-wrap"><input type="number" id="pf-dep-price" min="0" step="1" placeholder="1200"><span class="suffix">${getCurrencySymbol()}</span></div>
+          <div class="suffix-wrap"><input type="number" id="pf-dep-price" min="0" step="1" placeholder="1200"><span class="suffix cur">${getCurrencySymbol()}</span></div>
         </div>
         <div class="field">
           <label for="pf-dep-life">Lifetime</label>
@@ -350,7 +350,7 @@ function buildPrinterForm(editing) {
         </div>
         <div class="field">
           <label for="pf-dep-repairs">Repairs</label>
-          <div class="suffix-wrap"><input type="number" id="pf-dep-repairs" min="0" step="1" placeholder="100"><span class="suffix">$ / yr</span></div>
+          <div class="suffix-wrap"><input type="number" id="pf-dep-repairs" min="0" step="1" placeholder="100"><span class="suffix"><span class="cur">${getCurrencySymbol()}</span> / yr</span></div>
         </div>
         <div class="field">
           <label for="pf-dep-yearly">Printing</label>

@@ -4,6 +4,7 @@ import { el, fire, resetElListeners } from './helpers/env.js';
 import { resetApp } from './helpers/reset.js';
 import { filaments, settings, addons, SPOOLS_KEY } from '../printpricer/js/state.js';
 import { renderFilaments, initFilamentsUI, spoolShortfalls } from '../printpricer/js/filaments.js';
+import { setCurrencySymbol } from '../printpricer/js/utils.js';
 
 const realCreate = document.createElement;
 const tick = () => new Promise(r => setTimeout(r, 5));
@@ -193,6 +194,15 @@ describe('renderFilaments markup', () => {
     settings.filamentCost = 31;
     renderFilaments();
     assert.match(row().innerHTML, /placeholder="31"/);
+  });
+
+  it('names the chosen currency above the cost column', t => {
+    setCurrencySymbol('€');
+    t.after(() => setCurrencySymbol(''));
+    renderFilaments();
+    assert.match(row().innerHTML, /<label><span class="cur">€<\/span>\/kg<\/label>/);
+    assert.match(row().innerHTML, /aria-label="Filament 1 cost per kg"/);
+    assert.doesNotMatch(row().innerHTML, /\$/);
   });
 
   it('fills the datalist with one option per spool', () => {

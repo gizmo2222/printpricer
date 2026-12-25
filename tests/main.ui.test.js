@@ -618,6 +618,12 @@ describe('BOM rows', () => {
     assert.match(h, /value="4"\s+data-bom-k="qty"/);
     assert.equal(block.classList.has('collapsed'), false);
   });
+  it('asks for the unit cost without naming a currency', async () => {
+    addons.bom = [{ name: 'Magnet', qty: '', unitCost: '' }];
+    await bomRender();
+    assert.match(el('bom-rows').innerHTML, /placeholder="unit cost"/);
+    assert.doesNotMatch(el('bom-rows').innerHTML, /\$/);
+  });
   it('input events edit the matching item and field', async () => {
     addons.bom = [{ name: '', qty: '', unitCost: '' }, { name: '', qty: '', unitCost: '' }];
     await fire('bom-rows', 'input', { target: rowTarget(1, 'qty', '6') });

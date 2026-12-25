@@ -711,7 +711,7 @@ ${targetCompare}
 ${marketplacePanel}
 
 <div class="footer">
-  ${biz ? escapeHtml(biz) + ' · ' : ''}Printed ${issued.toLocaleDateString()} ${issued.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · Print Pricer ${r.printer ? '' : '· No printer set — electricity & machine time shown as $0.00'}
+  ${biz ? escapeHtml(biz) + ' · ' : ''}Printed ${issued.toLocaleDateString()} ${issued.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · Print Pricer ${r.printer ? '' : `· No printer set — electricity & machine time shown as ${fmt(0)}`}
 </div>
 
 ` }));

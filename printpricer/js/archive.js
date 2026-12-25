@@ -566,7 +566,7 @@ async function stampAndArchive() {
     const inputs = sheetInputs();
     const order = computeCost(inputs);
     if (result.total <= 0) {
-      toast(`Nothing to stamp yet: the price is ${fmt(0)}. Add print time, filament grams and $/kg, or set rates in 05 Defaults.`, true);
+      toast(`Nothing to stamp yet: the price is ${fmt(0)}. Add print time, filament grams and ${getCurrencySymbol()}/kg, or set rates in 05 Defaults.`, true);
       return;
     }
     const printer = getActivePrinter();
@@ -575,7 +575,7 @@ async function stampAndArchive() {
     if (!printer) {
       const ok = confirm(
         'No printer selected.\n\n' +
-        'Without a printer, electricity and machine time are $0 in this quote. ' +
+        `Without a printer, electricity and machine time are ${fmt(0)} in this quote. ` +
         'Stamp anyway?'
       );
       if (!ok) return;

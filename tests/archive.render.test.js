@@ -10,6 +10,7 @@ import { setEditingMode, getEditingProductId } from '../printpricer/js/products.
 import { onboardingComplete } from '../printpricer/js/onboarding.js';
 import { saveJobDetails } from '../printpricer/js/storage.js';
 import { fb, loadFirebase } from '../printpricer/js/firebase.js';
+import { setCurrencySymbol } from '../printpricer/js/utils.js';
 
 // firebase.js loads the SDK lazily (B23); load it so `fb` is set.
 await loadFirebase();
@@ -614,6 +615,27 @@ describe('stampAndArchive', () => {
     assert.deepEqual(history(), []);
     assert.equal(el('save-quote').disabled, false);
     assert.equal(el('save-quote').classList.contains('busy'), false);
+  });
+
+  it('names the chosen currency when there is nothing to stamp', async t => {
+    settings.currencySymbol = '€';
+    t.after(() => setCurrencySymbol(''));
+    wire();
+    await fire('save-quote', 'click');
+    assert.equal(toastEl().textContent, 'Nothing to stamp yet: the price is €0.00. Add print time, filament grams and €/kg, or set rates in 05 Defaults.');
+  });
+
+  it('names the chosen currency when no printer is selected', async t => {
+    settings.currencySymbol = '€';
+    t.after(() => setCurrencySymbol(''));
+    wire();
+    seedSheet();
+    localStorage.removeItem(PRINTERS_KEY);
+    localStorage.removeItem(ACTIVE_PRINTER_KEY);
+    let msg = '';
+    globalThis.confirm = m => { msg = m; return false; };
+    await fire('save-quote', 'click');
+    assert.match(msg, /electricity and machine time are €0\.00 in this quote/);
   });
 
   it('with no printer, a declined confirm archives nothing', async () => {

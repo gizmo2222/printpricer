@@ -622,7 +622,7 @@ function renderBomRows() {
     <div class="bom-row" data-i="${i}">
       <input type="text"   aria-label="Item ${i + 1} name" placeholder="M3 screw"  value="${escapeHtml(b.name || '')}" data-bom-k="name">
       <input type="number" aria-label="Item ${i + 1} quantity" placeholder="qty"       min="0" step="1"    value="${escapeHtml(b.qty || '')}"      data-bom-k="qty">
-      <input type="number" aria-label="Item ${i + 1} unit cost" placeholder="unit $"    min="0" step="0.01" value="${escapeHtml(b.unitCost || '')}" data-bom-k="unitCost">
+      <input type="number" aria-label="Item ${i + 1} unit cost" placeholder="unit cost" min="0" step="0.01" value="${escapeHtml(b.unitCost || '')}" data-bom-k="unitCost">
       <button type="button" class="icon-btn" data-bom-remove="${i}" aria-label="Remove item ${i + 1}"><span aria-hidden="true">×</span></button>
     </div>
   `).join('');

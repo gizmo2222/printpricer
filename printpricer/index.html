@@ -741,11 +741,11 @@
           <div class="block-detail">Reference note<span class="id">F</span></div>
         </header>
         <div class="formula">
-<span class="kw">filament</span>     <span class="op">=</span>  Σ ( grams ÷ 1000 × $/kg )<br>
-<span class="kw">electricity</span>  <span class="op">=</span>  ( watts ÷ 1000 ) × hours × $/kWh<br>
-<span class="kw">machine</span>      <span class="op">=</span>  hours × printer's $/hr<br>
-<span class="kw">labor</span>        <span class="op">=</span>  ( labor min ÷ 60 ) × labor $/hr<br>
-<span class="kw">bom</span>          <span class="op">=</span>  Σ ( qty × unit $ )<br>
+<span class="kw">filament</span>     <span class="op">=</span>  Σ ( grams ÷ 1000 × <span class="cur">$</span>/kg )<br>
+<span class="kw">electricity</span>  <span class="op">=</span>  ( watts ÷ 1000 ) × hours × <span class="cur">$</span>/kWh<br>
+<span class="kw">machine</span>      <span class="op">=</span>  hours × printer's <span class="cur">$</span>/hr<br>
+<span class="kw">labor</span>        <span class="op">=</span>  ( labor min ÷ 60 ) × labor <span class="cur">$</span>/hr<br>
+<span class="kw">bom</span>          <span class="op">=</span>  Σ ( qty × unit cost )<br>
 <span class="kw">subtotal</span>     <span class="op">=</span>  filament <span class="op">+</span> electricity <span class="op">+</span> machine <span class="op">+</span> labor <span class="op">+</span> packaging <span class="op">+</span> bom<br>
 <span class="kw">failure</span>      <span class="op">=</span>  subtotal × failure %<br>
 <span class="kw">markup</span>       <span class="op">=</span>  ( subtotal <span class="op">+</span> failure ) × markup %<br>
@@ -790,8 +790,8 @@
           <div class="filter-field" data-hint="Reorder the list. Default is newest first."><select id="archive-sort" aria-label="Sort archive">
             <option value="date-desc">Newest first</option>
             <option value="date-asc">Oldest first</option>
-            <option value="total-desc">Highest $ first</option>
-            <option value="total-asc">Lowest $ first</option>
+            <option value="total-desc">Highest price first</option>
+            <option value="total-asc">Lowest price first</option>
           </select></div>
           <div class="filter-meta" id="filter-meta"></div>
         </div>
@@ -919,13 +919,13 @@
           <dt>01 Estimate</dt>
           <dd>The working sheet. Drop a file or enter values, see the cost breakdown live, stamp it.</dd>
           <dt>02 Spools</dt>
-          <dd>Filament inventory. Color, material, $/kg, remaining grams. Spools below 50&nbsp;g are flagged low. Weigh a spool to correct what is left. Each keeps a history of its changes and a consumption forecast based on your archive.</dd>
+          <dd>Filament inventory. Color, material, <span class="cur">$</span>/kg, remaining grams. Spools below 50&nbsp;g are flagged low. Weigh a spool to correct what is left. Each keeps a history of its changes and a consumption forecast based on your archive.</dd>
           <dt>03 Printers</dt>
-          <dd>Your workshop fleet. Each printer has its own wattage, $/hr, throughput, and multi-color overhead. Pick one per estimate.</dd>
+          <dd>Your workshop fleet. Each printer has its own wattage, <span class="cur">$</span>/hr, throughput, and multi-color overhead. Pick one per estimate.</dd>
           <dt>04 Products</dt>
           <dd>Saved Estimate snapshots — description, notes, target price, time, filaments, add-ons, BOM. The Estimate sheet is the editor: click <em>Edit</em> on a catalog entry to load it, then <em>Update product</em> to save changes back, or <em>Save as Product</em> to create a variation. Useful for Etsy listings, repeat commissions, anything you print more than once.</dd>
           <dt>05 Defaults</dt>
-          <dd>Workspace-wide values: filament $/kg default, electricity $/kWh, failure markup, markup on cost, labor rate, marketplace fees, business info, density and fill fraction for geometry estimates. Account &amp; Group sign-in lives here too.</dd>
+          <dd>Workspace-wide values: filament <span class="cur">$</span>/kg default, electricity <span class="cur">$</span>/kWh, failure markup, markup on cost, labor rate, marketplace fees, business info, density and fill fraction for geometry estimates. Account &amp; Group sign-in lives here too.</dd>
           <dt>06 Archive</dt>
           <dd>Saved estimates. Load to revisit, clone to start a similar print, print as a customer-ready quote, or export the whole list as CSV. Delete one and you can put its grams back on the spools. The totals count every estimate until you mark one accepted, printed or paid; from then on they count only those. Filter bar appears once you have 10+ entries.</dd>
         </dl>
@@ -946,11 +946,11 @@
       <div class="help-section">
         <h4>How the cost is calculated</h4>
         <div class="formula-box">
-<span class="kw">filament</span>     <span class="op">=</span>  Σ ( grams ÷ 1000 × $/kg )<br>
-<span class="kw">electricity</span>  <span class="op">=</span>  ( watts ÷ 1000 ) × hours × $/kWh<br>
-<span class="kw">machine</span>      <span class="op">=</span>  hours × printer's $/hr<br>
-<span class="kw">labor</span>        <span class="op">=</span>  ( labor min ÷ 60 ) × labor $/hr<br>
-<span class="kw">bom</span>          <span class="op">=</span>  Σ ( qty × unit $ )<br>
+<span class="kw">filament</span>     <span class="op">=</span>  Σ ( grams ÷ 1000 × <span class="cur">$</span>/kg )<br>
+<span class="kw">electricity</span>  <span class="op">=</span>  ( watts ÷ 1000 ) × hours × <span class="cur">$</span>/kWh<br>
+<span class="kw">machine</span>      <span class="op">=</span>  hours × printer's <span class="cur">$</span>/hr<br>
+<span class="kw">labor</span>        <span class="op">=</span>  ( labor min ÷ 60 ) × labor <span class="cur">$</span>/hr<br>
+<span class="kw">bom</span>          <span class="op">=</span>  Σ ( qty × unit cost )<br>
 <span class="kw">subtotal</span>     <span class="op">=</span>  filament <span class="op">+</span> electricity <span class="op">+</span> machine <span class="op">+</span> labor <span class="op">+</span> packaging <span class="op">+</span> bom<br>
 <span class="kw">failure</span>      <span class="op">=</span>  subtotal × failure %<br>
 <span class="kw">markup</span>       <span class="op">=</span>  ( subtotal <span class="op">+</span> failure ) × markup %<br>

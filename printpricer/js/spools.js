@@ -7,7 +7,7 @@
 
 import { settings, MATERIALS, LOW_STOCK_THRESHOLD } from './state.js?v=81';
 import { loadSpools, saveSpools, loadHistory } from './storage.js?v=81';
-import { escapeHtml, num, safeColor, fmt, logSpoolChange } from './utils.js?v=81';
+import { escapeHtml, num, safeColor, fmt, getCurrencySymbol, logSpoolChange } from './utils.js?v=81';
 import { toast, toastWithUndo, friendlyError } from './ui.js?v=81';
 import { renderFilaments } from './filaments.js?v=81';
 import { logActivity } from './firebase.js?v=81';
@@ -453,7 +453,7 @@ function buildSpoolForm(editing) {
         <label for="sf-cost">Cost</label>
         <div class="suffix-wrap">
           <input type="number" id="sf-cost" min="0" step="0.01" value="${escapeHtml(s.costPerKg)}">
-          <span class="suffix">$ / kg</span>
+          <span class="suffix"><span class="cur">${getCurrencySymbol()}</span> / kg</span>
         </div>
       </div>
       <div class="field">
