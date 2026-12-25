@@ -243,13 +243,10 @@ export function loadProductIntoEstimate(id) {
   renderFilaments();
 
   // Active printer (if specified on product)
-  if (p.printerId) {
-    if (loadPrinters().some(x => String(x.id) === String(p.printerId))) {
-      saveActivePrinterId(p.printerId);
-      updateActivePrinterDisplay();
-    } else {
-      toast("This product's printer no longer exists; keeping the current printer.", true);
-    }
+  const printerGone = !!p.printerId && !loadPrinters().some(x => String(x.id) === String(p.printerId));
+  if (p.printerId && !printerGone) {
+    saveActivePrinterId(p.printerId);
+    updateActivePrinterDisplay();
   }
 
   // Add-ons (labor / packaging / shipping)
@@ -272,9 +269,18 @@ export function loadProductIntoEstimate(id) {
   recalc();
   setEditingMode(p.id, p.name);
   switchToPane('calc');
+  // One message for all of it: a second toast replaces the first at once.
+  const notes = [];
+  if (printerGone) {
+    notes.push(getActivePrinter()
+      ? 'Its printer no longer exists; keeping the current printer'
+      : 'Its printer no longer exists and no printer is selected');
+  }
+  if (cleared.length) notes.push(`Cleared: ${cleared.join(' and ')}`);
+  const editing = `Editing "${p.name}"`;
   // The name may have been typed for this job, so leave time to read that it went.
-  if (cleared.length) toast(`Editing "${p.name}". Cleared: ${cleared.join(' and ')}.`, false, 4000);
-  else toast(`Editing "${p.name}"`);
+  if (notes.length) toast(`${[editing, ...notes].join('. ')}.`, printerGone, 4000);
+  else toast(editing);
 }
 
 // ---------- save current Estimate as a product ----------

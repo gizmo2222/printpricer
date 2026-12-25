@@ -244,6 +244,8 @@ export async function subscribeToGroup(gid) {
       Object.assign(settings, defaultSettings, data);
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
       loadSettingsToForm();
+      updateActivePrinterDisplay(); // both hold a price in the group's currency
+      updateSpoolDatalist();
       applyDefaultCost();
       recalc();
     });

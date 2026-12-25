@@ -4,7 +4,7 @@ import { settings, filaments, addons, isInCloudMode } from './state.js?v=83';
 import { saveSettings, saveJobDetails, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=83';
 import { initTabs, onPaneShow, initPickerOverlay, initCommaNote, toast, toastWithUndo, closeUndo, friendlyError, activePane } from './ui.js?v=83';
 import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=83';
-import { renderFilaments, resetFilaments, initFilamentsUI, applyDefaultCost } from './filaments.js?v=83';
+import { renderFilaments, resetFilaments, initFilamentsUI, applyDefaultCost, updateSpoolDatalist } from './filaments.js?v=83';
 import { renderSpools, initSpoolsUI } from './spools.js?v=83';
 import { renderPrinters, updateActivePrinterDisplay, migrateLegacySinglePrinter, initPrintersUI } from './printers.js?v=83';
 import { renderHistory, initArchive } from './archive.js?v=83';
@@ -282,18 +282,24 @@ document.getElementById('save-settings').addEventListener('click', () => {
     roundTo:        document.getElementById('s-round').value,
   });
   saveJobDetails(document.getElementById('s-job-details').checked);
-  loadSettingsToForm();
+  showSettings();
   applyDefaultCost();
   saveSettings();
   recalc();
   toast('Settings committed');
 });
+/** Fill the form, and redraw the two texts elsewhere that hold a price in the currency from Defaults. */
+function showSettings() {
+  loadSettingsToForm();
+  updateActivePrinterDisplay();
+  updateSpoolDatalist();
+}
 document.getElementById('reset-settings').addEventListener('click', () => {
   if (!confirm('Reset all defaults to blank?')) return;
   Object.keys(settings).forEach(k => settings[k] = '');
   saveJobDetails(false);
   saveSettings();
-  loadSettingsToForm();
+  showSettings();
   applyDefaultCost();
   recalc();
   toast('Settings reset');
@@ -302,9 +308,10 @@ document.getElementById('reset-settings').addEventListener('click', () => {
 // ---- backup and restore ----
 const MAX_BACKUP_BYTES = 50 * 1024 * 1024;
 
-function todayYmd() {
-  const d = new Date(), p = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+/** The day in this browser's time zone, blank for a date that cannot be read. */
+function localYmd(d) {
+  const p = n => String(n).padStart(2, '0');
+  return isNaN(d) ? '' : `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
 function refreshAfterRestore() {
@@ -326,7 +333,8 @@ export async function restoreFromFile(file) {
   try {
     if (file.size > MAX_BACKUP_BYTES) throw new Error('This file is too large to be a Print Pricer backup.');
     const backup = parseBackup(await file.text());
-    const when = backup.exportedAt ? ` from ${backup.exportedAt.slice(0, 10)}` : '';
+    const day = localYmd(new Date(backup.exportedAt));
+    const when = day ? ` from ${day}` : '';
     const where = isInCloudMode() ? 'in this browser and in your group, for every member' : 'in this browser';
     if (!confirm(`Restore the backup${when}? It holds ${describeBackup(backup) || 'nothing'}.
 
@@ -352,7 +360,7 @@ export async function restoreFromFile(file) {
 }
 
 document.getElementById('backup-download').addEventListener('click', () => {
-  downloadFile(`printpricer-backup-${todayYmd()}.json`, JSON.stringify(buildBackup()), 'application/json');
+  downloadFile(`printpricer-backup-${localYmd(new Date())}.json`, JSON.stringify(buildBackup()), 'application/json');
   toast('Backup downloaded');
 });
 const backupFile = document.getElementById('backup-file');

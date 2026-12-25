@@ -4,7 +4,7 @@ import { resetApp, enterCloudMode } from './helpers/reset.js';
 import { el } from './helpers/env.js';
 import {
   state, settings, defaultSettings, filaments,
-  SPOOLS_KEY, HISTORY_KEY, PRINTERS_KEY, PRODUCTS_KEY, SETTINGS_KEY,
+  SPOOLS_KEY, HISTORY_KEY, PRINTERS_KEY, PRODUCTS_KEY, SETTINGS_KEY, ACTIVE_PRINTER_KEY,
 } from '../printpricer/js/state.js';
 import {
   fb, subscribeToGroup, doSignIn, doSignUp, doSignOut, rotateJoinCode, leaveGroup,
@@ -238,6 +238,19 @@ describe('subscribeToGroup: settings and activity', () => {
     const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY));
     assert.equal(stored.kwh, 0.5);
     assert.equal(stored.marketplacePreset, defaultSettings.marketplacePreset);
+  });
+
+  it("the group's new currency symbol reaches the active printer and the spool suggestions", async () => {
+    localStorage.setItem(PRINTERS_KEY, JSON.stringify([{ id: 1, name: 'P', hourlyRate: '2' }]));
+    localStorage.setItem(ACTIVE_PRINTER_KEY, '1');
+    localStorage.setItem(SPOOLS_KEY, JSON.stringify([{ id: 1, name: 'PLA', material: 'PLA', costPerKg: 20, remainingGrams: 500 }]));
+    await subscribeToGroup('g1');
+    for (const symbol of ['€', '$']) {
+      last('groups/g1/settings/main')(docSnap({ currencySymbol: symbol }, 'main'));
+      await tick();
+      assert.ok(el('active-printer-meta').textContent.includes(symbol + '2.00'), symbol);
+      assert.ok(el('spool-list').innerHTML.includes(symbol + '20.00/kg'), symbol);
+    }
   });
 
   it("the group's default filament cost goes to the blank first row", async () => {

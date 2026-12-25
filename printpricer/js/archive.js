@@ -7,6 +7,7 @@ import { toast, toastWithUndo, switchToPane, openPrintSheet, activePane } from '
 import { markOnboardingComplete } from './onboarding.js?v=83';
 import { renderFilaments, setFilaments, newFilament, spoolShortfalls } from './filaments.js?v=83';
 import { renderSpools } from './spools.js?v=83';
+import { renderPrinters } from './printers.js?v=83';
 import { recalc, computeCost, quantityBreaks, clampQuantity, sheetInputs } from './calc.js?v=83';
 import { logActivity } from './firebase.js?v=83';
 import { clearEditingMode } from './products.js?v=83';
@@ -709,6 +710,7 @@ async function stampAndArchive() {
       renderFilaments();
       if (activePane() === 'spools') renderSpools();
       if (activePane() === 'history') renderHistory();
+      if (activePane() === 'printers') renderPrinters(); // the service line counts archive hours
       recalc();
       logActivity(`undid archive of "${name}"`);
       toast('Stamp undone' + (kept.length ? `. Counted by hand since, so left as is: ${kept.join(', ')}` : ''));

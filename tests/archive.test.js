@@ -9,6 +9,7 @@ import {
   initArchive, renderHistory, applyEntryToSheet, exportArchiveCsv, printQuote,
 } from '../printpricer/js/archive.js';
 import { getEditingProductId, setEditingMode } from '../printpricer/js/products.js';
+import { renderPrinters } from '../printpricer/js/printers.js';
 
 const origCreate = document.createElement;
 const origSetItem = localStorage.setItem;
@@ -93,6 +94,30 @@ describe('stamp and archive', () => {
       assert.ok(after.find(s => s.id === 's3'));
       assert.equal(history().length, 0);
     });
+  });
+
+  it('undo with the Printers tab open takes the hours out of the service line', async () => {
+    seedSheet();
+    setPrinters([{ id: 'p1', name: 'P1', watts: 100, maintIntervalHours: 10, maintLastHours: 0 }]);
+    el('time-h').value = '4';
+    setupStamp();
+    await clickHandlers.save();
+    const { querySelector, createElement } = document;
+    const cards = [];
+    document.querySelector = () => ({ dataset: { pane: 'printers' } });
+    document.createElement = tag => {
+      const e = createElement(tag);
+      e.querySelector = () => el('card-part');
+      cards.push(e);
+      return e;
+    };
+    const serviceLine = () => cards.at(-1).innerHTML.match(/Service in [^<]*/)?.[0];
+    try {
+      renderPrinters();
+      assert.equal(serviceLine(), 'Service in 6h 0m');
+      undoHandlers[0]({ stopPropagation() {} });
+      assert.equal(serviceLine(), 'Service in 10h 0m');
+    } finally { document.querySelector = querySelector; }
   });
 
   it('undo gives back what this stamp took and keeps a change made in between', async () => {
@@ -423,9 +448,10 @@ describe('quantity on the archive (B7)', () => {
   });
 
   it('appends the quantity to the CSV, and hours and grams for the whole order (B53)', async () => {
+    const date = new Date().toISOString(); // one for both: the export sorts by date
     localStorage.setItem(HISTORY_KEY, JSON.stringify([
-      { id: 2, name: 'Many', date: new Date().toISOString(), hours: 1.25, grams: 10.5, quantity: 5, breakdown: { total: 5 } },
-      { id: 1, name: 'One', date: new Date().toISOString(), hours: 1.25, grams: 10.5, breakdown: { total: 5 } },
+      { id: 2, name: 'Many', date, hours: 1.25, grams: 10.5, quantity: 5, breakdown: { total: 5 } },
+      { id: 1, name: 'One', date, hours: 1.25, grams: 10.5, breakdown: { total: 5 } },
     ]));
     let blob;
     const origUrl = URL.createObjectURL;
