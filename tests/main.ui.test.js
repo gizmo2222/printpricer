@@ -218,7 +218,7 @@ describe('settings buttons', () => {
       const field = { dataset: { i: '0', k: 'costPerKg' }, value: '', placeholder: 'e.g. 25' };
       el('filaments').querySelectorAll = sel => (sel.includes('costPerKg') ? [field] : []);
       await save('30');
-      assert.deepEqual([field.value, field.placeholder], ['30', '30']);
+      assert.deepEqual([field.value, field.placeholder], ['30', 'e.g. 25'], 'not in grey, where it would not count');
       filaments[0].grams = '100';
       assert.equal(recalc().filamentCost, 3);
     });
