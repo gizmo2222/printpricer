@@ -292,6 +292,36 @@ export function initCommaNote() {
   }, true);
 }
 
+// ---- hints with the keyboard ----
+// The hint of a field (data-hint) sits on the box or the label, as a browser
+// draws nothing beside an input itself. The stylesheet opens it for the mouse,
+// but not for a field in focus: it would then lie over the page all the time
+// somebody types. So Tab opens it here, and the first character closes it.
+export function initFieldHints() {
+  let byTab = false;  // whether it is a Tab that moves the focus now
+  let open = null;    // the box or label whose hint is open
+  const close = () => { open?.classList.remove('hint-open'); open = null; };
+  document.addEventListener('keydown', e => {
+    byTab = e.key === 'Tab';
+    if (e.key !== 'Escape' || !open) return;
+    close();
+    // This Escape is used up: it does not also close a dialog or empty a search
+    // field.
+    e.stopPropagation();
+    if (e.target.type === 'search') e.preventDefault();
+  }, true);
+  for (const type of ['keyup', 'pointerdown']) document.addEventListener(type, () => { byTab = false; }, true);
+  document.addEventListener('focusin', e => {
+    close();
+    const field = e.target;
+    if (!byTab || !/^(INPUT|SELECT|TEXTAREA)$/.test(field.tagName)) return;
+    open = field.closest('[data-hint]') || Array.from(field.labels || []).find(l => l.dataset.hint) || null;
+    open?.classList.add('hint-open');
+  });
+  // beforeinput as well: a comma that Chrome drops never gets as far as input.
+  for (const type of ['focusout', 'beforeinput', 'input']) document.addEventListener(type, close, true);
+}
+
 // Tab switcher with per-pane on-show callback.
 const tabHandlers = {};
 export function onPaneShow(pane, fn) { tabHandlers[pane] = fn; }

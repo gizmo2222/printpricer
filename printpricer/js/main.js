@@ -2,7 +2,7 @@
 
 import { settings, filaments, addons, isInCloudMode } from './state.js?v=83';
 import { saveSettings, saveJobDetails, buildBackup, parseBackup, describeBackup, restoreBackup, loadProducts } from './storage.js?v=83';
-import { initTabs, onPaneShow, initPickerOverlay, initCommaNote, toast, toastWithUndo, closeUndo, friendlyError, activePane } from './ui.js?v=83';
+import { initTabs, onPaneShow, initPickerOverlay, initCommaNote, initFieldHints, toast, toastWithUndo, closeUndo, friendlyError, activePane } from './ui.js?v=83';
 import { recalc, loadSettingsToForm, initStickyTotal, displayedTotal } from './calc.js?v=83';
 import { renderFilaments, resetFilaments, initFilamentsUI, applyDefaultCost, updateSpoolDatalist } from './filaments.js?v=83';
 import { renderSpools, initSpoolsUI } from './spools.js?v=83';
@@ -41,6 +41,9 @@ initPickerOverlay();
 
 // ---- note beside a number field when a typed comma does not work ----
 initCommaNote();
+
+// ---- hints on fields, with the keyboard ----
+initFieldHints();
 
 // ---- migration (legacy settings → first printer) before any printer UI ----
 migrateLegacySinglePrinter();

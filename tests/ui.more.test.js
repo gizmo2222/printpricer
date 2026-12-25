@@ -7,7 +7,7 @@ import { SPOOLS_KEY } from '../printpricer/js/state.js';
 import {
   toast, toastWithUndo, openPicker, closePicker, initPickerOverlay,
   initTabs, switchToPane, activePane, onPaneShow, updateSyncIndicator, openPrintSheet,
-  initCommaNote,
+  initCommaNote, initFieldHints,
 } from '../printpricer/js/ui.js';
 import { renderActivity } from '../printpricer/js/activity.js';
 import {
@@ -475,6 +475,115 @@ describe('initCommaNote', () => {
     assert.deepEqual(at({ left: 700 }), ['552px', '152px']);            // 800 - 240 - 8
     globalThis.scrollY = 500;
     assert.deepEqual(at({}), ['100px', '652px']);
+  });
+});
+
+describe('initFieldHints (B55)', () => {
+  const on = {};
+  let used;   // what an Escape did besides closing the hint
+  before(() => {
+    initFieldHints();
+    for (const type of ['keydown', 'keyup', 'pointerdown', 'focusin', 'focusout', 'beforeinput', 'input']) {
+      on[type] = docHandlers(type).at(-1);
+    }
+  });
+  beforeEach(() => { used = []; on.focusout({}); on.keyup({ key: 'Tab' }); });
+
+  const makeBox = () => Object.assign(realCreate('div'), { dataset: { hint: 'Your time.' } });
+  const makeField = (box, extra = {}) => ({ tagName: 'INPUT', type: 'text', closest: () => box, ...extra });
+  const isOpen = box => box.classList.contains('hint-open');
+  /** What a browser sends when the focus moves: by Tab, by a click, or by the app itself. */
+  const move = (target, how) => {
+    if (how === 'tab') on.keydown({ key: 'Tab', target: {} });
+    if (how === 'click') on.pointerdown({ target });
+    on.focusout({});
+    on.focusin({ target });
+    if (how === 'tab') on.keyup({ key: 'Tab', target });
+  };
+  const escape = target => on.keydown({
+    key: 'Escape', target,
+    stopPropagation: () => used.push('stopped'), preventDefault: () => used.push('prevented'),
+  });
+
+  test('opens the hint of the box when Tab reaches the field, for every kind of field', () => {
+    for (const tagName of ['INPUT', 'SELECT', 'TEXTAREA']) {
+      const box = makeBox();
+      move(makeField(box, { tagName }), 'tab');
+      assert.ok(isOpen(box), tagName);
+    }
+  });
+
+  test('opens a hint that sits on the label of the field', () => {
+    const label = makeBox();
+    const plain = Object.assign(realCreate('label'), { dataset: {} });
+    move(makeField(null, { labels: [plain, label] }), 'tab');
+    assert.ok(isOpen(label));
+    assert.ok(!isOpen(plain));
+  });
+
+  test('stays closed for a click, for a focus the app sets, and for a button', () => {
+    const box = makeBox();
+    move(makeField(box), 'click');
+    assert.ok(!isOpen(box), 'click');
+    move(makeField(box), 'app');
+    assert.ok(!isOpen(box), 'app');
+    move(makeField(box, { tagName: 'BUTTON' }), 'tab');
+    assert.ok(!isOpen(box), 'button');
+    // Enter on a button that opens a form and puts the focus in its first field.
+    on.keydown({ key: 'Enter', target: {} });
+    move(makeField(box), 'app');
+    assert.ok(!isOpen(box), 'after Enter');
+  });
+
+  test('does nothing for a field without a hint', () => {
+    move(makeField(null), 'tab');
+    move(makeField(null, { labels: [] }), 'tab');
+    escape(makeField(null));
+    assert.deepEqual(used, []);
+  });
+
+  test('closes at the first character, also one the browser drops, and opens at the next Tab', () => {
+    for (const type of ['beforeinput', 'input']) {
+      const box = makeBox();
+      const field = makeField(box);
+      move(field, 'tab');
+      on.keydown({ key: '1', target: field });
+      assert.ok(isOpen(box), 'a key alone types nothing');
+      on[type]({ target: field, data: '1' });
+      assert.ok(!isOpen(box), type);
+      move(makeField(null), 'tab');
+      move(field, 'tab');
+      assert.ok(isOpen(box), 'back again');
+    }
+  });
+
+  test('closes when the field is left, and only one hint is open at a time', () => {
+    const [a, b] = [makeBox(), makeBox()];
+    move(makeField(a), 'tab');
+    move(makeField(b), 'tab');
+    assert.deepEqual([isOpen(a), isOpen(b)], [false, true]);
+    on.focusout({});
+    assert.ok(!isOpen(b));
+  });
+
+  test('Escape closes the hint alone; the next Escape goes on to a dialog', () => {
+    const box = makeBox();
+    const field = makeField(box);
+    move(field, 'tab');
+    escape(field);
+    assert.ok(!isOpen(box));
+    assert.deepEqual(used, ['stopped']);
+    escape(field);
+    assert.deepEqual(used, ['stopped']);
+  });
+
+  test('Escape with an open hint does not empty a search field', () => {
+    const field = makeField(makeBox(), { type: 'search' });
+    move(field, 'tab');
+    escape(field);
+    assert.deepEqual(used, ['stopped', 'prevented']);
+    escape(field);
+    assert.deepEqual(used, ['stopped', 'prevented']);
   });
 });
 

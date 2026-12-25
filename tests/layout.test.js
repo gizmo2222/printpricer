@@ -51,6 +51,15 @@ describe('hints on fields', () => {
     }
   });
 
+  it('opens a hint for the class that Tab sets as it does under the mouse (B55)', () => {
+    const css = readFileSync(new URL('../printpricer/css/styles.css', import.meta.url), 'utf8');
+    for (const part of ['after', 'before']) {
+      const rule = css.split('}').find(r => r.includes(`[data-hint]:hover::${part},`));
+      assert.ok(rule.includes(`[data-hint].hint-open::${part}`), part);
+      assert.match(rule, /opacity: 1;/, part);
+    }
+  });
+
   it('keeps the hints of the other fields on the box around each', () => {
     const hints = {
       'customer-name': 'Printed on the customer quote under Prepared for.',

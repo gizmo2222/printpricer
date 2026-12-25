@@ -29,6 +29,19 @@ describe('document-level file drop guard', () => {
   });
 });
 
+describe('hints on fields with the keyboard (B55)', () => {
+  it('opens the hint of a field that Tab reaches and closes it at the first character', () => {
+    const send = (type, extra) => docHandlers(type).forEach(h => h(ev(extra)));
+    const box = document.createElement('div');
+    const target = { tagName: 'INPUT', type: 'text', closest: () => box };
+    send('keydown', { key: 'Tab', target: { tagName: 'BUTTON', closest: () => null } });
+    send('focusin', { target });
+    assert.ok(box.classList.contains('hint-open'));
+    send('beforeinput', { target, data: '1' });
+    assert.ok(!box.classList.contains('hint-open'));
+  });
+});
+
 describe('Ctrl+Enter save shortcut', () => {
   function press() {
     let clicked = 0;
