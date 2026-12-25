@@ -1,11 +1,12 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { el, fire, docHandlers } from './helpers/env.js';
+import { fullFor } from './helpers/quota.js';
 
 // Elements main.js captures at import time must stay the same objects, so this
 // file never calls resetEnv/resetApp (they would orphan those captures).
 const { handleFile } = await import('../printpricer/js/main.js');
-const { settings, defaultSettings, filaments, addons, SETTINGS_KEY, JOB_DETAILS_KEY } = await import('../printpricer/js/state.js');
+const { settings, defaultSettings, filaments, addons, SETTINGS_KEY, SPOOLS_KEY, HISTORY_KEY, JOB_DETAILS_KEY } = await import('../printpricer/js/state.js');
 const { loadJobDetails, buildBackup } = await import('../printpricer/js/storage.js');
 const { loadSettingsToForm, recalc } = await import('../printpricer/js/calc.js');
 const { resetFilaments } = await import('../printpricer/js/filaments.js');
@@ -802,6 +803,28 @@ describe('backup and restore (Defaults pane)', async () => {
     assert.equal(filaments[0].costPerKg, '28');
     docHandlers('keydown').at(-1)({ altKey: true, key: 'z', preventDefault() {} });
     assert.equal(filaments[0].costPerKg, '');
+  });
+
+  it('says that storage is full and nothing was changed when the backup does not fit', async () => {
+    saveSpools([{ ...SPOOL, name: 'Keep' }]);
+    const lift = fullFor(HISTORY_KEY);
+    try { await restoreFromFile(backupFile({ spools: [SPOOL], archive: [{ id: 5 }], settings: { kwh: '0.33' } })); } finally { lift(); }
+    assert.equal(loadSpools()[0].name, 'Keep');
+    assert.equal(settings.kwh, defaultSettings.kwh);
+    assert.match(toastEl().textContent, /storage is full.*nothing was changed/);
+    assert.ok(toastEl().classList.contains('error'));
+    assert.ok(!toastEl().classList.contains('undo'), 'there is nothing to undo');
+  });
+
+  it('says so when the old data no longer fits on undo, and keeps the restored data', async () => {
+    saveSpools([{ ...SPOOL, id: 2, name: 'Old' }]);
+    await restoreFromFile(backupFile({ spools: [SPOOL], settings: { kwh: '0.33' } }));
+    const lift = fullFor(SPOOLS_KEY);
+    try { docHandlers('keydown').at(-1)({ altKey: true, key: 'z', preventDefault() {} }); } finally { lift(); }
+    assert.deepEqual(loadSpools(), [SPOOL]);
+    assert.equal(settings.kwh, '0.33');
+    assert.match(toastEl().textContent, /storage is full.*not undone/);
+    assert.ok(toastEl().classList.contains('error'));
   });
 
   it('changes nothing when the confirm is declined', async () => {

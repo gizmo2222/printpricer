@@ -337,7 +337,12 @@ export async function restoreFromFile(file) {
     refreshAfterRestore();
     if (isInCloudMode()) logActivity('restored a backup');
     toastWithUndo('Backup restored', () => {
-      restoreBackup(before);
+      try {
+        restoreBackup(before);
+      } catch {
+        toast('Browser storage is full: the restore was not undone, nothing was changed.', true);
+        return;
+      }
       refreshAfterRestore();
       toast('Restore undone');
     });

@@ -1,13 +1,15 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { resetApp, enterCloudMode, setPrinters } from './helpers/reset.js';
+import { fullFor, limitStorage, storedChars } from './helpers/quota.js';
 import {
-  state, settings, SETTINGS_KEY, SPOOLS_KEY, HISTORY_KEY, PRODUCTS_KEY,
+  state, settings, SETTINGS_KEY, SPOOLS_KEY, HISTORY_KEY, PRODUCTS_KEY, PRINTERS_KEY, ACTIVE_PRINTER_KEY,
 } from '../printpricer/js/state.js';
 import { fb, loadFirebase } from '../printpricer/js/firebase.js';
 import {
   buildBackup, parseBackup, describeBackup, restoreBackup, BACKUP_FORMAT, BACKUP_VERSION,
-  loadSpools, loadPrinters, loadProducts, loadHistory, loadActivePrinterId, saveSpools,
+  loadSpools, loadPrinters, loadProducts, loadHistory, loadActivePrinterId,
+  saveSettings, saveSpools, saveProducts, saveHistory,
 } from '../printpricer/js/storage.js';
 
 // firebase.js loads the SDK lazily (B23); load it so `fb` is set.
@@ -132,5 +134,73 @@ describe('restoreBackup', () => {
     assert.deepEqual(deletes, ['groups/g1/spools/9']);
     assert.equal(sets.find(s => s.path.endsWith('spools/1')).data.id, undefined, 'id is the doc id, not a field');
     assert.deepEqual(loadHistory(), [ENTRY]);
+  });
+});
+
+describe('restoreBackup when browser storage is full', () => {
+  const KEYS = [SETTINGS_KEY, SPOOLS_KEY, PRINTERS_KEY, PRODUCTS_KEY, HISTORY_KEY, ACTIVE_PRINTER_KEY];
+  const raw = () => Object.fromEntries(KEYS.map(k => [k, localStorage.getItem(k)]));
+  const long = (item, chars) => ({ ...item, notes: 'x'.repeat(chars) });
+  const backup = parts => parseBackup(file({
+    settings: { kwh: '0.2' }, spools: [SPOOL], printers: [PRINTER], products: [PRODUCT], archive: [ENTRY], activePrinterId: PRINTER.id, ...parts,
+  }));
+  /** Restore, and check that it failed without leaving a trace. */
+  async function failsWithoutTrace(b) {
+    enterCloudMode();
+    const stored = raw(), memory = { ...settings };
+    let error = null;
+    try { restoreBackup(b); } catch (err) { error = err; }
+    await tick();
+    assert.deepEqual(raw(), stored, 'what is stored');
+    assert.deepEqual(settings, memory, 'the settings in memory');
+    assert.deepEqual([...sets, ...deletes], [], 'nothing went to the group');
+    assert.match(error.message, /storage is full.*nothing was changed/);
+    assert.equal(error.code, undefined, 'friendlyError() shows the message of an error without a code only');
+  }
+  let lift;
+  beforeEach(() => {
+    lift = () => {};
+    Object.assign(settings, { kwh: '0.5', businessName: 'Old' });
+    saveSettings();
+    saveSpools([{ ...SPOOL, id: 9 }]);
+    setPrinters([{ ...PRINTER, id: 7 }]);
+    saveProducts([{ ...PRODUCT, id: 8 }]);
+    saveHistory([long({ ...ENTRY, id: 6 }, 4000)]);
+  });
+  afterEach(() => lift());
+
+  for (const key of KEYS) {
+    it(`changes nothing with no room for ${key}`, async () => {
+      lift = fullFor(key);
+      await failsWithoutTrace(backup());
+    });
+  }
+  it('puts back the lists that were stored before one did not fit', async () => {
+    // The spools fit once the archive is shorter, the products never do. Putting
+    // the archive back before the spools would run out of room again.
+    lift = limitStorage(storedChars() + 100);
+    await failsWithoutTrace(backup({ spools: [long(SPOOL, 2900)], products: [long(PRODUCT, 5000)], archive: [long(ENTRY, 1000)] }));
+  });
+  it('restores a backup that fits only once the old archive is gone, and the way back', () => {
+    const before = buildBackup(), old = raw();
+    lift = limitStorage(storedChars() + 100);
+    restoreBackup(backup({ spools: [long(SPOOL, 4000)] }));
+    assert.equal(loadSpools()[0].notes.length, 4000);
+    assert.deepEqual(loadHistory(), [ENTRY]);
+    assert.equal(settings.kwh, '0.2');
+    assert.equal(document.getElementById('toast').textContent, '', 'a list that had to wait is no error');
+    restoreBackup(before);
+    assert.deepEqual(raw(), old);
+    assert.equal(settings.kwh, '0.5');
+  });
+  it('the way back leaves no printer active when none was', () => {
+    for (const id of [null, 'gone']) {
+      if (id) localStorage.setItem(ACTIVE_PRINTER_KEY, id); else localStorage.removeItem(ACTIVE_PRINTER_KEY);
+      const before = buildBackup();
+      restoreBackup(backup());
+      assert.equal(loadActivePrinterId(), String(PRINTER.id));
+      restoreBackup(before);
+      assert.equal(loadActivePrinterId(), null);
+    }
   });
 });
