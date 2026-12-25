@@ -820,6 +820,25 @@ describe('quantity and rush on the outputs (B36)', () => {
     assert.match(card(five({ sellPrice: '40' })), /\$40\.00<span class="unit">target for 5<\/span>/);
   });
 
+  it('the sum counts what the buyer pays: a target price as it is, an estimate with VAT on top (B54)', () => {
+    const show = () => {
+      setupGrid();
+      putProducts([five(), five({ id: 8, sellPrice: '40' })]);
+      renderProducts();
+      return el('block-detail-products').innerHTML.replace(/<.*/, '');
+    };
+    assert.equal(show(), '2 · $65.50 CATALOG');
+    settings.vatPct = '20';
+    assert.equal(show(), '2 · $70.60 incl. VAT · CATALOG');
+    // The cards keep their own figures.
+    assert.match(items[0].innerHTML, /\$25\.50<span class="unit">est\. before VAT for 5<\/span>/);
+    assert.match(items[1].innerHTML, /\$40\.00<span class="unit">target for 5<\/span>/);
+    for (const none of ['0', '', 'x', undefined]) {
+      settings.vatPct = none;
+      assert.equal(show(), '2 · $65.50 CATALOG', String(none));
+    }
+  });
+
   it('a card for one unit, or with no or a broken quantity, is as before', () => {
     for (const quantity of [1, undefined, '', 'x', 0, -3]) {
       const h = card(five({ quantity }));

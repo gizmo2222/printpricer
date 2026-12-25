@@ -88,6 +88,14 @@ function productDisplayPrice(p) {
   return { value: est, label: (num(settings.vatPct) > 0 ? 'est. before VAT' : 'est.') + forAll };
 }
 
+// B54: what the buyer pays, for the sum above the list: a target price as it
+// is, an estimate with VAT on top.
+function productBuyerPrice(p) {
+  const target = num(p.sellPrice);
+  if (target > 0) return target;
+  try { return computeProductBreakdown(p).gross || 0; } catch (e) { return 0; }
+}
+
 export function renderProducts() {
   const container = document.getElementById('products-grid');
   const count = document.getElementById('product-count');
@@ -100,9 +108,10 @@ export function renderProducts() {
   const callout = document.getElementById('block-detail-products');
   if (callout) {
     if (products.length > 0) {
-      const totalCatalogValue = products.reduce((s, p) => s + productDisplayPrice(p).value, 0);
+      const totalCatalogValue = products.reduce((s, p) => s + productBuyerPrice(p), 0);
+      const vat = num(settings.vatPct) > 0 ? ' incl. VAT ·' : '';
       callout.classList.add('active-info');
-      callout.innerHTML = `${products.length} · ${fmt(totalCatalogValue)} CATALOG<span class="id">A</span>`;
+      callout.innerHTML = `${products.length} · ${fmt(totalCatalogValue)}${vat} CATALOG<span class="id">A</span>`;
     } else {
       callout.classList.remove('active-info');
       callout.innerHTML = `Saved templates<span class="id">A</span>`;
