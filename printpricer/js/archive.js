@@ -778,11 +778,15 @@ export function exportArchiveCsv() {
     rush: num(e.breakdown?.rush).toFixed(2),
     rounding: num(e.breakdown?.rounding).toFixed(2),
     overhead: num(e.breakdown?.overhead).toFixed(2),
+    // B53: hours and grams above are for one unit; these are for the order.
+    order_hours: (num(e.hours) * clampQuantity(e.quantity)).toFixed(3),
+    order_grams: (num(e.grams) * clampQuantity(e.quantity)).toFixed(2),
   }));
   const cols = ['date','name','notes','printer','hours','grams','filaments',
     'filament_cost','electricity_cost','machine_time','labor','packaging','bom_cost','bom_items','shipping',
     'subtotal','failure_markup','margin','total','vat_pct','vat','total_incl_vat','currency',
-    'target_price','marketplace_fees','net','customer','customer_contact','quantity','status','rush','rounding','overhead'];
+    'target_price','marketplace_fees','net','customer','customer_contact','quantity','status','rush','rounding','overhead',
+    'order_hours','order_grams'];
   const csv = toCsv(rows, cols);
   const filename = `printpricer-archive-${localYmd(new Date())}.csv`;
   downloadFile(filename, csv, 'text/csv;charset=utf-8');

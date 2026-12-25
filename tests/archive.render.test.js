@@ -1051,8 +1051,8 @@ describe('B8 quote status and customer', () => {
     URL.createObjectURL = b => { blob = b; return 'blob:x'; };
     try { await fire('export-csv', 'click'); } finally { URL.createObjectURL = origUrl; }
     const lines = (await blob.text()).trim().split('\n');
-    assert.match(lines[0], /,status,rush,rounding,overhead\r?$/);
-    assert.equal(lines.filter(l => /,paid,0\.00,0\.00,0\.00\r?$/.test(l)).length, 3);
-    assert.equal(lines.filter(l => /,draft,0\.00,0\.00,0\.00\r?$/.test(l)).length, 7);
+    assert.match(lines[0], /,status,rush,rounding,overhead,order_hours,order_grams\r?$/);
+    assert.equal(lines.filter(l => /,paid,0\.00,0\.00,0\.00,[\d.]+,[\d.]+\r?$/.test(l)).length, 3);
+    assert.equal(lines.filter(l => /,draft,0\.00,0\.00,0\.00,[\d.]+,[\d.]+\r?$/.test(l)).length, 7);
   });
 });
